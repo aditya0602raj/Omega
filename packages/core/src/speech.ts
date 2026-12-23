@@ -214,7 +214,7 @@ const FORMAT_CONTENT_TYPES: Record<string, string> = {
 export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProviderOptions): OmegaSpeechProvider {
   const id = options.id ?? "openai-speech";
   const baseUrl = options.baseUrl.replace(/\/$/, "");
-  const fetchImpl = sameHostFetch(options.fetch ?? fetch);
+  const fetchImpl = withAddressMaskedInErrors(sameHostFetch(options.fetch ?? fetch));
   const transcribeModel = options.transcribeModel ?? "whisper-1";
   const speechModel = options.speechModel ?? "gpt-4o-mini-tts";
   const defaultVoice = options.voice ?? "alloy";
@@ -1263,3 +1263,4 @@ function isOpenAiHost(baseUrl: string): boolean {
     return false;
   }
 }
+import { withAddressMaskedInErrors } from "./model-address-mask.js";
