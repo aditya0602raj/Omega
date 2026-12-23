@@ -1798,7 +1798,7 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled", 
   });
 });
 
-describe("Composer undo is Ctrl-Shift-Z; plain Ctrl-Z belongs to the terminal", () => {
+describe("Composer undo is Ctrl-Shift-Z, and plain Ctrl-Z where the chat cannot suspend", () => {
   function UndoHarness(props: { onSuspend?: () => boolean }) {
     const [value, setValue] = useState("");
     return <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={() => {}} placeholder="type here" {...props} />;
@@ -1822,14 +1822,19 @@ describe("Composer undo is Ctrl-Shift-Z; plain Ctrl-Z belongs to the terminal", 
     expect(onSuspend).not.toHaveBeenCalled();
   });
 
-  it("plain Ctrl-Z does not edit the draft, whether or not a suspend took it", async () => {
+  it("plain Ctrl-Z undoes when no suspend took it, and leaves the draft alone when one did", async () => {
     for (const onSuspend of [undefined, vi.fn(() => false), vi.fn(() => true)]) {
       const { stdin, lastFrame, unmount } = render(<UndoHarness {...(onSuspend === undefined ? {} : { onSuspend })} />);
       await typeAb(stdin, lastFrame);
       stdin.write("\x1a");
-      await new Promise((r) => setTimeout(r, 60));
-      expect(promptLine(lastFrame() ?? "")).toContain("ab");
-      if (onSuspend !== undefined) expect(onSuspend).toHaveBeenCalledTimes(1);
+      if (onSuspend !== undefined) await vi.waitFor(() => expect(onSuspend).toHaveBeenCalledTimes(1));
+      if (onSuspend?.mock.results[0]?.value === true) {
+        await new Promise((r) => setTimeout(r, 60));
+        expect(promptLine(lastFrame() ?? "")).toContain("ab");
+      } else {
+        await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("ab"));
+        expect(promptLine(lastFrame() ?? "")).toContain("a");
+      }
       unmount();
     }
   });

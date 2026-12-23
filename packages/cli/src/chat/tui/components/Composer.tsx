@@ -525,7 +525,7 @@ export interface ComposerProps extends WithTheme {
    * keypress, in an order Ink does not fix, so it asks after the fact and stands down.
    */
   readonly onEscapeConsumed?: () => void;
-  /** Return true when plain Ctrl-Z suspended the terminal (composer undo is Ctrl-Shift-Z). */
+  /** Return true when plain Ctrl-Z suspended the terminal; otherwise it undoes, as Ctrl-Shift-Z always does. */
   readonly onSuspend?: () => boolean;
   /**
    * F2 — a line App put back into the composer because the command registry did not know its first
@@ -1560,10 +1560,10 @@ export const Composer = memo(function Composer({
       }
       return;
     }
-    // W4-06 — ⌃⇧Z undo (plain ⌃Z suspends) / ⌃_ redo (raw 0x1f, or CSI-u ctrl+_ / ctrl+shift+- / ctrl+/ under Kitty).
+    // W4-06 — ⌃⇧Z undo (so does a plain ⌃Z that could not suspend) / ⌃_ redo (raw 0x1f, or CSI-u ctrl+_ / ctrl+shift+- / ctrl+/ under Kitty).
     // Restores an earlier (or re-applied) draft from the 200-step history; a paste token is one
     // recorded step, so it undoes/redoes whole. `suppressRecord` keeps the restore from re-recording.
-    const isUndo = key.ctrl && key.shift && !key.meta && (input === "z" || input === "Z");
+    const isUndo = key.ctrl && !key.meta && (input === "z" || input === "Z");
     const isRedo = input === "\x1f" || (key.ctrl && !key.meta && (input === "_" || input === "/" || (key.shift && input === "-")));
     if (isUndo || isRedo) {
       const step = isUndo

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { MOUSE_ENABLE, MOUSE_DISABLE } from "./mouse.js";
 import {
   disableKeyboardEnhance,
@@ -41,6 +42,46 @@ export interface SuspendTuiToShellOptions {
   readonly mouseEnabled?: boolean;
   readonly onResume: () => void;
   readonly process?: TuiSuspendProcess;
+  /** Default: {@link shellCanResume}. */
+  readonly canResume?: () => boolean;
+}
+
+/**
+ * Whether a shell with job control can bring this process back after a stop: some process of its group has a parent
+ * in another group on the same terminal. Without one (`ssh -t host omega chat`, `tmux new 'omega chat'`, a chat that
+ * another program started) the system drops the stop, or nothing would ever end it. False when `ps` cannot tell.
+ */
+export function shellCanResume(pid = process.pid): boolean {
+  if (process.platform === "win32") return false;
+  try {
+    const table = execFileSync("ps", ["-A", "-o", "pid,ppid,pgid,tty"], {
+      encoding: "utf8",
+      timeout: 2_000,
+      maxBuffer: 4 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const rows = new Map(
+      table.split("\n").map((line) => {
+        const [id, parent, group, tty] = line.trim().split(/\s+/u);
+        return [Number(id), { parent: Number(parent), group, tty }] as const;
+      }),
+    );
+    const own = rows.get(pid);
+    return (
+      own !== undefined &&
+      [...rows.values()].some((row) => {
+        const parent = rows.get(row.parent);
+        return (
+          row.group === own.group &&
+          parent !== undefined &&
+          parent.group !== own.group &&
+          parent.tty === own.tty
+        );
+      })
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -73,7 +114,11 @@ export function restoreTuiAfterStop(options: {
 /** Suspend a raw-mode TUI like a normal POSIX terminal program and restore it after `fg`. */
 export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
   const { stdout } = options;
-  if (!options.isRawModeSupported || stdout?.isTTY !== true) {
+  if (
+    !options.isRawModeSupported ||
+    stdout?.isTTY !== true ||
+    !(options.canResume ?? shellCanResume)()
+  ) {
     return false;
   }
 
