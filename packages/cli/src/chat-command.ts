@@ -136,7 +136,7 @@ import {
   parseJsonlChatLine,
   validateJsonAgainstOutputSchema
 } from "./chat/structured-io.js";
-import { maybeShowChatUpdateNotice } from "./chat-command/update-notice.js";
+import { maybeShowChatUpdateNotice, showChatStoppedUpdates } from "./chat-command/update-notice.js";
 import { createChatCommandTurnTrace, runChatCommandTurnRuntime } from "./chat-command/run-turn.js";
 import { createChatExplorationBudget } from "./chat/exploration-budget.js";
 import { createChatCommandMemberToolBridge } from "./chat-command/member-tool-bridge.js";
@@ -725,7 +725,7 @@ async function runChatCommand(
   const tuiCode = (await import("./chat-command/unknown-backend-refusal.js")).refuseUnknownChatBackend(args, io) ?? await maybeRunChatTui(args, io); // exit 2 for an unknown backend
   if (tuiCode !== undefined) {
     return tuiCode;
-  }
+  } await showChatStoppedUpdates(args, io); // line mode from here on
 
   // The trust question comes before the session reads anything from the directory (its config, instruction files,
   // agents and skills). `--trust-directory trusted|reduced` answers it in advance; otherwise a person at a terminal is

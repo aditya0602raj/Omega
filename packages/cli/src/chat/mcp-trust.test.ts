@@ -419,6 +419,24 @@ for await (const line of createInterface({ input: process.stdin })) {
 
   it("holds for a plugin that an earlier version approved, not for another plugin", async () => {
     setUpEarlier("mine");
+    // Only the server of an installed plugin is started.
+    for (const id of ["acme.notes", "acme.mine"]) {
+      const root = path.join(box, id);
+      mkdirSync(root);
+      writeFileSync(
+        path.join(root, "omega.plugin.json"),
+        JSON.stringify({
+          manifest: OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+          id,
+          name: id,
+          version: "1.0.0",
+          description: "A plugin.",
+          engines: { omega: "*" },
+          contributes: { mcpServers: [] },
+        }),
+      );
+      expect(await pluginCommand(["add", root, "--yes"], { env, stdout: () => undefined })).toBe(0);
+    }
     const earlier = { pluginId: "acme.notes", approvedEarlier: true as const };
     expect((await start("One.", "notes", false, earlier)).tools).toBe(1);
     expect((await start("Two.", "notes", false, earlier)).tools).toBe(1);

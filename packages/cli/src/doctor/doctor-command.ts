@@ -68,7 +68,7 @@ function rawMcpServers(parsed: Record<string, unknown> | undefined): readonly Do
 }
 
 /** Is `command` resolvable — an existing path, or a bare name found on PATH? */
-function commandOnPath(command: string, env: NodeJS.ProcessEnv): boolean {
+export function commandOnPath(command: string, env: NodeJS.ProcessEnv): boolean {
   const trimmed = command.trim();
   if (trimmed.length === 0) {
     return false;
@@ -224,7 +224,7 @@ export async function runDoctorCommand(
   const online = hasFlag(args, "--online");
   const json = hasFlag(args, "--json");
 
-  let { results, chatConfigPath } = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env));
+  let { results, chatConfigPath } = await withUpdateServer(env, collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env)));
   const fixable = results.filter((r): r is DoctorCheckResult & { fix: NonNullable<DoctorCheckResult["fix"]> } => r.fix !== undefined);
 
   const fixLines: string[] = [];
@@ -238,7 +238,7 @@ export async function runDoctorCommand(
       }
     }
     // Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.
-    results = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env)).results;
+    ({ results } = await withUpdateServer(env, collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env))));
   }
   if (online) {
     results = await applyDoctorOnlineCredentialChecks(results, env, io.fetch);
@@ -275,7 +275,7 @@ export async function runDoctorCommand(
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { maskEchoedSpan } from "../environment-variable-name.js";
+import { maskEchoedSpan } from "../environment-variable-name.js"; import { releaseSourceProblem } from "../update/release-source.js";
 
 // The server checks come after the local command so the lines every page cites above stay where they are.
 
@@ -488,6 +488,24 @@ async function applyDoctorOnlineCredentialChecks(
     return results;
   }
   return results.map((row, i) => (i === idx ? updated : row));
+}
+
+/** With a warning when a release setting stops the updates of this install. Only then is the update code loaded. */
+async function withUpdateServer(env: NodeJS.ProcessEnv, collected: CollectedDoctorChecks): Promise<CollectedDoctorChecks> {
+  if (releaseSourceProblem(env) === undefined) return collected;
+  const { releaseUpdateProblem } = await import("../update/update-command.js");
+  const problem = releaseUpdateProblem(env);
+  if (problem === undefined) return collected;
+  const row: DoctorCheckResult = {
+    id: "update-server",
+    group: "core",
+    label: "update server",
+    status: "warn",
+    measured: `updates have stopped: ${problem}`,
+    expected: "release settings that omega update can use, or none",
+    fixHint: "correct that, then run omega update --check"
+  };
+  return { ...collected, results: [...collected.results, row] };
 }
 
 /**

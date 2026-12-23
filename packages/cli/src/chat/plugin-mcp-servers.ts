@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
-import { isMcpCredentialAdmissionError, resolveOmegaPluginMcpServers, SANDBOX_DEFAULT_HOME_SECRET_PATHS, type InstalledOmegaPlugin, type OmegaPluginSkip } from "@omega/core";
+import { describeOmegaPluginAvailability, isMcpCredentialAdmissionError, resolveOmegaPluginAvailability, resolveOmegaPluginMcpServers, SANDBOX_DEFAULT_HOME_SECRET_PATHS, type InstalledOmegaPlugin, type OmegaPluginSkip } from "@omega/core";
 import { connectBaseHomeDir, connectHomeDir } from "../connect/store.js";
 import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry, sessionPluginRecords } from "../plugin-store.js";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
@@ -263,4 +263,20 @@ export function mergePluginMcpServers(
 /** One human line per plugin that did not contribute, for the startup notes. */
 export function pluginMcpSkipNotes(result: PluginMcpServersResult, profile?: ChatProfileSelection): string[] {
   return result.skipped.map((skip) => withProjectProfile(`plugin ${skip.note}`, profile));
+}
+
+/**
+ * Throws unless the installed plugin may run now, by the rule chat startup uses: still installed and enabled,
+ * and its files are the ones that were approved. Called before every start of a plugin's server process.
+ */
+export function assertPluginMayStart(pluginId: string, env: NodeJS.ProcessEnv): void {
+  const plugin = readPluginRegistry(env).plugins.find((entry) => entry.id === pluginId);
+  if (plugin === undefined) throw new Error(`plugin ${pluginId}: no longer installed — NOT started`);
+  const availability = resolveOmegaPluginAvailability(plugin, {
+    env: env as Record<string, string | undefined>,
+    configOf: (entry) => heldPluginSettings(entry, env),
+    omegaVersion: omegaCliVersion(),
+    integrityOf: pluginIntegrityCheck
+  });
+  if (availability.status !== "available") throw new Error(`plugin ${pluginId}: ${describeOmegaPluginAvailability(availability)}`);
 }

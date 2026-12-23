@@ -1270,10 +1270,10 @@ function writeBenchmarkIsolationReceipt(
   renameSync(temporary, config.receiptPath);
 }
 
-/** Close every bridged MCP client, each capped so one wedged server cannot hold session exit. */
-async function closeMcpClients(clients: Set<McpClient>): Promise<void> {
-  const open = [...clients];
-  clients.clear();
+/** Close the bridged MCP clients (of one server when named), each capped so one wedged server cannot hold its caller. */
+async function closeMcpClients(clients: Map<McpClient, string>, server?: string): Promise<void> {
+  const open = [...clients].flatMap(([client, name]) => server === undefined || name.toLowerCase() === server.toLowerCase() ? [client] : []);
+  for (const client of open) clients.delete(client);
   await Promise.all(open.map((client) => Promise.race([
     Promise.resolve(client.close?.()).catch(() => undefined),
     new Promise<void>((resolve) => { setTimeout(resolve, 3_000).unref(); })
@@ -1419,8 +1419,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const pluginServers = benchmarkIsolation === undefined
     ? mergePluginMcpServers(options.config.mcpServers ?? [], { env: runtimeEnv, ...(options.pluginDirectories !== undefined ? { pluginDirectories: options.pluginDirectories } : {}) })
     : undefined;
-  // Every client the startup bridge opens, kept so `dispose()` can stop the stdio children.
-  const openMcpClients = new Set<McpClient>();
+  // Every client a bridge opens and its server, kept so `closeMcpServer()` and `dispose()` can stop the stdio children.
+  const openMcpClients = new Map<McpClient, string>();
+  let disposed = false;
   const lateMcpTools: ChatMcpLateTools[] = [];
   const onLateMcpTools = (late: ChatMcpLateTools): void => { lateMcpTools.push(late); };
   // A script gets the output it always got, so what is said to it goes to stderr.
@@ -1437,7 +1438,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     options.io,
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
-      onClient: (client) => { openMcpClients.add(client); },
+      onClient: (client, server) => { openMcpClients.set(client, server); },
       onLateTools: onLateMcpTools,
       // On a terminal the note about the server already says what is held back at the start.
       onSurfaceLine: (line, state) => { if (!(linesOnTerminal && starting && state === "held back")) say(line); },
@@ -1790,8 +1791,14 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(platform.browserProvider !== undefined ? { browserProvider: platform.browserProvider } : {}),
     ...(platform.browserProfile !== undefined ? { browserProfile: platform.browserProfile } : {}),
     ...(platform.uploadAttachments !== undefined ? { uploadAttachments: platform.uploadAttachments } : {}),
+    trackMcpClient: (client, server) => {
+      if (disposed) throw new Error("The chat is closing.");
+      openMcpClients.set(client, server);
+    },
+    closeMcpServer: (server) => closeMcpClients(openMcpClients, server),
     ...(platform.downloadAttachments !== undefined ? { downloadAttachments: platform.downloadAttachments } : {}),
     async dispose(disposeOptions) {
+      disposed = true;
       // First: the TUI stops waiting for teardown after a few seconds, and a hung close must not keep the files.
       platform.uploadAttachments?.clear();
       // Persist cookies/local storage before closing the owned browser. CDP attachments are never
@@ -1825,6 +1832,10 @@ export interface ChatToolRuntime {
   readonly downloadAttachments?: ChatUploadAttachmentStore;
   /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan for bridged MCP tools. */
   readonly mcpSmartRouting?: McpSmartRoutingPlan;
+  /** Hand over a client that a later bridge opened, so this runtime closes it like its own. Throws once disposed. */
+  readonly trackMcpClient?: (client: McpClient, serverName: string) => void;
+  /** Close one server's clients: its process ends, or its connection does. For a server taken out of the session. */
+  readonly closeMcpServer?: (serverName: string) => Promise<void>;
   /** MCP servers contributed by installed `omega plugins` packages (each tagged with `pluginId`). */
   readonly pluginMcpServers?: readonly ChatMcpServerConfig[];
   /** Most recent fail-closed sandbox shell readiness refusal in this session; cleared after a successful shell command. */

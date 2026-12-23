@@ -49120,6 +49120,7 @@ export class McpStdioClient implements McpClient {
 // @public
 export interface McpStdioClientOptions {
     readonly args?: readonly string[];
+    readonly beforeStart?: () => void | Promise<void>;
     readonly cacheToolsList?: boolean;
     readonly clientInfo?: McpClientInfo;
     readonly command: string;

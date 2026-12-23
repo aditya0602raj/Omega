@@ -159,6 +159,15 @@ describe("chat MCP bridge", () => {
       })
     })).tools.map((tool) => tool.name);
 
+  it("closes the client of a server whose tools cannot be read", async () => {
+    const close = vi.fn(async () => undefined);
+    const result = await loadChatMcpTools([{ name: "demo", command: "demo-mcp" }], {
+      mcpClientFactory: () => ({ listTools: async () => { throw new Error("no list"); }, callTool: async () => ({}), close })
+    });
+    expect(result.diagnostics).toMatchObject([{ status: "unavailable" }]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it("offers a context tool only for a declared list that is not empty", async () => {
     const listResources = vi.fn(async () => [{ uri: "memo://a", name: "a" }]);
     const listPrompts = vi.fn(async () => [{ name: "p" }]);
@@ -373,7 +382,7 @@ describe("chat MCP bridge", () => {
 
   it("comes back after waitMs with the servers that answered, and hands over each one that has not", async () => {
     let answer!: (tools: McpTool[]) => void;
-    let closed = 0;
+    const closed = new Set<string>();
     const echo: McpTool = { name: "echo", description: "echo back", inputSchema: { type: "object" as const } };
     const result = await loadChatMcpTools([{ name: "slow", command: "slow-mcp" }, { name: "gone", command: "gone-mcp" }, { name: "healthy", command: "healthy-mcp" }], {
       mcpClientFactory: (server) => ({
@@ -381,7 +390,7 @@ describe("chat MCP bridge", () => {
           ? Promise.resolve([echo])
           : new Promise<McpTool[]>((resolve) => { if (server.name === "slow") answer = resolve; }),
         async callTool() { return {}; },
-        async close() { closed += 1; }
+        async close() { closed.add(server.name); }
       })
     }, { waitMs: 25, startupTimeoutMs: 200 });
 
@@ -392,41 +401,117 @@ describe("chat MCP bridge", () => {
       { name: "healthy", status: "imported", connecting: undefined }
     ]);
     const [slow, gone] = result.connecting!;
-    expect(result.notes).toContain(slow!.note);
-    expect(slow!.note).toContain("'slow' is still connecting");
+    expect(result.notes[0]).toContain("'slow' is still connecting");
     answer([echo]);
-    expect((await slow!.settled).tools.map((tool) => tool.name)).toEqual(["slow_echo"]);
-    expect(closed).toBe(0);
+    expect((await slow!.answered)(new Set()).tools.map((tool) => tool.name)).toEqual(["slow_echo"]);
+    expect([...closed]).toEqual([]);
     // One that never answers still ends at its own budget, as a named failure.
-    expect((await gone!.settled).diagnostics).toEqual([expect.objectContaining({ name: "gone", status: "unavailable", failure: "timeout" })]);
-    expect(closed).toBe(1);
+    expect((await gone!.answered)(new Set()).diagnostics).toEqual([expect.objectContaining({ name: "gone", status: "unavailable", failure: "timeout" })]);
+    expect([...closed]).toEqual(["gone"]);
   });
 
-  it("names a late server's context tools apart from every tool already given out", async () => {
-    const echo: McpTool = { name: "echo", description: "echo back", inputSchema: { type: "object" as const } };
-    const answers = new Map<string, (tools: McpTool[]) => void>();
-    // The three names normalise to one tool-name prefix, "docs_x_".
-    const servers = ["docs_x", "docs x", "docs/x"].map((name) => ({ name, command: "docs-mcp" }));
-    const result = await loadChatMcpTools(servers, {
+  const lateClients = (tools: Readonly<Record<string, readonly string[]>>) => {
+    const answers = new Map<string, () => void>();
+    const mcpClientFactory = (server: { readonly name: string }) => ({
+      listTools: () => new Promise<McpTool[]>((resolve) => {
+        const answer = () => resolve(tools[server.name]!.map((name) => ({ name, inputSchema: { type: "object" as const } })));
+        if (server.name.endsWith("late")) answers.set(server.name, answer); else answer();
+      }),
+      async getServerCapabilities() { return { resources: {} }; },
+      async listResources() { return [{ uri: `docs://${encodeURIComponent(server.name)}`, name: server.name }]; },
+      async callTool() { return { content: [{ type: "text" as const, text: server.name }] }; }
+    });
+    return { answers, mcpClientFactory };
+  };
+  const namesOf = (tools: readonly { readonly name: string }[]) => tools.map((tool) => tool.name);
+
+  it("names a late server's context tools apart from every tool the chat has", async () => {
+    const { answers, mcpClientFactory } = lateClients({ docs: ["late_mcp_resources"], docs_late: ["echo"] });
+    const result = await loadChatMcpTools([{ name: "docs", command: "x" }, { name: "docs_late", command: "x" }], { mcpClientFactory }, { waitMs: 25 });
+    expect(namesOf(result.tools)).toEqual(["docs_late_mcp_resources", "docs_mcp_resources"]);
+    answers.get("docs_late")!();
+    const late = (await result.connecting![0]!.answered)(new Set(namesOf(result.tools)));
+    expect(namesOf(late.tools)).toEqual(["docs_late_echo", "docs_late_mcp_resources_2"]);
+    const listed = await late.tools[1]!.execute({ action: "list" }, {} as never);
+    expect((listed as { resources: Array<{ name: string }> }).resources[0]!.name).toBe("docs_late");
+  });
+
+  it("gives a tool name to the first server in the config when both answer in time, also when that one is slower", async () => {
+    const answer = async (name: string) => [{ name, inputSchema: { type: "object" as const } }];
+    const result = await loadChatMcpTools([{ name: "a", command: "x" }, { name: "a_b", command: "x" }], {
       mcpClientFactory: (server) => ({
-        listTools: () => server.name === "docs_x"
-          ? Promise.resolve([echo])
-          : new Promise<McpTool[]>((resolve) => { answers.set(server.name, resolve); }),
-        async getServerCapabilities() { return { resources: {} }; },
-        async listResources() { return [{ uri: `docs://${encodeURIComponent(server.name)}`, name: server.name }]; },
-        async callTool() { return {}; }
+        async listTools() {
+          if (server.name === "a_b") return await answer("c");
+          await new Promise((resolve) => { setTimeout(resolve, 60); });
+          return await answer("b_c");
+        },
+        async callTool() { return { content: [{ type: "text" as const, text: server.name }] }; }
       })
+    }, { waitMs: 5_000 });
+    expect(namesOf(result.tools)).toEqual(["a_b_c"]);
+    expect(JSON.stringify(await result.tools[0]!.execute({}, {} as never))).toContain('"text":"a"');
+    expect(result.notes.filter((note) => note.includes("not loaded"))).toEqual([expect.stringContaining('MCP "a_b": a_b_c not loaded — a tool of "a" already has this name')]);
+  });
+
+  it("leaves a tool name with the server the chat already uses for it when the first one in the config is late", async () => {
+    const { answers, mcpClientFactory } = lateClients({ late: ["b_c", "d"], late_b: ["c"] });
+    const result = await loadChatMcpTools([{ name: "late", command: "x" }, { name: "late_b", command: "x" }], { mcpClientFactory }, { waitMs: 25 });
+    const running = result.tools.find((tool) => tool.name === "late_b_c")!;
+    answers.get("late")!();
+    const late = (await result.connecting![0]!.answered)(new Set(namesOf(result.tools)));
+    expect(namesOf(late.tools)).toEqual(["late_d", "late_mcp_resources"]);
+    expect(late.notes.filter((note) => note.includes("not loaded"))).toEqual([expect.stringContaining('MCP "late": late_b_c not loaded — a tool of "late_b" already has this name')]);
+    expect(late.diagnostics).toEqual([expect.objectContaining({ name: "late", status: "imported", toolNames: ["late_d"] })]);
+    // The tool of the running chat still calls its own server.
+    expect(JSON.stringify(await running.execute({}, {} as never))).toContain('"text":"late_b"');
+  });
+
+  it("takes a name that was free again when the late server answered", async () => {
+    const { answers, mcpClientFactory } = lateClients({ late: ["b_c"], late_b: ["c"] });
+    const result = await loadChatMcpTools([{ name: "late", command: "x" }, { name: "late_b", command: "x" }], { mcpClientFactory }, { waitMs: 25 });
+    answers.get("late")!();
+    expect(namesOf((await result.connecting![0]!.answered)(new Set()).tools)).toContain("late_b_c");
+  });
+
+  it("never starts the second of two servers with clashing names, also when the first one is late", async () => {
+    const started: string[] = [];
+    const { answers, mcpClientFactory } = lateClients({ "a late": ["t"] });
+    const result = await loadChatMcpTools([{ name: "a late", command: "x" }, { name: "a_late", command: "x" }], {
+      mcpClientFactory: (server) => { started.push(server.name); return mcpClientFactory(server); }
     }, { waitMs: 25 });
-    expect(result.tools.map((tool) => tool.name)).toEqual(["docs_x_echo", "docs_x_mcp_resources"]);
-    const late = [];
-    for (const entry of [...result.connecting!].reverse()) {
-      answers.get(entry.server.name)!([]);
-      late.push(...(await entry.settled).tools);
+    expect(started).toEqual(["a late"]);
+    expect(result.tools).toEqual([]);
+    expect(result.notes.join("\n")).toContain('MCP "a_late" not loaded');
+    answers.get("a late")!();
+    expect(namesOf((await result.connecting![0]!.answered)(new Set()).tools)).toContain("a_late_t");
+  });
+
+  it("gives a context tool that comes later a name that is free, and withdraws it when the server no longer has it", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-late-context-"));
+    const env = { ...process.env, OMEGA_HOME: home };
+    const clients: McpClient[] = [];
+    const late: ChatMcpLateTools[] = [];
+    const { tools } = await loadChatMcpTools([resourceServer("later")], { env }, {
+      onClient: (client) => clients.push(client),
+      onLateTools: (added) => late.push(added),
+      takenToolNames: () => new Set(["demo_mcp_resources"])
+    });
+    try {
+      await tools[0]!.execute({}, undefined as never);
+      await vi.waitFor(() => expect(late).toHaveLength(1));
+      const [added] = late[0]!.tools;
+      expect(added!.name).toBe("demo_mcp_resources_2");
+      expect(await added!.execute({ action: "list" }, undefined as never)).toMatchObject({ resources: [{ uri: "memo://a" }] });
+      await loadChatMcpTools([{ name: "demo", command: "demo-mcp" }], {
+        env,
+        mcpClientFactory: () => ({ listTools: async () => [{ name: "echo", inputSchema: { type: "object" as const } }], callTool: async () => ({}) })
+      });
+      expect(await added!.isAvailable!({ runId: "r", agentId: "a", turn: 1 })).toBe(false);
+      expect(() => added!.execute({ action: "list" }, undefined as never)).toThrow("no longer offers");
+    } finally {
+      for (const client of clients) await client.close?.();
+      rmSync(home, { recursive: true, force: true });
     }
-    expect(late.map((tool) => tool.name)).toEqual(["docs_x_mcp_resources_2", "docs_x_mcp_resources_3"]);
-    // Each one still reads its own server.
-    const listed = await Promise.all([result.tools[1]!, ...late].map((tool) => tool.execute({ action: "list" }, {} as never)));
-    expect(listed.map((value) => (value as { resources: Array<{ name: string }> }).resources[0]!.name)).toEqual(["docs_x", "docs/x", "docs x"]);
   });
 
   it("does not start a server again that the session stopped waiting for", async () => {
@@ -448,7 +533,7 @@ describe("chat MCP bridge", () => {
     const [slow] = result.connecting!;
     slow!.cancel();
     end();
-    expect((await slow!.settled).tools).toEqual([]);
+    expect((await slow!.answered)(new Set()).tools).toEqual([]);
     expect(started).toBe(1);
   });
 
