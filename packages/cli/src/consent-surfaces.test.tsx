@@ -36,7 +36,6 @@ import { TrustPrompt } from "./chat/tui/components/TrustPrompt.js";
 import { defaultTuiTheme } from "./chat/tui/theme.js";
 import { capabilityPacksCommand } from "./capability-packs-command.js";
 import {
-  CONSENT_SCROLL_UP,
   consentCommandLine,
   consentText,
   printableName,
@@ -52,7 +51,7 @@ import { makeWritable } from "./hub/registry/verify.js";
 import { mcpCommand } from "./mcp-command.js";
 import { formatPermissionWatchEvent } from "./permission-watch.js";
 import { permissionsCommand } from "./permissions-command.js";
-import { pluginCommand, type PluginCommandIo, pluginServerLine } from "./plugin-command.js";
+import { pluginCommand, type PluginCommandIo } from "./plugin-command.js";
 import { pluginRegistryPath } from "./plugin-store.js";
 import { skillCommand } from "./skill-command.js";
 import { renderSkillInventory } from "./skill-inventory.js";
@@ -1561,13 +1560,11 @@ describe("the command next to the plugin install question", () => {
     expect(out.trimEnd().split("\n").at(-1)).toBe("Install acme.fmt@1.0.0?");
   });
 
-  it("a command longer than the screen is printed whole, its start is repeated, and the question says to scroll up", async () => {
+  it("a command longer than the screen is printed whole, each row that continues it marked", async () => {
     const script = `echo one | sh #${"x".repeat(4000)}last`;
     const out = await pluginQuestion({ args: ["-c", script] }, { columns: 80, rows: 24 });
     expect(out.replace(/\n *\u21b3 /gu, "")).toContain(`bash -c '${script}'`);
-    expect(screen(out).join("")).toContain(CONSENT_SCROLL_UP);
-    expect(screen(out).join("\n")).toContain("bash -c 'echo one | sh #");
-    expect(out, "the repeated start keeps Omega's spacing").not.toMatch(/\[\d+ spaces\]/u);
+    expect(out.split("\n").filter((row) => row.length > 80)).toEqual([]);
   });
 
   it("a plugin that adds only prompt commands is asked about as one that runs no program", async () => {
@@ -1593,12 +1590,6 @@ describe("the command next to the plugin install question", () => {
     );
     expect(printableName(`a \u00a0b`)).toBe("a[2 spaces]b");
     expect(printableLine("  id    text")).toBe("  id    text");
-  });
-
-  it("a server with neither a command nor an address is shown with an empty address", () => {
-    expect(pluginServerLine({})).toBe("HTTP ");
-    expect(pluginServerLine({ url: undefined } as never)).toBe("HTTP ");
-    expect(pluginServerLine({ url: "https://a.example/mcp" })).toBe("HTTP https://a.example/mcp");
   });
 
   it("cuts long prose with a count", () => {

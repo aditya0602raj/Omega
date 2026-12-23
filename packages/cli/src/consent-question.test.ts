@@ -1,7 +1,7 @@
 /**
- * A question about commands must never be answered from a screen that does not show them: whatever the window's size, and
- * however it changes while the question is open, either the first command is on the screen, whole, or the question says to
- * scroll up. The screen is read from a headless terminal; the second suite runs the real CLI in a real pseudo-terminal.
+ * A plugin must never be installed by an answer to a screen that did not show it: whatever the window's size, and however it
+ * changes while the question is open, every row of the preview is on the screen while Omega waits, before a yes counts. The
+ * screen is read from a headless terminal: first with a made answer, then with the real CLI in a real pseudo-terminal.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -11,13 +11,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Terminal } from "@xterm/headless";
 import { afterAll, describe, expect, it } from "vitest";
-import {
-  CONSENT_ANSWERS,
-  CONSENT_SCROLL_UP,
-  type ConsentCommandList,
-  consentCommandLine,
-  consentQuestion,
-} from "./consent-text.js";
+import { CONSENT_SCROLL_UP } from "./consent-text.js";
+import { askAfterReading } from "./plugin-server-preview.js";
 
 const CLI_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DRIVER = path.join(CLI_ROOT, "scripts", "tui-e2e", "screen_pty.py");
@@ -30,7 +25,7 @@ interface Server {
 interface Case {
   readonly name: string;
   readonly servers: readonly Server[];
-  /** Text printed above the list. */
+  /** Text printed above the commands. */
   readonly description?: string;
   /** Makes the question itself take several rows. */
   readonly id?: string;
@@ -45,8 +40,7 @@ const TAB = String.fromCharCode(9);
 const CASES: readonly Case[] = [
   { name: "one short command", servers: servers(1, () => ["a.mjs"]) },
   { name: "nine short commands, two rows each", servers: servers(9, (i) => [`a${i}.mjs`]) },
-  { name: "wide characters", servers: servers(2, () => ["\u6771\u4eac".repeat(180)]) },
-  { name: "emoji and accents", servers: servers(3, () => ["\u{1f680}\u00e9\u00b1".repeat(90)]) },
+  { name: "characters written as code points", servers: servers(2, () => ["\u6771\u4eac".repeat(40)]) },
   { name: "one long unbroken word", servers: servers(2, () => ["x".repeat(620)]) },
   {
     name: "tabs and spaces",
@@ -64,107 +58,71 @@ const CASES: readonly Case[] = [
 
 /** Without white space and without the marks of continued rows: wrapping adds both. */
 const compact = (text: string): string => text.replace(/[\s\u21b3]+/gu, "");
-const promptLine = (id: string, i: number): string => `/plugin:${id}:p${i}:  does ${i}`;
-const SCROLL_UP = compact(CONSENT_SCROLL_UP).slice(-30);
-/** What the list opens with: the first prompt command, or else the first program. */
-const firstCommand = ({ id = "acme.fmt", prompts = 0, servers: [server] }: Case): string =>
-  compact(
-    prompts > 0
-      ? promptLine(id, 0)
-      : `${id}.${server!.name}:  ${consentCommandLine("node", server!.args)}`,
-  );
+/** The last words of the question a screen of text ends in, and of the question itself. */
+const READ_ON = "stop, nothing is installed --";
+const ANSWER = "[y/N]";
 
-/** The rows of the visible screen, without white space: wrapping leaves gaps that are not in the text. */
-function visible(terminal: Terminal): string {
+/** The rows of the visible screen. */
+function visible(terminal: Terminal): string[] {
   const { active } = terminal.buffer;
-  return compact(
-    Array.from(
-      { length: terminal.rows },
-      (_, row) => active.getLine(active.baseY + row)?.translateToString(true) ?? "",
-    ).join(""),
+  return Array.from(
+    { length: terminal.rows },
+    (_, row) => active.getLine(active.baseY + row)?.translateToString(true) ?? "",
   );
 }
 const write = (terminal: Terminal, data: string | Uint8Array): Promise<void> =>
   new Promise((done) => terminal.write(data, done));
 
-function expectReadable(
-  screen: string,
-  item: Case,
-  where: string,
-): { readonly shown: boolean; readonly warned: boolean } {
-  // Only the question being asked counts: a withdrawn one may still be on the screen above it.
-  const shown = screen.includes(firstCommand(item)),
-    warned = screen.slice(screen.lastIndexOf("@1.0.0?") + 1).includes(SCROLL_UP);
-  expect(
-    shown || warned,
-    `${item.name} at ${where}: the first command is off the screen and nothing says so\n${screen}`,
-  ).toBe(true);
-  return { shown, warned };
+/** What the screens showed one after the other, each up to the question under it. */
+function read(screens: readonly string[][]): string {
+  let all = "";
+  for (const screen of screens) {
+    const text = compact(screen.join(""));
+    const question = Math.max(text.lastIndexOf("--"), 0);
+    const before = text.endsWith("--")
+      ? text.slice(0, text.lastIndexOf("--", question - 1))
+      : text.slice(0, text.lastIndexOf("Install"));
+    // A screen can still hold rows of the one before it, and the question that was asked there.
+    const seen = before.slice(before.lastIndexOf(compact(READ_ON)) + 1);
+    all += seen.startsWith(compact(READ_ON).slice(1)) ? seen.slice(compact(READ_ON).length - 1) : before;
+  }
+  return all;
 }
 
-// Each case is drawn at 88 sizes, which takes longer than the default limit on a busy machine.
-describe("the question under a list of commands", { timeout: 100_000 }, () => {
-  const list = ({ id = "acme.fmt", prompts = 0, servers: all }: Case): ConsentCommandList => ({
-    prompts: Array.from({ length: prompts }, (_, i) => promptLine(id, i)),
-    heading: "Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:",
-    commands: all.map(({ name, args }) => ({
-      line: `${id}.${name}:  ${consentCommandLine("node", args)}`,
-      note: `tools bridge as ${id}.${name}_<tool>`,
-    })),
-  });
-
-  it.each(CASES)(
-    "$name: at every size the first command is on the screen or the question says to scroll up",
-    async (item) => {
-      const question = `Install ${item.id ?? "acme.fmt"}@1.0.0?`;
-      let quiet = 0;
-      for (const columns of [20, 33, 40, 61, 80, 81, 120, 200]) {
-        for (const rows of [6, 7, 9, 12, 17, 20, 23, 24, 25, 40, 80]) {
-          const asked = consentQuestion(list(item), question, { columns, rows });
+describe("a text on a screen of any size", { timeout: 100_000 }, () => {
+  const long = Array.from({ length: 40 }, (_, i) => `row ${i} ${"word ".repeat(i % 9)}end`);
+  const TEXTS: readonly (readonly [string, string])[] = [
+    ["short lines", long.join("\n")],
+    ["one long line", `start ${"x".repeat(1_500)} end`],
+    ["wide characters", "\u6771\u4eac ".repeat(200)],
+    ["emoji and accents", "\u{1f680}\u00e9\u00b1 ".repeat(150)],
+  ];
+  it.each(TEXTS)("%s: every row is on the screen while Omega waits", async (_name, text) => {
+    for (const question of ["Install a@1.0.0?", `Install acme.${"n".repeat(58)}@1.0.0?`]) {
+      for (const columns of [20, 33, 40, 61, 80, 200]) {
+        for (const rows of [8, 12, 24, 25, 60]) {
           const terminal = new Terminal({
-            cols: columns,
-            rows,
-            allowProposedApi: true,
-            convertEol: true,
+            ...{ cols: columns, rows, allowProposedApi: true, convertEol: true },
           });
-          await write(
-            terminal,
-            `${item.description ?? ""}\n${asked.above}${asked.question}${CONSENT_ANSWERS}yes`,
-          );
-          const { warned } = expectReadable(visible(terminal), item, `${columns}x${rows}`);
-          if (!warned) quiet += 1;
+          const screens: string[][] = [];
+          const shown: string[] = [];
+          await askAfterReading({
+            text,
+            question: `${question} [y/N] `,
+            screen: { columns, rows },
+            write: (chunk) => void shown.push(chunk),
+            readAnswer: async (asked) => {
+              await write(terminal, `${shown.splice(0).join("")}${asked}`);
+              screens.push(visible(terminal));
+              await write(terminal, "\r\n");
+              return "";
+            },
+          });
+          expect(read(screens), `${columns}x${rows}`).toBe(compact(text));
           terminal.dispose();
         }
       }
-      // The warning is not simply always there.
-      expect(quiet).toBeGreaterThan(5);
-    },
-  );
-
-  it.each([
-    {},
-    { columns: 80 },
-    { rows: 24 },
-    { columns: 0, rows: 0 },
-    { columns: Number.NaN, rows: 24 },
-  ])("a size it does not know (%o): says to scroll up", (screen) => {
-    expect(consentQuestion(list(CASES[0]!), "Install?", screen).question).toBe(
-      `Install? ${CONSENT_SCROLL_UP}`,
-    );
-  });
-
-  it("fits to the last row and cell, the typed answer included", () => {
-    // 1 heading row, 2 rows for the command, a blank row, the question.
-    const fits = (columns: number, rows: number): boolean =>
-      consentQuestion(list(CASES[0]!), "Install?", { columns, rows }).question === "Install?";
-    expect([fits(80, 5), fits(80, 4), fits(78, 5), fits(76, 5), fits(75, 5), fits(75, 6)]).toEqual([
-      true,
-      false,
-      true,
-      true,
-      false,
-      true,
-    ]);
+    }
   });
 });
 
@@ -175,13 +133,15 @@ afterAll(() => {
 
 type Step = readonly [string, ...(string | number)[]];
 type Size = readonly [columns: number, rows: number];
+/** Reads the preview to its end, one Enter for each screen, up to the question itself. */
+const READ: Step = ["read", READ_ON.slice(-20), ANSWER, 90];
 
-/** `omega plugins add` from this source tree in a pseudo-terminal; one screen per `mark` step, read at that step's size. */
+/** `omega plugins add` from this source tree in a pseudo-terminal; the screens of each `read` step, at that step's size. */
 async function drive(
   item: Case,
   first: Size,
   steps: readonly Step[],
-): Promise<{ readonly screens: string[]; readonly raw: string; readonly installed: boolean }> {
+): Promise<{ readonly screens: string[][][]; readonly raw: string; readonly installed: boolean }> {
   const root = mkdtempSync(path.join(tmpdir(), "omega-consent-pty-"));
   roots.push(root);
   const home = path.join(root, "home"),
@@ -233,7 +193,7 @@ async function drive(
     },
     cols: first[0],
     rows: first[1],
-    steps: [["wait", "[y/N]", 90], ["quiet", 0.6, 10], ["mark"], ...steps],
+    steps: [READ, ...steps],
   };
   const result = spawnSync("python3", ["-I", DRIVER, JSON.stringify(spec)], {
     encoding: "utf8",
@@ -253,16 +213,21 @@ async function drive(
     rows: first[1] || 24,
     allowProposedApi: true,
   });
-  const screens: string[] = [];
+  const screens: string[][][] = [];
   let at = 0,
     mark = 0;
   for (const step of spec.steps) {
     if (step[0] === "resize") terminal.resize(step[1] as number, step[2] as number);
-    if (step[0] !== "mark" && step[0] !== "wait") continue;
-    const end = parsed.marks[mark++]!;
-    await write(terminal, raw.subarray(at, end));
-    at = end;
-    if (step[0] === "mark") screens.push(visible(terminal));
+    if (step[0] !== "wait" && step[0] !== "read") continue;
+    const seen: string[][] = [];
+    for (;;) {
+      const end = parsed.marks[mark++]!;
+      await write(terminal, raw.subarray(at, end));
+      at = end;
+      seen.push(visible(terminal));
+      if (step[0] === "wait" || compact(seen.at(-1)!.join("")).endsWith(ANSWER)) break;
+    }
+    if (step[0] === "read") screens.push(seen);
   }
   terminal.dispose();
   return {
@@ -272,12 +237,24 @@ async function drive(
   };
 }
 
-const resizeTo = ([columns, rows]: Size): Step[] => [
-  ["resize", columns, rows],
-  ["quiet", 0.8, 10],
-  ["mark"],
-];
+const resizeTo = ([columns, rows]: Size): Step[] => [["resize", columns, rows], READ];
 const sizeName = ([columns, rows]: Size): string => `${columns}x${rows}`;
+
+/** The whole of each command and prompt command was on the screens, and the question is the last thing on them. */
+function expectRead(screens: readonly string[][], item: Case, where: string): void {
+  const shown = read(screens);
+  for (const { name, args } of item.servers) {
+    const command = args.map((arg) =>
+      arg.replace(/[^\x20-\x7e]/gu, (c) => `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`),
+    );
+    expect(shown.replaceAll("'", ""), `${item.name} at ${where}`).toContain(
+      compact(`${item.id ?? "acme.fmt"}.${name}:  node ${command.join(" ")}`),
+    );
+  }
+  for (let i = 0; i < (item.prompts ?? 0); i += 1)
+    expect(shown, `${item.name} at ${where}`).toContain(`:p${i}:does${i}`);
+  expect(compact(screens.at(-1)!.join("")).endsWith(`@1.0.0?${ANSWER}`), where).toBe(true);
+}
 
 describe("omega plugins add in a pseudo-terminal", () => {
   const SIZES: readonly Size[] = [
@@ -292,35 +269,18 @@ describe("omega plugins add in a pseudo-terminal", () => {
   ];
 
   it.each(CASES)(
-    "$name: as asked, and after every change of the window's size",
+    "$name: read whole as asked, and again after every change of the window's size",
     async (item) => {
       const { screens } = await drive(item, SIZES[0]!, SIZES.slice(1).flatMap(resizeTo));
       expect(screens).toHaveLength(SIZES.length);
-      const seen = screens.map((screen, i) => expectReadable(screen, item, sizeName(SIZES[i]!)));
-      // 200x60 has room for every one of them.
-      expect(seen[6]).toEqual({ shown: true, warned: false });
+      for (const [i, seen] of screens.entries()) expectRead(seen, item, sizeName(SIZES[i]!));
     },
-    200_000,
-  );
-
-  it.each([
-    [40, 24],
-    [80, 10],
-    [24, 7],
-  ] as const)(
-    "asked in a window of %dx%d",
-    async (columns, rows) => {
-      for (const item of [CASES[1]!, CASES[2]!]) {
-        const { screens } = await drive(item, [columns, rows], []);
-        expectReadable(screens[0]!, item, sizeName([columns, rows]));
-      }
-    },
-    200_000,
+    400_000,
   );
 
   it("a terminal that gives no size: says to scroll up", async () => {
-    const { screens } = await drive(CASES[0]!, [0, 0], []);
-    expect(expectReadable(screens[0]!, CASES[0]!, "0x0").warned).toBe(true);
+    const { raw } = await drive(CASES[0]!, [0, 0], []);
+    expect(compact(raw)).toContain(compact(CONSENT_SCROLL_UP));
   }, 100_000);
 
   it("text typed before the window changed does not answer the question asked after it", async () => {
@@ -343,7 +303,7 @@ describe("omega plugins add in a pseudo-terminal", () => {
       [80, 40],
       [
         ["resize", 80, 12],
-        ["quiet", 0.8, 10],
+        READ,
         ["send", "y\\r"],
         ["wait", "Installed acme.fmt@1.0.0", 20],
         ["mark"],
