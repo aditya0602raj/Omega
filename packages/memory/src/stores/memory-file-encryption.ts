@@ -417,7 +417,7 @@ async function readKeyFile(keyFile: string, noFollow = false): Promise<string> {
   if (noFollow) return await readKeyFileNoFollow(keyFile);
   const handle = await open(keyFile, CONFIGURED_KEY_READ_FLAGS); // a configured keyFile follows a symlink (a deployment secret mount); see `refuseConfiguredKeyFile`
   try {
-    const stats = await configuredKeyStats(keyFile, handle); if (typeof process.getuid === "function" && process.platform !== "win32") await refuseSharedKeyFile(keyFile, stats, handle);
+    const stats = await configuredKeyStats(keyFile, handle); if (typeof process.getuid === "function" && process.platform !== "win32") await refuseSharedKeyFile(keyFile, stats);
     return await handle.readFile("utf8");
   } finally {
     await handle.close();
@@ -425,10 +425,10 @@ async function readKeyFile(keyFile: string, noFollow = false): Promise<string> {
 }
 
 /** Throw when the keyfile's `stats` show group or other permission bits, or an owner other than the process user. */
-async function refuseSharedKeyFile(keyFile: string, info: KeyFileStats, opened?: FileHandle): Promise<void> {
+async function refuseSharedKeyFile(keyFile: string, info: { readonly mode: number; readonly uid: number }): Promise<void> {
   if (process.platform === "win32") return;
   if ((info.mode & 0o077) !== 0 || info.uid !== process.getuid?.()) {
-    if (await rightsAreFixed(keyFile, info, opened)) throw new MemoryFileKeyError("key_invalid", KEY_ON_DISK_WITH_FIXED_RIGHTS, keyFile);
+    if (info.uid === process.getuid?.() && await rightsAreFixed(keyFile)) throw new MemoryFileKeyError("key_invalid", KEY_ON_DISK_WITH_FIXED_RIGHTS, keyFile);
     throw new MemoryFileKeyError("key_invalid", "The memory key file is readable by other users or is owned by another user. Run chmod 600 on it (as its owner) before it is used.", keyFile);
   }
 }
@@ -658,37 +658,29 @@ async function keyFileText(published: string, key: Buffer): Promise<string> {
 }
 
 // ---- a disk that gives every file the same rights (FAT, NTFS): chmod changes nothing there ----
-import type { FileHandle } from "node:fs/promises";
-
-interface KeyFileStats { readonly mode: number; readonly uid: number; readonly dev: number; readonly ino: number }
-
 const KEY_ON_DISK_WITH_FIXED_RIGHTS =
   "The memory key file is on a disk that gives every file the same rights, so other users can read it and chmod does not change that. " +
   `Nothing is lost. To use this memory, start Omega with ${MEMORY_FILE_KEY_ENV}="$(cat <key file>)", where <key file> is usually the name of the memory file with .key at its end, ` +
   "or move both files to an ordinary disk and run chmod 600 on the key file there.";
 
 /**
- * Whether the rights of the person's own key file cannot be restricted. Asked of the file itself: the change that
- * `chmod 600` makes is tried, and undone when it works, so an ordinary disk is left as it was.
+ * Whether the disk of the key file cannot keep a file private. A new empty file beside it is asked, and removed again;
+ * the key file itself is never changed, because another Omega may be reading it. Without an answer, the usual text is used.
  */
-async function rightsAreFixed(keyFile: string, info: KeyFileStats, opened?: FileHandle): Promise<boolean> {
-  if (info.uid !== process.getuid?.()) return false;
-  let handle = opened;
+async function rightsAreFixed(keyFile: string): Promise<boolean> {
+  let probe: string | undefined;
   try {
-    handle ??= await open(keyFile, CONFIGURED_KEY_READ_FLAGS | fsConstants.O_NOFOLLOW);
-    const same = await handle.stat();
-    if (same.dev !== info.dev || same.ino !== info.ino) return false;
+    const name = path.join(path.dirname(await realpath(keyFile)), `.omega-rights-${randomBytes(12).toString("hex")}`);
+    const handle = await open(name, "wx", 0o600);
+    probe = name;
     try {
-      await handle.chmod(info.mode & 0o700);
-    } catch (error) {
-      return ["EPERM", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"].includes((error as NodeJS.ErrnoException).code ?? "");
+      return ((await handle.stat()).mode & 0o077) !== 0;
+    } finally {
+      await handle.close();
     }
-    if (((await handle.stat()).mode & 0o077) !== 0) return true;
-    await handle.chmod(info.mode & 0o7777);
-    return false;
   } catch {
-    return false; // it cannot be told: the usual text
+    return false;
   } finally {
-    if (opened === undefined) await handle?.close().catch(() => undefined);
+    if (probe !== undefined) await rm(probe, { force: true }).catch(() => undefined);
   }
 }
