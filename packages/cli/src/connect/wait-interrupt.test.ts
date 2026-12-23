@@ -4,7 +4,9 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { multiProviderLoginCommand } from "../auth/index.js";
 import { authCommand, PromptInterruptedError } from "../auth-command.js";
+import { gatewayLoginCommand } from "../gateway-cli-commands.js";
 import { mcpCommand } from "../mcp-command.js";
 import { setupCommand } from "../setup-command.js";
 import { OmegaConnectStore } from "./store.js";
@@ -233,6 +235,76 @@ describe("Ctrl-C while a sign-in waits", () => {
     expect(await mcpCommand(["login", "notes", "--scope", "project", ...flags], io)).toBe(130);
     expect(output.endsWith("Login cancelled for 'notes'; no sign-in was stored.\n")).toBe(true);
     expect(existsSync(path.join(home, "mcp-tokens.json"))).toBe(false);
+    expect(added()).toEqual([]);
+  });
+
+  const provider = [
+    "--provider",
+    "openrouter",
+    "--client-id",
+    "test-client",
+    "--authorize-url",
+    "https://auth.example.test/authorize",
+    "--device-url",
+    "https://auth.example.test/device",
+    "--token-url",
+    "https://auth.example.test/token",
+  ];
+  const started = {
+    device_code: "test-device",
+    user_code: "TEST",
+    verification_uri: "https://auth.example.test/activate",
+    deviceCode: "test-device",
+    userCode: "TEST",
+    verificationUri: "https://auth.example.test/activate",
+    interval: 60,
+    expires_in: 900,
+    expiresIn: 900,
+  };
+  /** A device sign-in that is waiting: started, asked once, and the person has not approved it yet. */
+  const waiting = () => {
+    let asked = 0;
+    return (async () => {
+      asked += 1;
+      if (asked === 1) return Response.json(started);
+      setTimeout(pressCtrlC, 20);
+      return Response.json({ error: "authorization_pending" }, { status: 202 });
+    }) as unknown as typeof fetch;
+  };
+  const answered = () => (async () => Response.json(started)) as unknown as typeof fetch;
+
+  it.each([
+    [
+      "a provider account in the browser",
+      () => ({ onAuthorizeUrl: () => void setTimeout(pressCtrlC, 20), fetchImpl: answered() }),
+      (io) => multiProviderLoginCommand([...provider, "--oauth"], io),
+    ],
+    [
+      "a provider account with a device code",
+      () => ({ fetchImpl: waiting() }),
+      (io) => multiProviderLoginCommand([...provider, "--device"], io),
+    ],
+    [
+      "a provider account that does not answer",
+      () => ({ fetchImpl: silent(() => void setTimeout(pressCtrlC, 20)) }),
+      (io) => multiProviderLoginCommand([...provider, "--device"], io),
+    ],
+    [
+      "the gateway with a device code",
+      () => ({ fetchImpl: waiting() }),
+      (io) => gatewayLoginCommand(["--device", "--gateway-url", "https://gw.example.test"], io),
+    ],
+  ] as const satisfies readonly (readonly [
+    string,
+    () => object,
+    (io: Parameters<typeof multiProviderLoginCommand>[1]) => Promise<number>,
+  ])[])("ends the sign-in of %s", async (_name, seams, run) => {
+    const { io, output } = shell();
+    const begun = Date.now();
+    expect(await run({ ...io, ...seams(), isTty: false })).toBe(130);
+    expect(output().endsWith(CANCELLED)).toBe(true);
+    expect(Date.now() - begun).toBeLessThan(10_000);
+    expect(existsSync(path.join(home, "auth.json"))).toBe(false);
     expect(added()).toEqual([]);
   });
 

@@ -22,3 +22,17 @@ export function interruptibleWait(
     release: () => void proc.removeListener("SIGINT", onInterrupt),
   };
 }
+
+/** Waits `ms`, and no longer once `signal` aborts: a timer that is left would keep a cancelled command running. */
+export function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    if (signal?.aborted === true) done();
+    else signal?.addEventListener("abort", done);
+  });
+}

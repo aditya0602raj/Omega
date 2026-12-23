@@ -1022,20 +1022,6 @@ export function isOAuthLoginCancelled(error: unknown): boolean {
   return error instanceof OAuthLoginCancelledError;
 }
 
-/** Waits `ms`, and no longer once `signal` aborts: a timer that is left would keep a cancelled command running. */
-function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
-  return new Promise((resolve) => {
-    const done = (): void => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    if (signal?.aborted === true) done();
-    else signal?.addEventListener("abort", done);
-  });
-}
-
 /** A promise that rejects with {@link OAuthLoginCancelledError} once `signal` aborts (undefined without a signal). */
 function cancellation(signal: AbortSignal | undefined): Promise<never> | undefined {
   if (signal === undefined) {
@@ -1432,4 +1418,5 @@ function validateOpenAiChatGptIdToken(idToken: string | undefined, expectedNonce
 // Token endpoint error bodies are screened, then cut for display. Imported last (hoisted) so the lines above keep their numbers.
 import { screenedTokenErrorText, tokenResponseJson } from "./token-error-body.js";
 import { tokenRequestFetch } from "./token-request-fetch.js";
+import { pause } from "./wait-interrupt.js";
 import { providerReason } from "./provider-reason.js";
