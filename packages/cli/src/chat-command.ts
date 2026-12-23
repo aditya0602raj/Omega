@@ -536,6 +536,7 @@ export async function chatCommand(
       const changedEnv = launch.io.env !== undefined || profileResolution.env !== process.env;
       sessionIo = { ...launch.io, ...(changedEnv ? { env: profileResolution.env } : {}), profile: profileResolution.profile };
     }
+    for (const note of await chatLaunchNotes(launch.args, sessionIo.env ?? process.env)) process.stderr.write(note);
     exitCode = await runChatCommand(launch.args, sessionIo, setup, promptText);
     const held = setup.heldMessage;
     if (held !== undefined) {
@@ -4151,3 +4152,4 @@ import { exitFor, noteExitError } from "./telemetry/exit-reason.js";
 import { envFileNotice } from "./chat/allowed-reads.js";
 import { createChatSpendGate, type ChatSpendGate } from "./chat/spend-gate.js";
 import { holdAnswer } from "./chat/held-answer.js";
+import { chatLaunchNotes } from "./chat-command/launch-notes.js";
