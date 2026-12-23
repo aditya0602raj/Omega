@@ -528,15 +528,16 @@ const REPLACED_LINES_SHOWN = 10;
 
 /**
  * What the person reads when a whole-file write replaced a version of the file this chat had not seen. The full-screen
- * card shows the removed lines; the line chat's does not, so there (`surface` "line") they follow the sentence.
+ * card shows the removed lines; the line chat's does not, so there (`surface` "line") they follow the sentence. A file
+ * that is not text, or too long to compare, has no lines to show.
  */
 export function replacedChangeNotice(content: unknown, surface: "card" | "line" = "card"): string | undefined {
   if (!isJsonObject(content) || content.changedSinceRead !== true || typeof content.path !== "string") return undefined;
   const said = `${safeTuiDetailText(content.path)} had changed since this chat last read it, for example in another chat. This write replaced that version.`;
-  if (surface === "card") return `${said} The removed lines on its card are what is gone.`;
   const diff = typeof content.replacedDiff === "string" ? safeTuiText(content.replacedDiff).split("\n") : [];
   const removed = diff.slice(diff.findIndex((line) => line.startsWith("@@")) + 1).filter((line) => line.startsWith("-"));
   if (removed.length === 0) return said;
+  if (surface === "card") return `${said} The lines it removed are on its card, only the first ones when there are many.`;
   const rest = removed.length > REPLACED_LINES_SHOWN || diff.at(-1) === "… (cut)" ? ["  …"] : [];
   return [`${said} These lines are gone:`, ...removed.slice(0, REPLACED_LINES_SHOWN).map((line) => `  ${line.slice(0, 200)}`), ...rest].join("\n  ");
 }

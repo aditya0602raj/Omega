@@ -46,6 +46,40 @@ describe("a whole-file write over a version the writer never saw", () => {
     ).not.toHaveProperty("changedSinceRead");
   });
 
+  it("tells the model when a base64 write replaced a change, and speaks of no lines", async () => {
+    const root = await fixture();
+    const sandbox = new LocalSandbox({ root });
+    const write = (bytes: string) =>
+      run(sandbox, "file_write", {
+        path: "logo.bin",
+        content: Buffer.from(bytes).toString("base64"),
+        encoding: "base64",
+      });
+    expect(await write("one")).not.toHaveProperty("changedSinceRead");
+    expect(await write("two")).not.toHaveProperty("changedSinceRead");
+    await writeFile(path.join(root, "logo.bin"), "from the other chat");
+    const result = await write("three");
+    expect(result).toMatchObject({ changedSinceRead: true, bytes: 5, encoding: "base64" });
+    expect(result).not.toHaveProperty("replacedDiff");
+    expect(result.warning).toMatch(/this write replaced that version\. Tell the user\.$/u);
+  });
+
+  it("cuts a long list of removed lines between two lines", async () => {
+    const root = await fixture();
+    const sandbox = new LocalSandbox({ root });
+    const file = path.join(root, "notes.txt");
+    await writeFile(file, "one\n");
+    await run(sandbox, "file_read", { path: "notes.txt" });
+    const line = "x".repeat(97);
+    await writeFile(file, `${line}\n`.repeat(100));
+    const result = await run(sandbox, "file_write", { path: "notes.txt", content: "two\n" });
+    const shown = String(result.replacedDiff).split("\n");
+    expect(shown.at(-1)).toBe("… (cut)");
+    expect(shown.length).toBeGreaterThan(30);
+    expect(String(result.replacedDiff).length).toBeLessThanOrEqual(4_010);
+    expect(shown.filter((entry) => entry.startsWith("-x") && entry !== `-${line}`)).toEqual([]);
+  });
+
   it("says nothing for a file it knows, never read, only edited, or that already holds the new text", async () => {
     const root = await fixture();
     const sandbox = new LocalSandbox({ root });

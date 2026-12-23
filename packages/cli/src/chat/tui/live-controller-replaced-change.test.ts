@@ -115,7 +115,7 @@ describe("the TUI line when a whole-file write replaced a change this chat had n
       writeFileSync(path.join(workspace, "notes.txt"), "one\ntwo\nfrom another chat\n"),
     );
     expect(told).toEqual([
-      "notes.txt had changed since this chat last read it, for example in another chat. This write replaced that version. The removed lines on its card are what is gone.",
+      "notes.txt had changed since this chat last read it, for example in another chat. This write replaced that version. The lines it removed are on its card, only the first ones when there are many.",
     ]);
     expect(modelTold).toBe(true);
   }, 60_000);

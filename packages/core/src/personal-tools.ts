@@ -1133,11 +1133,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           }
           const bytes = decoded.bytes;
           return withSandboxFileLock(context.sandbox, filePath, async () => {
-            await writeBytes.call(context.sandbox, filePath, bytes); await rememberFileContent(context.sandbox, filePath, bytes);
+            const before = context.sandbox.mode === "local" ? await readBeforeWrite(context.sandbox, filePath) : undefined; await writeBytes.call(context.sandbox, filePath, bytes);
             return {
               path: filePath,
               bytes: bytes.byteLength,
-              encoding: "base64",
+              encoding: "base64", ...(before === undefined ? {} : await unseenChangeFields(context.sandbox, filePath, before, bytes, "")),
               evidence: { path: filePath, bytes: bytes.byteLength, encoding: "base64" }
             };
           }, context.signal);

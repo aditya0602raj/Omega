@@ -61,7 +61,7 @@ export async function unseenChangeFields(
   sandbox: Sandbox,
   filePath: string,
   before: FileBeforeWrite,
-  written: string,
+  written: string | Uint8Array,
   diff: string,
 ): Promise<JsonObject> {
   const key = await keyOf(sandbox, filePath);
@@ -74,12 +74,14 @@ export async function unseenChangeFields(
     changedSinceRead: true,
     warning:
       `${filePath} had been changed by something else (another chat, a program or a command) after you last read or wrote it, ` +
-      "and this write replaced that version. The lines marked - are what it held. Put back every change that is not yours " +
-      "to remove, and tell the user.",
+      `and this write replaced that version. ${diff.length > 0 ? "The lines marked - are what it held. Put back every change that is not yours to remove, and tell" : "Tell"} the user.`,
     ...(diff.length > 0
       ? {
           replacedDiff:
-            diff.length > MAX_DIFF_CHARS ? `${diff.slice(0, MAX_DIFF_CHARS)}\n… (cut)` : diff,
+            // Cut between two lines: half a key would pass the secret screen.
+            diff.length > MAX_DIFF_CHARS
+              ? `${diff.slice(0, Math.max(0, diff.lastIndexOf("\n", MAX_DIFF_CHARS)))}\n… (cut)`
+              : diff,
         }
       : {}),
   };
