@@ -139,7 +139,7 @@ describe("/restart", () => {
     [
       "another window and this one both have something new",
       { persistCurrent: async () => ({ saved: false, changedElsewhere: true }) },
-      "To keep both, type /fork and then /restart",
+      "To keep both, type /fork and then /restart: this window goes on as a chat of its own. To use the saved chat instead, close this window and open the chat again.",
     ],
     [
       "saving throws",

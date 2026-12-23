@@ -217,7 +217,7 @@ async function runRestart(input: RestartSlashCommandInput): Promise<void> {
   if (!saved.saved && saved.changedElsewhere === true)
     return stay(
       "changed-elsewhere",
-      "another window changed this chat, and this window has something that is not saved there. To keep both, type /fork and then /restart: this window goes on as a chat of its own.",
+      "another window changed this chat, and this window has something that is not saved there. To keep both, type /fork and then /restart: this window goes on as a chat of its own. To use the saved chat instead, close this window and open the chat again.",
     );
   if (!saved.saved)
     return stay(

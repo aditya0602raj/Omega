@@ -7273,6 +7273,6 @@ describe("/restart in a chat", () => {
 
   it("does not write over what another window saved in this chat", async () => {
     const metadata = { [CHAT_TRANSCRIPT_METADATA_KEY]: [{ role: "user", content: "from the other window" }] };
-    expect(await restart({ id: "session-record-fixture", metadata })).toContain("another window added to this chat");
+    expect(await restart({ id: "session-record-fixture", metadata })).toContain("another window changed this chat");
   });
 });
