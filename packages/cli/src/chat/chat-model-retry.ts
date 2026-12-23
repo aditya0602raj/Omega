@@ -24,8 +24,10 @@ import { contentToText } from "./utils.js";
 
 /** One model call of a line chat, or of a script: `-p`, a question as an argument, piped input or `--json`. */
 interface LineCall {
-  /** Whether it is a script's, whose output is read after it ended. Text printed at a terminal cannot be taken back. */
+  /** Whether it is a script's, whose output is read after it ended. */
   readonly script: boolean;
+  /** Whether text of the answer is on the screen. Many chats print an answer only once it is whole. */
+  readonly printed: () => boolean;
   /** The most this call is sent again, for whatever reason. */
   readonly most: number;
   /** Whether the user gave that number. If not, the resend after a silent request comes on top of it. */
@@ -62,7 +64,7 @@ const isAnswerText = (event: ModelStreamEvent): boolean =>
 /**
  * Ends a call whose answer broke off after its first text: `error` leaves `leaf` marked final, which every layer above
  * respects (the retry wrapper, the resend after a stalled stream, the runtime's own retry and the turn loop). A line
- * chat at a terminal stops there, because printed text cannot be taken back.
+ * chat at a terminal stops there when the text was printed, because printed text cannot be taken back.
  *
  * For a call of {@link resendCutAnswers} it also counts what is really sent, below every retry: once a call was sent
  * `most` times again, its error is final whatever it was, so all reasons to send again share one count. Only without a
@@ -113,7 +115,7 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
         (limit !== undefined && limit.left <= 0);
       if (limit !== undefined) limit.left -= 1;
       const partial = begun || (silent ? !arrived : arrived || call?.wasCut === true);
-      const canAsk = call !== undefined && (call.script || !text);
+      const canAsk = call !== undefined && (call.script || !text || !call.printed());
       if (canAsk && partial && !whole && !spent && isTransientChatError(error)) {
         call.cut = { error, silent };
         if (!silent) call.wasCut = true;
@@ -144,14 +146,16 @@ const pause = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
 function resendCutAnswers(
   provider: ModelProvider,
   { most, given, script }: Pick<LineCall, "most" | "given" | "script">,
+  printed: TurnResends["printed"] | undefined,
   options: Pick<ModelRetryOptions, "sleep" | "onRetry" | "onRetryResume">,
 ): ModelProvider {
   const { generate, stream } = provider;
-  const open = (signal: AbortSignal | undefined): LineCall => ({
+  const open = (request: ModelRequest): LineCall => ({
     most,
     given,
     script,
-    signal,
+    printed: () => printed?.(request) ?? true,
+    signal: request.signal,
     sent: new Map(),
     sends: 0,
     silent: new Set(),
@@ -159,10 +163,10 @@ function resendCutAnswers(
     wasCut: false,
   });
   provider.generate = (request) =>
-    lineCall.run(open(request.signal), () => generate.call(provider, request));
+    lineCall.run(open(request), () => generate.call(provider, request));
   if (stream === undefined) return provider;
   provider.stream = async function* (request) {
-    const call = open(request.signal);
+    const call = open(request);
     for (;;) {
       try {
         yield* readWithin(
@@ -293,9 +297,11 @@ export function withLineModelRetry(
   maxRetries: number | undefined,
   {
     script = false,
+    printed,
     ...options
   }: Pick<ModelRetryOptions, "sleep" | "onRetry" | "onRetryResume"> & {
     readonly script?: boolean;
+    readonly printed?: TurnResends["printed"];
   },
 ): ModelProvider {
   if (maxRetries === undefined && isRetryingModelProvider(provider)) return provider;
@@ -316,7 +322,12 @@ export function withLineModelRetry(
     ),
   );
   return resendsCut
-    ? resendCutAnswers(retrying, { most, given: maxRetries !== undefined, script }, options)
+    ? resendCutAnswers(
+        retrying,
+        { most, given: maxRetries !== undefined, script },
+        printed,
+        options,
+      )
     : retrying;
 }
 
@@ -340,8 +351,12 @@ export interface TurnResendListener {
   /** `retry` counts from 1 for each request. */
   waiting(retry: number, error: unknown): void;
   resumed(retry: number): void;
+  /** Whether text of the request's answer is on the screen. */
+  printed(): boolean;
 }
 export interface TurnResends extends Pick<ModelRetryOptions, "onRetry" | "onRetryResume"> {
+  /** Whether a person already sees text of the answer to `request`. */
+  printed(request: ModelRequest): boolean;
   /** Listens until the returned function is called. One turn listens at a time. */
   listen(listener: TurnResendListener): () => void;
 }
@@ -355,6 +370,8 @@ export function createTurnResends(ofTurn: (request: ModelRequest) => boolean): T
     onRetryResume: ({ attempt, request }) => {
       if (ofTurn(request)) current?.resumed(attempt);
     },
+    // A helper agent's answer is never printed as it comes.
+    printed: (request) => ofTurn(request) && (current?.printed() ?? true),
     listen(listener) {
       current = listener;
       return () => {

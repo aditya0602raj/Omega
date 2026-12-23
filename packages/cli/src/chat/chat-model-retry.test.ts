@@ -260,12 +260,16 @@ function world(name: VendorName, replies: readonly Reply[]) {
     return respond(vendor, replies[Math.min(sent, replies.length) - 1]!, init.signal);
   }) as typeof fetch;
   vi.stubGlobal("fetch", fetchStub);
-  /** Line mode: a one-shot run, or a session that reads `typed`. `isTty` is about its output. */
+  /**
+   * Line mode: a one-shot run, or a session that reads `typed`. `isTty` is about its output. Only a `lean` chat prints
+   * an answer as it comes; the others print it once it is whole.
+   */
   const line = async (
     args: readonly string[],
     typed?: readonly string[],
     isTty = false,
     stdinIsTty?: boolean,
+    lean = true,
   ) => {
     let out = "";
     let err = "";
@@ -279,10 +283,10 @@ function world(name: VendorName, replies: readonly Reply[]) {
         ...args,
         "--no-tui",
         "--no-onboarding",
-        "--lean",
+        ...(lean ? ["--lean"] : []),
       ],
       {
-        stdout: { write: (text: string) => ((out += text), true) },
+        stdout: { isTTY: isTty, write: (text: string) => ((out += text), true) },
         stderr: { write: (text: string) => ((err += text), true) },
         ...(typed !== undefined ? { stdin: stdin() } : {}),
         isTty,
@@ -569,8 +573,28 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
     const chat = world("openrouter", ["drop after text", "whole"]);
     const { out } = await chat.line([], ["one\n"], true);
     expect(chat.sent()).toBe(1);
+    expect(out).toContain(PART);
     expect(out).toContain("The connection dropped before the answer was complete.");
   });
+
+  for (const vendor of ["openrouter", "anthropic"] as const)
+    it(`${vendor}, a line chat at a terminal: a cut answer of which nothing was printed is asked for again`, async () => {
+      const cut = "drop after more text";
+      const ask = async (args: readonly string[], replies: readonly Reply[], sent: number) => {
+        const chat = world(vendor, replies);
+        const { out } = await chat.line(args, ["one\n"], true, true, false);
+        const what = [...args, ...replies].join(" ");
+        expect(chat.sent(), what).toBe(sent);
+        expect(times(out, WHOLE), what).toBe(replies[sent - 1] === "whole" ? 1 : 0);
+        expect(out, what).not.toContain(PART);
+      };
+      await ask([], [cut, "whole"], 2);
+      await ask([], [cut, 503, cut, "whole"], 4);
+      await ask([], [cut], 4);
+      await ask(["--max-retries", "0"], [cut, "whole"], 1);
+      await ask(["--max-retries", "1"], [cut, "whole"], 2);
+      await ask(["--max-retries", "1"], [cut, cut, "whole"], 2);
+    });
 
   for (const [ends, stdoutIsTty, stdinIsTty, sent] of [
     ["typed at a terminal, its output in a pipe or a file", false, true, 2],

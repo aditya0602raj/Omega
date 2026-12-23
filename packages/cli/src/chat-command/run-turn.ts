@@ -141,7 +141,7 @@ export async function runChatCommandTurnRuntime(
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
     let first: { readonly streamed: string; readonly completedContent: string; readonly events: number } | undefined;
-    let activeAttempt = true; const resends = trackResends(input, attempt);
+    let activeAttempt = true; let printed = false; const resends = trackResends(input, attempt, () => printed);
     input.eventStream?.beginAttempt(attempt);
     try {
       output = await input.run({
@@ -161,7 +161,7 @@ export async function runChatCommandTurnRuntime(
           first = undefined;
         },
         onTraceEvent: (event) => {
-          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); answer.begin(streamed); }
+          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); printed = false; answer.begin(streamed); }
           if (input.eventStream !== undefined) {
             if (event.kind === "run.started") foregroundRunId ??= event.runId;
             input.eventStream.trace(event);
@@ -268,9 +268,9 @@ export async function runChatCommandTurnRuntime(
           }
           if (event.kind === "model.stream.delta") input.held?.hold();
           handleStreamRender(event, input.io, (text) => {
-            streamed += text;
+            streamed += text; printed ||= input.held === undefined && (!input.turnRich || input.turnLiveStream);
           }, input.turnRich, input.turnLiveStream);
-          if (event.kind === "model.stream.tool_call") input.held?.pass();
+          if (event.kind === "model.stream.tool_call" && input.held !== undefined) { input.held.pass(); printed = true; }
           if (event.kind === "model.stream.retracted") {
             // A held rejection retracts before the repair request is assembled. Keep a neutral
             // clock running during that gap, without treating the withdrawn draft as live text.
@@ -401,11 +401,12 @@ import { cutForDisplay } from "../display-cut.js";
  * Shows the resends the retry wrapper makes inside one run, as the turn loop shows its own, and counts them: a turn that
  * worked tells how often it had to send again in all, a failed one how often its last request was sent.
  */
-function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number) {
+function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, printed: () => boolean) {
   let ofRequest = 0;
   let inTurn = 0;
   let waiting = false;
   const stop = input.resends?.listen({
+    printed,
     waiting(retry, error) {
       waiting = true;
       ofRequest = retry;
