@@ -328,7 +328,7 @@ function resolveCrossSessionDerivedScope(members: readonly MemoryRecord[]): {
     const o = ownField(m, "orgId");
     if (typeof o === "string" && o.length > 0) orgValues.add(o);
     const ow = ownField(m, "ownerId");
-    if (typeof ow === "string" && ow.length > 0) ownerValues.add(ow);
+    if (typeof ow === "string") ownerValues.add(ow);
     const ws = ownField(m, "workspaceId");
     if (typeof ws === "string" && ws.length > 0) workspaceValues.add(ws);
     const ag = ownField(m, "agentId");
@@ -1353,12 +1353,12 @@ function sha256Buffer(bytes: Uint8Array): string {
 function tenancyPartitionKey(record: MemoryRecord): string {
   const parts = [
     record.scope,
-    record.orgId ?? "-",
-    record.workspaceId ?? "-",
-    record.ownerId ?? "-",
-    record.agentId ?? "-"
-  ];
-  return parts.map((p) => `${p.length}:${p}`).join("|");
+    ownField(record, "orgId"),
+    ownField(record, "workspaceId"),
+    ownField(record, "ownerId"),
+    ownField(record, "agentId")
+  ]; // "1:-" says "none" and is part of the fingerprint of every saved lesson, so the name "-" is written in another way.
+  return parts.map((p) => (typeof p !== "string" ? "1:-" : p === "-" ? "1=-" : `${p.length}:${p}`)).join("|");
 }
 
 function sessionOfRecord(record: MemoryRecord): string | undefined {
