@@ -148,28 +148,28 @@ All three fetches start before the first one ends. The save starts only after th
 
 - **Per agent.** Pass `toolConcurrency` to `agent()` (or set it on an `AgentSpec`) to override the app's value for that agent.
 - **A read that must still run alone.** Add `metadata: { executionOrder: "serial" }` to a read-only tool whose result depends on the calls before it, such as a read of a shared browser page ([parallel calls](../../components/tools-options.md#parallel-calls-readonly-and-metadata)).
-- **From the CLI.** `omega run` runs up to four read-only calls of one turn at once, and so does the app `omega init` writes. Set `toolConcurrency: 1` in the agent spec, or on the runtime in the generated `src/index.ts`, to run every call in turn.
+- **From the CLI.** `omega run` and the app `omega init` writes run up to four read-only calls of a turn at once. Set `toolConcurrency: 1` in the agent spec or the generated `src/index.ts` to run every call in turn.
 - **Cap the calls a run may make.** `maxToolCalls` refuses calls past a limit ([limits on a run](../../components/runtime-and-context.md#limits-on-a-run)).
 - **Keep big results small.** Show the model a summary with `projectResultForModel` ([cookbook 21](../../../../examples/cookbook/21-parallel-readonly-research/README.md)).
-- **Put a batch back in order from its trace.** Calls dispatched as one batch carry `batchId` and `lane`, even a call refused without running. Both are on the `tool.started` and `tool.finished` events and in the result's `metadata`. Every call of a batch has the same `batchId`, built from the turn and the plan. Its `lane` is its position in the model's order. Tool spans export them as `omega.tool.batch_id` and `omega.tool.lane`. A call that runs alone has neither. Scheduling does not change.
+- **Put a batch back in order from its trace.** Each call of a parallel batch, even one refused without running, carries `batchId` and `lane` (its place in the model's order) on its tool events, its result's `metadata` and its span (`omega.tool.batch_id`, `omega.tool.lane`). A call run alone has neither.
 
 <details><summary>Source</summary>
 
-An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9146-9152`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:1701`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:600`). The batch fields and their rules (`packages/core/src/tool-batch-trace.ts:1-18`); a call of a batch runs in its lane (`packages/core/src/tool-batch-trace.ts:64-82`), and the fields are added to its events there (`packages/core/src/tool-batch-trace.ts:88-97`).
+An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9146-9152`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:1702`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:600`). The batch fields and their rules (`packages/core/src/tool-batch-trace.ts:1-18`); a call of a batch runs in its lane (`packages/core/src/tool-batch-trace.ts:64-82`), and the fields are added to its events there (`packages/core/src/tool-batch-trace.ts:88-97`).
 
 </details>
 
 > [!WARNING]
 > **Limits.**
-> - `readOnly: true` is also your word that a call is safe to run beside the other read-only calls of its turn; nothing else checks it. A read-only tool that keeps state between calls, such as a cursor, a page token or one shared page or process, needs `metadata: { executionOrder: "serial" }` so it runs alone.
+> - `readOnly: true` is also your word that a call is safe beside the turn's other read-only calls; nothing checks it. A read-only tool that keeps state between calls (a cursor, a page token, one shared page or process) needs `metadata: { executionOrder: "serial" }`.
 > - A call that needs approval, a tool with a `repeatPolicy`, and a tool without `readOnly` run alone, whatever `toolConcurrency` says.
-> - With `approvalRequired` and a `toolConcurrency` above 1, the runtime reads the callback when it places a call. A reason it gives is kept for the approval check. After no reason, the check reads the callback again when the call is about to run, so a call placed before the host switched to a stricter posture is still asked about, though the reads beside it may be running. A callback whose answer depends on what earlier calls of the same turn returned needs `toolConcurrency: 1`.
+> - Above `toolConcurrency` 1, a reason `approvalRequired` gives when a call is placed is kept for its approval check. After no reason, the check reads the callback again before the call runs, so a stricter posture set since still asks, though the reads beside it may be running. A callback reading earlier results of the turn needs `toolConcurrency: 1`.
 > - A runtime that sets both `approvalRequired` and a `beforeTool` [middleware](../../components/middleware-and-wrappers.md#run-middleware) runs every call alone, because an edit can change whether a call needs approval, unless the middleware declares with `editsArguments` that it leaves the call alone.
 > - `maxToolCalls` passed to `app.run` or `runAgent({ run })` caps each agent run, so every hop of a routed handoff gets the full cap; pass one `toolCallBudget` to cap the whole chain.
 
 <details><summary>Source</summary>
 
-The scheduler reads `approvalRequired` last, only for a call that could otherwise run beside others, and keeps the answer (`packages/core/src/runtime.ts:9142`, `packages/core/src/runtime.ts:14220-14236`). The approval check of that call takes a reason from that answer instead of reading the callback again, unless the call's arguments changed since; after no reason it reads the callback again (`packages/core/src/runtime.ts:10918`, `packages/core/src/runtime.ts:14243-14254`).
+The scheduler reads `approvalRequired` last, only for a call that could otherwise run beside others, and keeps the answer (`packages/core/src/runtime.ts:9142`, `packages/core/src/runtime.ts:14321-14337`). The approval check of that call takes a reason from that answer instead of reading the callback again, unless the call's arguments changed since; after no reason it reads the callback again (`packages/core/src/runtime.ts:10918`, `packages/core/src/runtime.ts:14344-14355`).
 
 </details>
 
