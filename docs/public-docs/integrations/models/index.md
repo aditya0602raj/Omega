@@ -290,7 +290,7 @@ The last column says whether `@omega/core` has a `vendor:` prefix under the same
 | `featherless/api` | Featherless AI | chat-completions | `https://api.featherless.ai/v1` | api-key | `FEATHERLESS_API_KEY` | `meta-llama/Meta-Llama-3.1-8B-Instruct` | yes |
 | `telnyx/api` | Telnyx Inference | chat-completions | `https://api.telnyx.com/v2/ai/openai` | api-key | `TELNYX_API_KEY` | `zai-org/GLM-5.3-Flash` | yes |
 | `apertis/api` | Apertis | chat-completions | `https://api.apertis.ai/v1` | api-key | `APERTIS_API_KEY` | `gpt-4o-mini` | yes |
-| `doubleword/api` | Doubleword | chat-completions | `https://api.doubleword.ai/v1` | api-key | `DOUBLEWORD_API_KEY` | `openai/gpt-oss-20b` | yes |
+| `doubleword/api` | Doubleword | chat-completions | `https://api.doubleword.ai/v1` | api-key | `DOUBLEWORD_API_KEY` | `deepseek-ai/DeepSeek-V4-Flash-0731` | yes |
 | `github-copilot/api` | GitHub Copilot | chat-completions | `https://api.githubcopilot.com` | api-key, oauth | `GITHUB_TOKEN` | `gpt-4o` | no |
 | `snowflake-cortex/api` | Snowflake Cortex | chat-completions | `https://${SNOWFLAKE_ACCOUNT}.snowflakecomputing.com/api/v2/cortex/v1` | api-key, oauth | `SNOWFLAKE_CORTEX_PAT` | `llama3.1-70b` | yes |
 | `opencode/api` | OpenCode | chat-completions | `https://opencode.ai/zen/v1` | api-key, oauth | `OPENCODE_API_KEY` | `big-pickle` | yes |
