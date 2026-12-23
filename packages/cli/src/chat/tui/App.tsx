@@ -6,7 +6,7 @@ import { offlineSlashRefusal } from "./backend-bridge.js";
 import { registerTuiExitEpilogue } from "./exit-epilogue.js";
 import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement } from "ink";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type ReusableLoginVendor } from "../reusable-login.js";
+import { detectReusableLoginEntries, reusableLoginOffer, type ReusableLoginEntry, type ReusableLoginVendor } from "../reusable-login.js";
 import { Branding } from "./components/Branding.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
@@ -80,7 +80,7 @@ import { WorkflowReceiptPanel } from "./components/WorkflowReceiptPanel.js";
 import { workflowReceiptSettledLine, workflowReceiptIsNotable } from "./workflow-receipt-chip.js";
 import { TodoPanel } from "./components/TodoPanel.js";
 import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
-import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
+import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, reuseMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
 import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
@@ -954,9 +954,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly source?: "login" | "model" } | undefined>(undefined);
   // WOW-5 — detection stats a known Codex store without reading credentials. The shared menu rule
   // filters the result, so a detected store cannot restore the hidden reuse action.
+  const detectedReusableEntries = useMemo<readonly ReusableLoginEntry[]>(() => {
+    if (detectReusableLoginsProp !== undefined) {
+      return detectReusableLoginsProp()
+        .filter((reuse) => authMenuOffers({ reuse }))
+        .map((vendor) => ({ vendor, source: "file" as const }));
+    }
+    return detectReusableLoginEntries({ ...(env !== undefined ? { env } : {}) }).filter((entry) => authMenuOffers({ reuse: entry.vendor }));
+  }, [detectReusableLoginsProp, env]);
   const reusableLoginOfferLine = useMemo(
-    () => reusableLoginOffer((detectReusableLoginsProp ?? probeReusableLogins)().filter((reuse) => authMenuOffers({ reuse }))),
-    [detectReusableLoginsProp]
+    () => reusableLoginOffer(detectedReusableEntries.map((entry) => entry.vendor)),
+    [detectedReusableEntries]
   );
   // A transient one-line note shown INSIDE the onboarding wizard (never the transcript, so it can't
   // linger in scrollback). Cleared on the wizard's next step change and when the wizard closes.
@@ -5210,6 +5218,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           columns={cols}
           {...(reusableLoginOfferLine !== undefined ? { reusableOffer: reusableLoginOfferLine } : {})}
+          {...(detectedReusableEntries.length > 0 ? { detectedReusables: detectedReusableEntries } : {})}
           onCancel={() => {
             setAuthOverlayOpen(false);
             setApiKeyPick(undefined);
@@ -5226,12 +5235,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (state.onboarding) setOnboardingNotice(refusal);
                 return;
               }
+              const reuseVendor = reuseMethodToVendor(method);
               const mappedMethod: ManagedLoginMethod = method === "gateway"
                 ? "gateway"
-                : oauthMethodToVendor(method) !== undefined || method === "claude-code" || method === "reuse"
+                : oauthMethodToVendor(method) !== undefined || method === "claude-code" || method === "reuse" || reuseVendor !== undefined
                   ? "oauth-browser"
                   : "api-key";
-              const mappedProvider = oauthMethodToVendor(method) ?? (method === "browser-anthropic" || method === "claude-code" ? "anthropic" : method === "gateway" ? "future-agi" : undefined);
+              const mappedProvider =
+                oauthMethodToVendor(method) ??
+                (method === "browser-anthropic" || method === "claude-code" || reuseVendor === "claude-code"
+                  ? "anthropic"
+                  : reuseVendor === "codex"
+                    ? "openai"
+                    : reuseVendor === "github-copilot"
+                      ? "github-copilot"
+                      : method === "gateway"
+                        ? "future-agi"
+                        : undefined);
               const orgId = (env ?? process.env)["OMEGA_ORG_ID"]?.trim();
               const managedCheck = checkManagedLoginPolicy(loadedManaged.settings, {
                 method: mappedMethod,
@@ -5291,9 +5311,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               dispatch({ type: "system", text: switchText });
               if (vendor !== undefined) { switchModelFromPicker(vendor); }
             };
-            if (method === "reuse") {
+            const specificReuseVendor = reuseMethodToVendor(method);
+            if (method === "reuse" || specificReuseVendor !== undefined) {
               dispatch({ type: "system", text: "looking for a saved login on this machine…" });
-              void controller.loginReuse?.(AUTH_MENU_REUSABLE_LOGINS).then(async (r) => {
+              const targetVendors = specificReuseVendor !== undefined ? [specificReuseVendor] : AUTH_MENU_REUSABLE_LOGINS;
+              void controller.loginReuse?.(targetVendors).then(async (r) => {
                 const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
                 if (completed?.ok) {
                   dispatch({ type: "onboarding", show: false });

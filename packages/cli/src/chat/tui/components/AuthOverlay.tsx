@@ -2,13 +2,15 @@ import { Box, Text, useInput, type Key } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
-import { reusableLoginLabel } from "../../reusable-login.js";
+import { reusableLoginEntryHint, reusableLoginLabel, type ReusableLoginEntry } from "../../reusable-login.js";
 import {
   AUTH_MENU_REUSABLE_LOGINS,
   OAUTH_PROVIDER_MENU_ENTRIES,
   authMenuOffers,
   oauthMethodToVendor,
   providerSignInMethods,
+  reuseMethodToVendor,
+  vendorToReuseMethod,
   type AuthMethod,
   type OAuthProviderMenuEntry,
   type OAuthProviderMethod,
@@ -26,6 +28,8 @@ export {
   authMenuOffers,
   oauthMethodToVendor,
   providerSignInMethods,
+  reuseMethodToVendor,
+  vendorToReuseMethod,
   type AuthMethod,
   type AuthMenuEntry,
   type OAuthProviderMenuEntry,
@@ -103,22 +107,36 @@ export const OAUTH_PROVIDER_METHODS: readonly AuthMethodEntry[] = OAUTH_PROVIDER
 }));
 
 /**
- * Order the auth methods when a reusable login was detected on this machine.
- * Detection can reorder only an already-offered reuse row; it cannot create one.
+ * Order the auth methods when one or more reusable logins were detected on this machine.
+ * Put each detected login as its own row starting at row 1 (highlighted by default), ahead of
+ * "Use an API key". Detection can reorder only already-offered reuse rows; it cannot create one.
  */
-export function orderAuthMethods(detectedOffer?: string): readonly AuthMethodEntry[] {
+export function orderAuthMethods(
+  detectedOffer?: string,
+  detectedReusables?: readonly ReusableLoginEntry[]
+): readonly AuthMethodEntry[] {
+  const reuse = AUTH_METHODS.find((m) => m.method === "reuse");
+  if (reuse === undefined) {
+    return AUTH_METHODS;
+  }
+  const offeredEntries = (detectedReusables ?? []).filter((entry) => authMenuOffers({ reuse: entry.vendor }));
+  if (offeredEntries.length > 0) {
+    const reuseRows: AuthMethodEntry[] = offeredEntries.map((entry) => ({
+      method: vendorToReuseMethod(entry.vendor),
+      label: `Continue with your ${reusableLoginLabel(entry.vendor)} login`,
+      hint: reusableLoginEntryHint(entry)
+    }));
+    return [
+      ...reuseRows,
+      ...AUTH_METHODS.filter((m) => m.method !== "reuse")
+    ];
+  }
   if (detectedOffer === undefined || detectedOffer.length === 0) {
     return AUTH_METHODS;
   }
-  const reuse = AUTH_METHODS.find((m) => m.method === "reuse");
-  const apikey = AUTH_METHODS.find((m) => m.method === "apikey");
-  if (reuse === undefined || apikey === undefined) {
-    return AUTH_METHODS;
-  }
   return [
-    apikey,
     { ...reuse, label: detectedOffer, hint: "found on this machine — no browser, no key, ready in seconds" },
-    ...AUTH_METHODS.filter((m) => m.method !== "reuse" && m.method !== "apikey")
+    ...AUTH_METHODS.filter((m) => m.method !== "reuse")
   ];
 }
 
@@ -165,6 +183,8 @@ export interface AuthOverlayProps extends WithTheme {
    * The one-line offer for a login already saved on this machine (`reusableLoginOffer(...)`).
    */
   readonly reusableOffer?: string;
+  /** Per-vendor detected reusable logins; each renders as its own row starting at row 1. */
+  readonly detectedReusables?: readonly ReusableLoginEntry[];
   /** Text typed here that the menu does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
   /** Optional initial step (`"main"` default, or `"oauth-providers"` for tests / direct entry). */
@@ -179,6 +199,7 @@ export function AuthOverlay({
   onChoose,
   onCancel,
   reusableOffer,
+  detectedReusables,
   onStrayInput,
   initialStep = "main",
   columns
@@ -194,7 +215,7 @@ export function AuthOverlay({
   const pastingRef = useRef(false);
   const handleKey = useRef<(ch: string, key: Key) => void>(() => undefined);
   const setTyped = (value: boolean): void => { typedRef.current = value; setTypedState(value); };
-  const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
+  const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer, detectedReusables);
   useInput((ch, key) => { handleKey.current(ch, key); });
   handleKey.current = (ch, key) => {
     const marker = carriesPasteMarker(ch);
@@ -202,7 +223,7 @@ export function AuthOverlay({
     if (marker && /\[200~/.test(ch)) { pastingRef.current = true; }
     if (marker && /\[201~/.test(ch)) { pastingRef.current = false; }
     const activeStep = stepRef.current;
-    const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
+    const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer, detectedReusables);
     const pastedText = sanitizeStrayPromptText(ch);
     const action = pastePayload
       ? pastedText !== undefined
