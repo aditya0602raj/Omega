@@ -495,3 +495,109 @@ it("a dream that fails and cannot take everything back says which dream to roll 
   await engine.rollbackDreamCycle(listed!.dreamId);
   expect(await byId(open(file))).toEqual(before);
 });
+/** Do `act` once, right before `store` puts back what a dream removed. */
+function beforePutBack(store: object, act: () => Promise<unknown>): void {
+  const key = Symbol.for("omega.memory.applyDreamRollback");
+  const inside = store as Record<symbol, (patch: unknown) => Promise<unknown>>;
+  const putBack = inside[key]!.bind(store);
+  inside[key] = async (patch) => {
+    await act();
+    return putBack(patch);
+  };
+}
+describe.each(["twin", "lesson"] as const)(
+  "a %s the dream removed and somebody erases while it is put back",
+  (which) => {
+    const removed = async (store: FileMemoryStore, ids: Readonly<Record<string, string>>) => {
+      const left = await byId(store);
+      return which === "lesson"
+        ? ids.lesson!
+        : [ids.ships!, ids.shipsToo!].find((id) => !left.has(id))!;
+    };
+    const later = {
+      scope: "workspace",
+      workspaceId: "w",
+      content: "Written after the dream",
+      tags: [],
+      importance: 0.5,
+    } as const;
+    it("stays erased when the dream is rolled back, and is named", async () => {
+      const file = await memoryFile();
+      const store = open(file);
+      const ids = await seed(store);
+      const { dreamId } = await new DreamingEngine({ store }).runDreamCycle(dream);
+      await store.put(later);
+      const id = await removed(store, ids);
+      const next = open(file);
+      beforePutBack(
+        next,
+        outside(file, (other) => other.delete(id, { redactContent: true })),
+      );
+      const back = await new DreamingEngine({ store: next }).rollbackDreamCycle(dreamId);
+      expect((await byId(open(file))).has(id)).toBe(false);
+      expect(await open(file).erasedIds()).toContain(id);
+      expect(back.skippedRecordIds).toContain(id);
+    });
+    it("comes back when nobody erases it", async () => {
+      const file = await memoryFile();
+      const store = open(file);
+      const ids = await seed(store);
+      const before = await byId(store);
+      const { dreamId } = await new DreamingEngine({ store }).runDreamCycle(dream);
+      await store.put(later);
+      const id = await removed(store, ids);
+      await new DreamingEngine({ store: open(file) }).rollbackDreamCycle(dreamId);
+      expect((await byId(open(file))).get(id)).toBe(before.get(id));
+      expect(await open(file).erasedIds()).not.toContain(id);
+    });
+    it("stays erased when the dream fails and is taken back", async () => {
+      const file = await memoryFile();
+      const store = open(file);
+      const ids = await seed(store);
+      let id = "";
+      beforePutBack(store, async () => {
+        id = await removed(open(file), ids);
+        await outside(file, (other) => other.delete(id, { redactContent: true }))();
+      });
+      const engine = new DreamingEngine({ store });
+      engine.receiptStore.save = () => Promise.reject(new Error("no receipt"));
+      await expect(engine.runDreamCycle(dream)).rejects.toThrow("no receipt");
+      expect(id).not.toBe("");
+      expect((await byId(open(file))).has(id)).toBe(false);
+      expect(await open(file).erasedIds()).toContain(id);
+    });
+    it("stays erased in a store without a file", async () => {
+      const store = new InMemoryMemoryStore();
+      const ids = await seed(store as unknown as FileMemoryStore);
+      const engine = new DreamingEngine({ store });
+      const { dreamId } = await engine.runDreamCycle(dream);
+      await store.put(later);
+      const id = await removed(store as unknown as FileMemoryStore, ids);
+      beforePutBack(store, () => store.delete(id, { redactContent: true }));
+      const back = await engine.rollbackDreamCycle(dreamId);
+      expect((await byId(store as unknown as FileMemoryStore)).has(id)).toBe(false);
+      expect(await store.erasedIds()).toContain(id);
+      expect(back.skippedRecordIds).toContain(id);
+    });
+  },
+);
+it.each([
+  ["whose text cannot be set", () => new DOMException("the time is up", "TimeoutError")],
+  ["that is frozen", () => Object.freeze(new Error("the time is up"))],
+])("a dream that fails with an error %s still says why, and what is left", async (_name, made) => {
+  const file = await memoryFile();
+  const store = open(file);
+  await seed(store);
+  onWrite(store, 9, () => {
+    const inside = store as unknown as Writes;
+    inside.flush = () => Promise.reject(new Error("the disk is full"));
+    return Promise.reject(made());
+  });
+  const failed = await new DreamingEngine({ store }).runDreamCycle(dream).then(
+    () => "",
+    (error: Error) => error.message,
+  );
+  const [listed] = await new DreamingEngine({ store: open(file) }).history();
+  expect(failed).toContain("the time is up");
+  expect(failed).toContain(`"${listed!.dreamId}"`);
+});

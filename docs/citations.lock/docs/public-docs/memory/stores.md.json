@@ -61,7 +61,7 @@
       "packages/memory/src/stores/memory.ts:3387-3423": [{ "text": "async put(", "sha": "d4617eb8d53c" }],
       "packages/memory/src/stores/memory.ts:3472-3493": [{ "text": "async applyTemporalEnvelope(", "sha": "9417073d772d" }],
       "packages/memory/src/stores/memory.ts:3643-3652": [{ "text": "*/", "sha": "6723b14a4bcd" }],
-      "packages/memory/src/stores/memory.ts:3654-3724": [{ "text": "if (this.embedder === undefined) {", "sha": "2a20244fcf8d" }],
+      "packages/memory/src/stores/memory.ts:3654-3724": [{ "text": "if (this.embedder === undefined) {", "sha": "d813d3dbe138" }],
       "packages/memory/src/stores/memory.ts:3705-3724": [{ "text": "const listed = await this.listUnlogged(scope, options);", "sha": "8c2f56e0a9b3" }],
       "packages/memory/src/stores/memory.ts:3726-3728": [{ "text": "...memoryDeleteAuditEntry(call),", "sha": "686b9048d33b" }],
       "packages/memory/src/stores/memory.ts:3740-3761": [{ "text": "describe(): MemoryConnectorDescriptor {", "sha": "6b3022c6442e" }],

@@ -3318,19 +3318,19 @@ export class DreamingEngine {
             useSelectiveUndo = true;
           }
         } else {
-          const expectedStateFingerprint = await prepareUnparkedFingerprint();
+          const expectedStateFingerprint = await prepareUnparkedFingerprint(), listed = await storeErasedIds(this.store), dreamErased = restoreBundle.records.some(({ id }) => listed.has(id));
           if (expectedStateFingerprint === undefined) {
             useSelectiveUndo = true;
           } else {
             try {
               await this.store.restoreSnapshot(restoreBundle, {
                 replaceOperations: false,
-                allowErased: true, // re-adds only what the bundle holds: the dream's own purges, never an id erased since
+                allowErased: dreamErased, // re-adds only what the bundle holds: the dream's own purges, never an id erased since
                 actor: rollbackActor,
                 expectedStateFingerprint
               });
             } catch (error) {
-              if (error instanceof MemorySnapshotRestoreConflictError) {
+              if (error instanceof MemorySnapshotRestoreConflictError || (await readErasedSinceDream()).size > 0) {
                 useSelectiveUndo = true;
               } else {
                 throw error;
@@ -3530,13 +3530,13 @@ export class DreamingEngine {
         readonly deleteIds: readonly string[];
         readonly deleteAfterSha256: Readonly<Record<string, string>>;
         readonly restoreUpdated: typeof restoreUpdated;
-        readonly restorePurged: readonly MemoryRecord[];
+        readonly restorePurged: readonly MemoryRecord[]; readonly erasuresOfDream: Readonly<Record<string, number>>;
         readonly actor: { readonly agentId: string };
       }) => Promise<{ readonly skippedRecordIds: readonly string[] }>).call(this.store, {
         deleteIds,
         deleteAfterSha256: undo.updatedRecordAfterSha256 ?? {},
         restoreUpdated,
-        restorePurged,
+        restorePurged, erasuresOfDream: Object.fromEntries([...erasedByDream].map((id) => [id, ownField(undo.erasedByDreamCounts ?? {}, id) ?? 0])),
         actor
       });
       for (const id of res.skippedRecordIds) skipped.push(id);
@@ -3569,7 +3569,7 @@ export class DreamingEngine {
         });
       }
       for (const rec of restorePurged) {
-        if (currById.has(rec.id)) {
+        if (currById.has(rec.id) || (!erasedByDream.has(rec.id) && (await storeErasedIds(this.store)).has(rec.id))) {
           skipped.push(rec.id);
           continue;
         }
@@ -3873,9 +3873,9 @@ function renewLock(lockFile: string, payload: string, lockTtlMs: number): { rele
 function dreamFailure(error: unknown, dreamId: string, back: { readonly done: boolean; readonly kept: readonly string[] }, canBeRolledBack: boolean): unknown {
   if (!back.done && error instanceof DreamingError && error.code === "DREAM_UNDO_TOO_LARGE") return dreamUndoTooLarge(dreamId);
   if (!(error instanceof Error)) return error;
-  if (!back.done) error.message += canBeRolledBack ? ` Not everything dream "${dreamId}" had changed could be taken back; roll it back to finish that.` : " Not everything the dream had changed could be taken back.";
-  else if (back.kept.length > 0) error.message += ` The dream was taken back, except for what somebody else has changed since: ${back.kept.join(", ")}.`;
-  return error;
+  let more = ""; if (!back.done) more = canBeRolledBack ? ` Not everything dream "${dreamId}" had changed could be taken back; roll it back to finish that.` : " Not everything the dream had changed could be taken back.";
+  else if (back.kept.length > 0) more = ` The dream was taken back, except for what somebody else has changed since: ${back.kept.join(", ")}.`;
+  return more === "" || Reflect.defineProperty(error, "message", { value: error.message + more, writable: true, configurable: true, enumerable: false }) ? error : new Error(error.message + more, { cause: error }); // an abort's message has no setter
 }
 
 /** The records of `undo.tombstonedRecordIds` that were restored and set aside again since the dream: those are not the dream's to bring back. */

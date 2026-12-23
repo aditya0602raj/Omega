@@ -273,7 +273,7 @@
       "packages/memory/src/stores/memory.ts:3304": [{ "text": "readonly restoreChecksExpectedState = true as const;", "sha": "cd1385e1c242" }],
       "packages/memory/src/stores/memory.ts:3387-3423": [{ "text": "async put(", "sha": "d4617eb8d53c" }],
       "packages/memory/src/stores/memory.ts:3517-3521": [{ "text": "this.lexicalRecall?.index.remove(saved.id);", "sha": "943c85f55b14" }],
-      "packages/memory/src/stores/memory.ts:3661-3707": [{ "text": "return this.embeddingIndex.size;", "sha": "dc5632e74f00" }],
+      "packages/memory/src/stores/memory.ts:3661-3707": [{ "text": "return this.embeddingIndex.size;", "sha": "a6c0f622b480" }],
       "packages/memory/src/stores/memory.ts:3856": [{ "text": "async listOperations(filter: MemoryOperationFilter = {}): Promise<MemoryOperation[]> {", "sha": "acf175f9a839" }],
       "packages/memory/src/stores/memory.ts:3915": [{ "text": "...(options.metadata !== undefined ? { metadata: options.metadata } : {})", "sha": "6bdcb60f8f71" }],
       "packages/memory/src/stores/memory.ts:4070": [{ "text": "const ordered = raw !== null && typeof raw === \"object\" && Object.hasOwn(raw, \"operationsInMutationOrder\")", "sha": "f37387b52914" }],

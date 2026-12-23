@@ -448,3 +448,35 @@ describe("a dream over a SqliteMemoryStore that fails", () => {
     expect(after).toEqual(before);
   });
 });
+describe("a memory that somebody erases while a dream over a SqliteMemoryStore is rolled back", () => {
+  // With a memory written since, the rollback goes record by record; without one it puts the whole store back.
+  it.each([
+    ["omega.memory.applyDreamRollback", true],
+    ["restoreSnapshot", false],
+  ] as const)("stays erased (%s)", async (step, writtenSince) => {
+    const { store, openHandle } = await openSqliteFixture();
+    const put = async (content: string) =>
+      (await store.put({ scope: "workspace", workspaceId: "w", kind: "semantic", content, tags: ["ship"], importance: 0.5 })).id;
+    const ids = [await put("Ships on Tuesdays"), await put("Ships on Tuesdays")];
+    const engine = new DreamingEngine({ store, receiptStore: new InMemoryDreamReceiptStore() });
+    const { dreamId } = await engine.runDreamCycle({});
+    const live = new Set((await store.list(undefined, { allTenants: true })).map((record) => record.id));
+    const id = ids.find((one) => !live.has(one))!;
+    if (writtenSince) await put("Written after the dream");
+    const other = await openHandle();
+    const key = step === "restoreSnapshot" ? step : Symbol.for(step);
+    const inside = store as unknown as Record<string | symbol, (...given: unknown[]) => Promise<unknown>>;
+    const putBack = inside[key]!.bind(store);
+    let came = false;
+    inside[key] = async (...given) => {
+      came = true;
+      await other.delete(id, { redactContent: true });
+      return putBack(...given);
+    };
+    const back = await engine.rollbackDreamCycle(dreamId);
+    expect(came).toBe(true);
+    expect((await other.list(undefined, { allTenants: true })).map((record) => record.id)).not.toContain(id);
+    expect(await other.erasedIds()).toContain(id);
+    expect(back.skippedRecordIds).toContain(id);
+  });
+});

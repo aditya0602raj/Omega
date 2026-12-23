@@ -35,8 +35,15 @@ async function seeded(place: Partial<MemoryRecord>): Promise<InMemoryMemoryStore
           tags,
           importance: 0.6,
         });
-      await put("episodic", `${word} the api deploy in ${session} went west after review`, ["deploy", "api"]);
-      await put("procedural", `${word} always run the lint step before release, seen in ${session}`, ["lint", "release"]);
+      await put("episodic", `${word} the api deploy in ${session} went west after review`, [
+        "deploy",
+        "api",
+      ]);
+      await put(
+        "procedural",
+        `${word} always run the lint step before release, seen in ${session}`,
+        ["lint", "release"],
+      );
       await put("preference", `${word} I prefer short answers in ${session}`, ["style"]);
       await put("semantic", `Deploy region: ${word}`, ["region"]);
       await put("semantic", "The team ships on Tuesdays", ["team"]);
@@ -49,7 +56,9 @@ describe("a dream over the memories of several people", () => {
   it.each(Object.keys(PLACES))("keeps them apart in the scope %s", async (name) => {
     const place = PLACES[name]!;
     const store = await seeded(place);
-    const before = new Map((await store.list(undefined, { allTenants: true })).map((record) => [record.id, record]));
+    const before = new Map(
+      (await store.list(undefined, { allTenants: true })).map((record) => [record.id, record]),
+    );
     await new DreamingEngine({ store }).runDreamCycle({ minSessions: 2 });
     const after = await store.list(undefined, { allTenants: true });
     const made = after.filter((record) => !before.has(record.id));
@@ -60,20 +69,27 @@ describe("a dream over the memories of several people", () => {
       if (place.scope === "session" && owner === "") expect(own).toEqual([]);
       else expect(own.length, `made for ${owner}`).toBeGreaterThan(0);
       for (const record of own) {
-        expect(WORDS.filter((other) => other !== word && record.content.includes(other)), record.content).toEqual([]);
+        expect(
+          WORDS.filter((other) => other !== word && record.content.includes(other)),
+          record.content,
+        ).toEqual([]);
         const sources = (record.metadata?.["consolidatedFrom"] ?? []) as readonly string[];
         expect(sources.length).toBeGreaterThan(0);
         expect(sources.map((id) => ownerOf(before.get(id)!))).toEqual(sources.map(() => owner));
       }
       // Nobody's memory gives way to the memory of somebody else, and an equal text of another person is no duplicate.
       const live = after.filter((record) => ownerOf(record) === owner);
-      expect(live.some((record) => record.content === "The team ships on Tuesdays"), `equal text of ${owner}`).toBe(true);
+      expect(
+        live.some((record) => record.content === "The team ships on Tuesdays"),
+        `equal text of ${owner}`,
+      ).toBe(true);
       for (const record of live) {
         const by = record.metadata?.["supersededBy"];
         if (typeof by === "string") expect(ownerOf(after.find(({ id }) => id === by)!)).toBe(owner);
       }
     }
     // Every memory of before still belongs to whom it belonged to.
-    for (const record of after) if (before.has(record.id)) expect(ownerOf(record)).toBe(ownerOf(before.get(record.id)!));
+    for (const record of after)
+      if (before.has(record.id)) expect(ownerOf(record)).toBe(ownerOf(before.get(record.id)!));
   });
 });

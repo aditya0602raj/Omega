@@ -3267,7 +3267,7 @@ const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRo
 interface DreamRollbackStorePatch {
   readonly deleteIds: readonly string[]; readonly deleteAfterSha256?: Readonly<Record<string, string>>; // what the dream left of them, where it is known
   readonly restoreUpdated: readonly { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[];
-  readonly restorePurged: readonly MemoryRecord[];
+  readonly restorePurged: readonly MemoryRecord[]; readonly erasuresOfDream?: Readonly<Record<string, number>>; // of those, the ones the dream erased, with how often each had been erased by then
   readonly actor?: { readonly agentId?: string; readonly userId?: string };
 }
 
@@ -3684,13 +3684,13 @@ function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
       this.lexicalRecall?.index.remove(item.id);
     }
     if (patch.restorePurged.length > 0) {
-      forgetMemoryHeldErasedIds(this, this.erasedPlaces, patch.restorePurged.map((r) => r.id));
+      const erased = new Set(memoryHeldErasedIds(this)), counts = memoryHeldErasureCounts.get(this);
       for (const rec of patch.restorePurged) {
-        if (this.records.has(rec.id)) {
+        if (this.records.has(rec.id) || erasedByOthers(patch, rec.id, erased, counts)) {
           skipped.push(rec.id);
           continue;
         }
-        this.records.set(rec.id, structuredClone(rec));
+        forgetMemoryHeldErasedIds(this, this.erasedPlaces, [rec.id]); this.records.set(rec.id, structuredClone(rec));
         this.embeddingIndex.delete(rec.id);
         this.gistEmbeddingIndex.delete(rec.id);
       }
@@ -4230,7 +4230,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         this.records.set(item.id, structuredClone(item.before));
       }
       for (const rec of patch.restorePurged) {
-        if (this.records.has(rec.id)) {
+        if (this.records.has(rec.id) || erasedByOthers(patch, rec.id, this.erased, this.erasedCounts)) {
           skipped.push(rec.id);
           continue;
         }
@@ -19483,4 +19483,10 @@ async function removeUnnamedReapClaim(claim: string): Promise<boolean> {
   unnamedReapClaims.delete(name);
   try { await rmdir(claim); return true; }
   catch (cause) { const code = (cause as NodeJS.ErrnoException).code; if (code === "ENOENT" || code === "ENOTDIR") return true; throw cause; }
+}
+/** Whether somebody other than the dream that is undone has erased `id`, before or after it. Asked under the store's lock: an erase counts up to the write. */
+function erasedByOthers(patch: DreamRollbackStorePatch, id: string, erased: { has(id: string): boolean }, counts: ReadonlyMap<string, number> | undefined): boolean {
+  if (!erased.has(id)) return false;
+  const ofDream = patch.erasuresOfDream === undefined ? undefined : ownField(patch.erasuresOfDream, id);
+  return ofDream === undefined || ofDream !== (counts?.get(id) ?? 0);
 }
