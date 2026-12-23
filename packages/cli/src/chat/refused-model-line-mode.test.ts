@@ -5,6 +5,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import { InMemoryDurableRunStore, InMemoryMemoryStore, type ModelProvider } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
 import { withRefusedAddress } from "../model-network-error.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const DIR = mkdtempSync(path.join(tmpdir(), "omega-refused-line-mode-"));
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));

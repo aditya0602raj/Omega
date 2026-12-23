@@ -31,6 +31,9 @@ import { CHAT_SETUP_FIRST_RUN_LOCAL_COMMANDS } from "./chat/setup-command-paths.
 import { answerSetupWizard, manualChatInput } from "./chat/control-input.test-helper.js";
 import { readStoreFileSync } from "../../../scripts/lib/store-text.mjs";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
+import { useOwnOmegaHome } from "./chat/own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const RELEASE_V1_HELP_ORGAN_COMMANDS = [
   "/memory --json",
@@ -6837,7 +6840,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       isTty: false,
       provider,
       fetch: fetchImpl,
-      env: { OMEGA_SERVER_API_KEY: "live-secret" } as NodeJS.ProcessEnv,
+      env: { OMEGA_SERVER_API_KEY: "live-secret", OMEGA_HOME: process.env.OMEGA_HOME } as NodeJS.ProcessEnv,
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
@@ -6923,7 +6926,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       isTty: false,
       provider,
       fetch: fetchImpl,
-      env: { OMEGA_SERVER_API_KEY: "notify-secret" } as NodeJS.ProcessEnv,
+      env: { OMEGA_SERVER_API_KEY: "notify-secret", OMEGA_HOME: process.env.OMEGA_HOME } as NodeJS.ProcessEnv,
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
@@ -7143,7 +7146,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       isTty: false,
       provider: new InputCapturingProvider(),
       fetch: fetchImpl,
-      env: { OMEGA_SERVER_API_KEY: "resume-secret" } as NodeJS.ProcessEnv,
+      env: { OMEGA_SERVER_API_KEY: "resume-secret", OMEGA_HOME: process.env.OMEGA_HOME } as NodeJS.ProcessEnv,
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore: store,
