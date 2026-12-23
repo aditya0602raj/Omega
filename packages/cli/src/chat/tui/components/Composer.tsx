@@ -1,4 +1,4 @@
-import { Box, Text, renderToString, useInput, useStdout, type DOMElement } from "ink";
+import { Box, Text, cellsAtMost, renderToString, useInput, useStdout, type DOMElement } from "ink";
 import stringWidth from "string-width";
 import { HardwareCursor } from "./HardwareCursor.js";
 import { busyComposerHint } from "../busy-input-policy.js";
@@ -124,6 +124,7 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
  */
 function codePointCellWidth(cp: number): number {
   if (cp === 0) return 0;
+  if (cp === 0x09) return 2; // Ink draws a tab as two spaces
   if (cp < 0x20 || (cp >= 0x7f && cp < 0xa0)) return 0;
   if (
     (cp >= 0x300 && cp <= 0x36f)
@@ -196,6 +197,11 @@ function indexAtDisplayCol(line: string, col: number): number {
   return line.length;
 }
 
+/** What wrapping counts: the most cells a terminal may take, so Ink never wraps a chunk again. */
+function wrapCellWidth(text: string): number {
+  return Math.max(displayWidth(text), cellsAtMost(text));
+}
+
 function bidiDisplayColAtIndex(line: string, index: number): number {
   const layout = bidiLayout(line);
   const visualIndex = bidiCursorVisualOffset(layout, index);
@@ -215,7 +221,7 @@ function wrapByDisplayWidth(line: string, width: number): string[] {
   let current = "";
   let currentWidth = 0;
   for (const seg of GRAPHEMES.segment(line)) {
-    const gw = graphemeCellWidth(seg.segment);
+    const gw = wrapCellWidth(seg.segment);
     if (current.length > 0 && currentWidth + gw > width) {
       chunks.push(current);
       current = seg.segment;
@@ -265,7 +271,7 @@ export function composerVisualLines(value: string, cursor: number, width: number
           acc = next;
         }
         // Caret past a chunk that exactly fills the box → a fresh visual line, ASCII and CJK alike.
-        if (col === line.length && chunks.length > 0 && displayWidth(chunks[chunks.length - 1] ?? "") === w) {
+        if (col === line.length && chunks.length > 0 && wrapCellWidth(chunks[chunks.length - 1] ?? "") === w) {
           chunks.push("");
           cursorChunk = chunks.length - 1;
           cursorColInChunk = 0;
@@ -506,6 +512,8 @@ export interface ComposerProps extends WithTheme {
    * insert verbatim (no ledger to keep the token's promise true).
    */
   readonly onPasteCollapsed?: (paste: CollapsedPaste) => void;
+  /** Pastes whose tokens can still come back to the draft: a new paste of the same size gets its own number. */
+  readonly pastesInUse?: () => readonly CollapsedPaste[];
   /** Existing paste payloads, used by Ctrl-L to expand and Ctrl-Shift-L to collapse at the cursor. */
   readonly pasteLedger?: () => readonly CollapsedPaste[];
   /**
@@ -772,6 +780,7 @@ export function applyComposerKey(
   commands: readonly string[] = [],
   options: {
     readonly collapsePastes?: boolean;
+    readonly pastesInUse?: readonly CollapsedPaste[];
     readonly forcePaste?: boolean;
     readonly newlineBinding?: KeyBindingSpec;
     readonly submitBinding?: KeyBindingSpec;
@@ -805,6 +814,8 @@ function applyComposerKeyStep(
      * and the token's "sent in full" would be a lie, so the fail-safe default inserts verbatim.
      */
     readonly collapsePastes?: boolean;
+    /** Pastes whose tokens can still come back to the draft (see {@link collapsePaste}). */
+    readonly pastesInUse?: readonly CollapsedPaste[];
     /**
      * T2 — the terminal PROVED this input is pasted content (it arrived between bracketed-paste
      * markers), so insert it verbatim without consulting {@link pasteChunkText}. That heuristic can
@@ -844,7 +855,7 @@ function applyComposerKeyStep(
   if (!key.ctrl && !key.meta) {
     const pasted = options.forcePaste === true ? input : pasteChunkText(input);
     if (pasted !== undefined) {
-      const collapsed = collapsePastes ? collapsePaste(pasted, value) : undefined;
+      const collapsed = collapsePastes ? collapsePaste(pasted, value, options.pastesInUse) : undefined;
       const insert = collapsed?.placeholder ?? pasted;
       const next = value.slice(0, cursor) + insert + value.slice(cursor);
       const result: ComposerKeyResult = { value: next, historyIndex: 0, cursor: cursor + insert.length };
@@ -1010,7 +1021,7 @@ function applyComposerKeyStep(
   // Printable input → insert at the cursor. W1-13 — a huge single-line paste has no newlines/tabs
   // (so it missed pasteChunkText above) and lands here as one multi-char chunk: collapse it too.
   if (isPrintable(input)) {
-    const collapsed = collapsePastes ? collapsePaste(input, value) : undefined;
+    const collapsed = collapsePastes ? collapsePaste(input, value, options.pastesInUse) : undefined;
     if (collapsed !== undefined) {
       const next = value.slice(0, cursor) + collapsed.placeholder + value.slice(cursor);
       return { value: next, historyIndex: 0, cursor: cursor + collapsed.placeholder.length, collapsedPaste: collapsed };
@@ -1055,6 +1066,7 @@ export const Composer = memo(function Composer({
   newlineBinding = DEFAULT_NEWLINE_BINDING,
   submitBinding = DEFAULT_SUBMIT_BINDING,
   onPasteCollapsed,
+  pastesInUse,
   pasteLedger,
   onQuickHelp,
   onEscapeConsumed,
@@ -1424,7 +1436,7 @@ export const Composer = memo(function Composer({
     // W1-13 — a big clipboard paste collapses to an atomic token, exactly like a terminal paste
     // (only when a ledger listener exists — otherwise the payload would have nowhere to live).
     const collapsed = clipText !== undefined && onPasteCollapsed !== undefined
-      ? collapsePaste(clipText, value)
+      ? collapsePaste(clipText, value, pastesInUse?.())
       : undefined;
     const insert = collapsed !== undefined
       ? collapsed.placeholder
@@ -1918,7 +1930,8 @@ export const Composer = memo(function Composer({
         collapsePastes: onPasteCollapsed !== undefined,
         forcePaste,
         newlineBinding,
-        submitBinding
+        submitBinding,
+        ...(pastesInUse !== undefined ? { pastesInUse: pastesInUse() } : {})
       }
     );
     // W1-13 — a collapsed paste's payload goes to App's ledger BEFORE any state lands, so the

@@ -1,5 +1,6 @@
 import type { K1PaintFragment } from "../../decision-surface-envelope.js";
-import stringWidth from "string-width";
+import { approvalTextLength, drawnApprovalText } from "../../approval-visible-text.js";
+import { mostCells } from "./approval-card-cells.js";
 import { styledCharsFromTokens, styledCharsToString, tokenize } from "@alcalzone/ansi-tokenize";
 import wrapAnsi from "wrap-ansi";
 import type { TuiApprovalDecision } from "../types.js";
@@ -19,7 +20,8 @@ const lineWidths = new Map<string, number>();
 function paintUnitWidth(value: string): number {
   const cached = unitWidths.get(value);
   if (cached !== undefined) return cached;
-  const width = Math.max(1, stringWidth(value));
+  // Never less than Ink's own measure, so Ink does not wrap a row of the card again.
+  const width = mostCells(value);
   if (unitWidths.size >= 256) unitWidths.clear();
   if (value.length <= 16_384) unitWidths.set(value, width);
   return width;
@@ -66,7 +68,7 @@ const paintRowsCache = new Map<string, readonly string[]>();
 
 /**
  * Ink first wraps Text, then Output walks styledCharsFromTokens(tokenize(line))
- * and advances each paint unit by Math.max(1, stringWidth(character.value)).
+ * and advances each paint unit by at most Math.max(1, cellsAtMost(character.value)).
  * Whole-string width can differ from that sum (for example repeated Hangul Jamo).
  * Split only at those renderer-owned units and PAINT these same rows, so neither
  * the plan nor the review ledger mistakes a physical continuation for one row.
@@ -76,25 +78,36 @@ export function wrapApprovalPaint(text: string, width: number): string[] {
   const key = `${columns}\n${text}`;
   const cached = paintRowsCache.get(key);
   if (cached !== undefined) return [...cached];
-  // render-node-to-output only calls wrap-text when widestLine exceeds maxWidth.
-  const lines = text.split("\n");
-  const wrapped = lines.some((line) => stringWidth(line) > columns)
-    ? wrapApprovalText(text, columns) : lines;
-  const rows = wrapped.flatMap((line) => {
+  const rows = text.split("\n").flatMap((line) => {
+    if (approvalCellWidth(line) <= columns) return [line];
+    // Ink's word wrap goes by string-width: where a row of it can take more cells than there are, wrap by those cells.
+    const words = wrapApprovalText(line, columns);
+    if (words.every((row) => approvalCellWidth(row) <= columns)) return words;
     const characters = approvalPaintUnits(line, columns);
     const result: string[] = [];
     let start = 0;
     let used = 0;
+    let word = false;
+    let space = { end: 0, used: 0 }; // the last space after a word of this row
+    const wordFitsRow = (from: number): boolean => { // a word wider than a whole row starts where it is
+      const end = characters.findIndex((character, index) => index >= from && character.value === " ");
+      const cells = characters.slice(from, end < 0 ? undefined : end).reduce((sum, { value }) => sum + paintUnitWidth(value), 0);
+      return cells <= columns;
+    };
     for (const [index, character] of characters.entries()) {
       const cells = paintUnitWidth(character.value);
       if (index > start && used + cells > columns) {
-        result.push(styledCharsToString(characters.slice(start, index)));
-        start = index;
-        used = 0;
+        const cut = space.end > start && character.value !== " " && wordFitsRow(space.end) ? space : { end: index, used };
+        result.push(styledCharsToString(characters.slice(start, cut.end)));
+        start = cut.end;
+        used -= cut.used;
+        word = start < index;
       }
       used += cells;
+      if (character.value !== " ") word = true;
+      else if (word) space = { end: index + 1, used };
     }
-    result.push(start === 0 ? line : styledCharsToString(characters.slice(start)));
+    result.push(styledCharsToString(characters.slice(start)));
     return result;
   });
   // An indivisible paint unit wider than the viewport is retained, never clipped;
@@ -106,9 +119,27 @@ export function wrapApprovalPaint(text: string, width: number): string[] {
   return [...rows];
 }
 
+// The caches above skip text over 16 KiB, so a long changed line was tokenized again on every render of the
+// card (the wait clock repaints it each second), several times per frame. Keep the rows of the few long
+// lines a card can show at once.
+const LONG_LINE_UNITS = 16_384;
+const longLineRows = new Map<string, readonly string[]>();
+
 /** Greedy body word wrap: consume break spaces, but measure and split Ink paint units. */
 export function wrapWords(line: string, width: number): string[] {
   const columns = Math.max(1, Math.floor(width));
+  if (line.length <= LONG_LINE_UNITS) return wrapWordsUncached(line, columns);
+  const key = `${columns}\n${line}`;
+  let rows = longLineRows.get(key);
+  if (rows === undefined) {
+    rows = wrapWordsUncached(line, columns);
+    if (longLineRows.size >= 8) longLineRows.clear();
+    longLineRows.set(key, rows);
+  }
+  return [...rows];
+}
+
+function wrapWordsUncached(line: string, columns: number): string[] {
   if (approvalCellWidth(line) <= columns) return [line];
   const characters = approvalPaintUnits(line, columns);
   const rows: string[] = [];
@@ -154,15 +185,17 @@ export function wrapWords(line: string, width: number): string[] {
  * The UTF-8 bytes of `command` that the first `rows` of its layout ({@link wrapWords} of each of its lines) show: the
  * command up to the end of the last shown row, the spaces and line breaks a wrap consumed between shown rows included
  * (PPOLL-SANDBOX-b, lead ruling 226: what the card leaves out is the rest, counted in bytes).
+ * The rows show tabs and hidden characters as {@link drawnApprovalText} does; each still counts as the bytes it is.
  */
 export function shownCommandBytes(command: string, rows: readonly string[]): number {
+  const text = drawnApprovalText(command);
   let at = 0;
   for (const row of rows) {
-    const found = command.indexOf(row, at);
+    const found = text.indexOf(row, at);
     if (found < 0) break;
     at = found + row.length;
   }
-  return Buffer.byteLength(command.slice(0, at), "utf8");
+  return Buffer.byteLength(command.slice(0, approvalTextLength(command, at)), "utf8");
 }
 
 /** How one line of a diff body is painted. */
@@ -188,10 +221,37 @@ export function diffLineTone(line: string): ApprovalDetailTone {
  * `+` line that wraps must not read as context on its second row.
  */
 export function layoutDetailRows(detail: string, width: number, diff: boolean, lossless = false): ApprovalDetailRow[] {
-  return detail.split("\n").flatMap((line) => {
+  return wrappedDetailLines(detail, width, lossless).flatMap(({ line, pieces }) => {
     const tone: ApprovalDetailTone = diff ? diffLineTone(line) : "plain";
-    return (lossless ? wrapNumberedLossless(line, width) : wrapWords(line, width)).map((text) => ({ text, tone }));
+    return pieces.map((text) => ({ text, tone }));
   });
+}
+
+interface WrappedDetailLine {
+  readonly line: string;
+  readonly pieces: readonly string[];
+}
+
+/** Below this a detail is wrapped again in well under a millisecond per frame. */
+const LARGE_DETAIL_UNITS = 2_048;
+// A large detail is laid out several times per frame (the plan, its fit probes, the full view); keep the
+// wrapped lines of the few large ones on screen.
+const wrappedDetails = new Map<string, readonly WrappedDetailLine[]>();
+
+/** Each line of `detail` with its wrapped rows: the one wrap both the card and the full view (`v`) paint. */
+function wrappedDetailLines(detail: string, width: number, lossless: boolean): readonly WrappedDetailLine[] {
+  const wrap = (): WrappedDetailLine[] => detail.split("\n").map((line) => ({
+    line, pieces: lossless ? wrapNumberedLossless(line, width) : wrapWords(line, width)
+  }));
+  if (detail.length <= LARGE_DETAIL_UNITS) return wrap();
+  const key = `${Math.max(1, Math.floor(width))}\n${lossless ? 1 : 0}\n${detail}`;
+  let lines = wrappedDetails.get(key);
+  if (lines === undefined) {
+    lines = wrap();
+    if (wrappedDetails.size >= 8) wrappedDetails.clear();
+    wrappedDetails.set(key, lines);
+  }
+  return lines;
 }
 
 /** A numbered row of an orchestration-script card: `   1 │ ` and the escaped text (orchestration-script-card.ts). */
@@ -292,9 +352,9 @@ export function fitApprovalDiff(detail: string, width: number, budget: number, v
   const capRows: ApprovalDetailRow[] = preview.capLine !== undefined
     ? wrapWords(preview.capLine, width).map((text) => ({ text, tone: "note" as const }))
     : [];
-  const lines = preview.body.split("\n").map((text) => {
-    const tone = diffLineTone(text);
-    return { tone, rows: wrapWords(text, width).map((piece) => ({ text: piece, tone })) };
+  const lines = wrappedDetailLines(preview.body, width, false).map(({ line, pieces }) => {
+    const tone = diffLineTone(line);
+    return { tone, rows: pieces.map((piece) => ({ text: piece, tone })) };
   });
   const all = lines.flatMap((line) => line.rows);
   const room = Math.max(1, Math.floor(budget));
@@ -309,18 +369,21 @@ export function fitApprovalDiff(detail: string, width: number, budget: number, v
   });
   const fits = (window: ApprovalDiffWindow): boolean => {
     const disclosure = approvalDiffHiddenLine(window, viewKey);
+    // Every row paints at least one row: a window with more rows than room is refused before wrapping it.
+    if (window.rows.length + (disclosure === undefined ? 0 : 1) > room) return false;
     return window.rows.reduce((count, row) => count + wrapApprovalPaint(row.text || " ", width).length, 0)
       + (disclosure === undefined ? 0 : wrapApprovalPaint(disclosure, width).length) <= room;
   };
-  // Distance (in lines, inside one hunk) from each line to the nearest change.
+  // Distance (in lines, inside one hunk) from each line to the nearest change: one pass each way. A scan out
+  // from every change is quadratic on a new file, where every line is one.
   const distance = lines.map(() => Number.POSITIVE_INFINITY);
-  for (let i = 0; i < lines.length; i += 1) {
-    if (!isChangeTone(lines[i]!.tone)) continue;
-    distance[i] = 0;
-    for (const step of [-1, 1]) {
-      for (let j = i + step, d = 1; j >= 0 && j < lines.length && lines[j]!.tone !== "hunk"; j += step, d += 1) {
-        distance[j] = Math.min(distance[j]!, d);
-      }
+  for (const step of [1, -1]) {
+    let change: number | undefined;
+    for (let i = step === 1 ? 0 : lines.length - 1; i >= 0 && i < lines.length; i += step) {
+      const tone = lines[i]!.tone;
+      if (tone === "hunk") change = undefined;
+      else if (isChangeTone(tone)) { change = i; distance[i] = 0; }
+      else if (change !== undefined) distance[i] = Math.min(distance[i]!, Math.abs(i - change));
     }
   }
   const assemble = (keep: (index: number) => boolean): ApprovalDetailRow[] => {
@@ -461,7 +524,7 @@ export function approvalTip(kind: ApprovalCardKind, offersAlways: boolean, offer
       // rest of its life (rule 9), so the tip names the keys that still work: tab or the arrows, and ctrl-o.
       return typedAtCard
         ? "tip: tab or ↑/↓ hands the keys back · ctrl-o shows every line of the script · after typing, v goes to your message"
-        : "tip: once needs every line seen (v) · it covers this exact script; a changed script asks again";
+        : "tip: once needs every line seen (v) · covers this exact script; a changed script asks again";
     case "file_edit":
       return offersSession
         ? "tip: 2 or ⇧⇥ allows file edits for the rest of this session (/mode auto-edit)"

@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:153-155`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7517-7522`, `packages/cli/src/chat/tui/live-controller.ts:7530-7538`, `packages/cli/src/chat/tui/live-controller.ts:7554-7562`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7102`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:153-155`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:433-435`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7546-7551`, `packages/cli/src/chat/tui/live-controller.ts:7559-7567`, `packages/cli/src/chat/tui/live-controller.ts:7583-7591`, and `packages/cli/src/chat/tui/error-safety.ts:76-79`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7131`.
 
 </details>
 
@@ -226,7 +226,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7463-7470`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7585-7614`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7492-7499`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7614-7643`.
 
 </details>
 
@@ -250,7 +250,7 @@ After a successful user-scope probe, [retry `/mcp reconnect <name>` in full-scre
 
 <details><summary>Source</summary>
 
-Probe status and exit: `packages/cli/src/mcp-command.ts:525-563`, `packages/cli/src/chat/mcp-probe.ts:193-198`, `packages/cli/src/chat/mcp-probe.ts:248-276`.
+Probe status and exit: `packages/cli/src/mcp-command.ts:537-575`, `packages/cli/src/chat/mcp-probe.ts:193-198`, `packages/cli/src/chat/mcp-probe.ts:248-276`.
 
 </details>
 
@@ -274,7 +274,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:540-547`, `packages/cli/src/chat/tui/live-controller.ts:7447-7450`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:552-559`, `packages/cli/src/chat/tui/live-controller.ts:7476-7479`.
 
 </details>
 
@@ -284,7 +284,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:540-562`. Chat configuration: `packages/cli/src/chat/config.ts:845-863`.
+Scoped probe: `packages/cli/src/mcp-command.ts:552-574`. Chat configuration: `packages/cli/src/chat/config.ts:878-896`.
 
 </details>
 
@@ -294,7 +294,7 @@ Run `omega plugins list --json` and find the plugin ID in `plugins`; check its `
 
 <details><summary>Source</summary>
 
-Plugin list and verify: `packages/cli/src/plugin-command.ts:289-306`, `packages/cli/src/plugin-command.ts:644-649`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:122-124`.
+Plugin list and verify: `packages/cli/src/plugin-command.ts:288-297`, `packages/cli/src/plugin-command.ts:635-640`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:122-124`.
 
 </details>
 
@@ -487,7 +487,7 @@ MCP probe "notes" (user scope)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:31-35`, `packages/cli/src/mcp-command.ts:153-156`, `packages/cli/src/doctor/checks.ts:252-254`.
+`packages/cli/src/mcp-command.ts:32-36`, `packages/cli/src/mcp-command.ts:165-168`, `packages/cli/src/doctor/checks.ts:252-254`.
 
 </details>
 

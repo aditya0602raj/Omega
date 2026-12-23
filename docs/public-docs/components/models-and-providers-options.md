@@ -178,7 +178,7 @@ export async function main() {
 - **`firstByteTimeoutMs`** is the first-byte limit of a streaming call in milliseconds, 60,000 (one minute) by default. The call is aborted when no byte of the answer body has arrived that long after the request went out; response headers alone do not count. When the option is absent, `OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS` in the environment sets it. A value of 0 or less turns it off. A transport that waits to send the request again before any response header (`pauseModelStreamFirstByte` in `@omega/core`, used by the ChatGPT subscription route of `omega connect`) stops the limit for that wait, and the next send gets the full limit.
 - **`streamIdleTimeoutMs`** is the idle limit inside a streaming answer in milliseconds, 180,000 (three minutes) by default. The call is aborted when the answer body has sent nothing for that long while the provider waits on it. A stream that keeps sending bytes, however slowly, is not a stall. When the option is absent, `OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS` sets it. A value of 0 or less turns it off.
 
-These two limits are the stream-idle guard. They apply to `stream()` only; `generate()` keeps `timeoutMs` alone. A stalled stream is sent once more: a `model.stream.retracted` event withdraws its draft and carries the status line `Model stream stalled; retrying (1/1)…` in `metadata.status` (with `metadata.code` set to `MODEL_STREAM_STALLED`). `omega run` prints that line on stderr, `omega chat` prints it in the transcript, the TUI shows it in the working row, and a served run's stream carries the event. A second stall fails the call with a `ModelStreamStalledError`. Its fields have the refusal-envelope shape: `code` is `MODEL_STREAM_STALLED`, `kind` is `limit`, `cause` names the provider, the limit and how long it waited, `next` names what to try and the key to raise, and `retryable` is `true`. A stall is a failure, not a refusal: the run ends `failed`, and its `run.failed` trace event carries these fields as `cause`. The retry runs in `createRetryingModelProvider` and, for a provider without it, in the runtime's model stream. It is not sent past a replay veto: a one-key gateway answer that forbids replay, or an error marked `replaySafe: false`, fails at the first stall. `onModelStreamStallRetry(listener)` tells a host of each such retry without reading model-stream events.
+These two limits are the stream-idle guard. They apply to `stream()` only; `generate()` keeps `timeoutMs` alone. A stalled stream is sent once more: a `model.stream.retracted` event withdraws its draft and carries the status line `Model stream stalled; retrying (1/1)…` in `metadata.status` (with `metadata.code` set to `MODEL_STREAM_STALLED`). `omega run` prints that line on stderr, `omega chat` prints it in the transcript, the TUI shows it in the working row, and a served run's stream carries the event. A second stall fails the call with a `ModelStreamStalledError`. Its fields have the refusal-envelope shape: `code` is `MODEL_STREAM_STALLED`, `kind` is `limit`, `cause` names the provider, the limit and how long it waited, `next` names what to try and the key to raise, and `retryable` is `true`. A stall is a failure, not a refusal: the run ends `failed`, and its `run.failed` trace event carries these fields as `cause`. The retry runs in `createRetryingModelProvider` and, for a provider without it, in the runtime's model stream. It is not sent past a replay veto: a one-key gateway answer that forbids replay, or an error marked `replaySafe: false`, fails at the first stall. `createRetryingModelProvider` also stops at the first stall when the provider runs a tool in the call, such as Anthropic's default web tools or a model that searches on every request, or when the request's metadata has `idempotent: false`. `onModelStreamStallRetry(listener)` tells a host of each such retry without reading model-stream events.
 
 | You see | Why | What to do | Key |
 | --- | --- | --- | --- |
@@ -376,8 +376,8 @@ The options: `packages/core/src/models.ts:696-959`. Headers, the endpoint and er
 | `conversation` | `string` \| `{ id: string }` | No | — | A stored OpenAI conversation to read and extend, sent as `conversation`: the id, or `{ id }`. The server holds the history, so it is opt-in. It needs `store` not `false`, and a call that also asks for a `responsesChain` (a `previous_response_id`) is a TypeError. A malformed value is a TypeError. When absent, nothing is sent. |
 | `apiKey` | `string` | No | — | The API key, sent as `Authorization: Bearer <apiKey>`. `token` wins when both are set. It is kept out of `JSON.stringify` and `util.inspect` output of the provider. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
-| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds. |
-| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. |
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. |
 | `strictTools` | `boolean` \| `null` | No | — | The `strict` flag sent on every function tool. When absent it is `false`: the Responses API otherwise tries strict mode, which makes the model fill in every optional argument and breaks tools with optional or mutually exclusive parameters (for example the filesystem MCP server's `read_text_file`, which refuses `head` together with `tail`). Pass `null` to leave the field out for Responses-compatible servers that reject unknown fields. |
 | `supportsTemperature` | `boolean` | No | `true` | Whether the endpoint accepts `temperature`. When `false`, the field is left out, so a request that sets a temperature still gets an answer at the model's default instead of an HTTP 400. |
@@ -497,7 +497,7 @@ export async function main() {
 
 ### Conversation and prompt template: conversation, prompt
 
-`conversation` names a stored OpenAI conversation, as an id string or `{ id }`, and is sent as `conversation`. The server keeps the history, so nothing is sent unless the option is set. It needs `store` not `false`, and a call that also sets `responsesChain` is a TypeError, because `previous_response_id` and `conversation` exclude each other. `prompt` names a reusable prompt template, `{ id, version?, variables? }` with string values, and is sent as `prompt`. A malformed value for either is a TypeError when the provider is built.
+`conversation` names a stored OpenAI conversation, as an id string or `{ id }`, and is sent as `conversation`. The server keeps the history, so nothing is sent unless the option is set. It needs `store` not `false`, and a call that also sets `responsesChain` is a TypeError, because `previous_response_id` and `conversation` exclude each other. A run on this provider also sends a tool result in `history` whose call only the stored conversation holds; on any other provider that result is left out of the request. `prompt` names a reusable prompt template, `{ id, version?, variables? }` with string values, and is sent as `prompt`. A malformed value for either is a TypeError when the provider is built.
 
 ### Endpoints that accept less
 
@@ -544,7 +544,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:1738-2035`. The provider, its headers and `requireStream`: `packages/core/src/models.ts:2385-3093`. The request body: `packages/core/src/models.ts:3150-3333`. The `openai:` route: `packages/core/src/models.ts:6998`, `packages/core/src/models.ts:7253-7269`. The defaults of `structuredResponsesModel`: `packages/core/src/framework.ts:4654-4662`.
+The options: `packages/core/src/models.ts:1747-2061`. The provider, its headers and `requireStream`: `packages/core/src/models.ts:2385-3093`. The request body: `packages/core/src/models.ts:3150-3333`. The `openai:` route: `packages/core/src/models.ts:6998`, `packages/core/src/models.ts:7253-7269`. The defaults of `structuredResponsesModel`: `packages/core/src/framework.ts:4654-4662`.
 
 </details>
 
@@ -562,8 +562,8 @@ The options: `packages/core/src/models.ts:1738-2035`. The provider, its headers 
 | `strictTools` | `boolean` \| `null` | No | — | Sends `strict: true` on each function tool, so the model's tool input matches the tool's JSON schema. A schema the API cannot enforce (an open object, a recursive `$ref`) is sent without `strict`; keywords the API refuses (`maxItems`, a `minItems` above 1, number and string bounds, `pattern`) are left out of the wire copy, and the local validator still checks the original. Typed client tools and server tools carry no `strict`. When absent, it is on for a provider on `https://api.anthropic.com` with an API key and a Claude model from 4.5 on, and off otherwise; a 400 that names `strict` on a request sent this way is retried once without it, and the provider then sends none. `false` or `null` leaves the field out; `true` sends it on any base URL and keeps it on every request. |
 | `timeoutMs` | `number` | No | `300000` | The idle limit of one call, in milliseconds: the call is aborted when nothing has arrived for this long (no response headers yet, or no new part of the answer), so a hung response cannot block it forever, and an answer that keeps streaming is never cut. A value of 0 or less turns it off. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
-| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds. |
-| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. |
 | `model` | `string` | Yes | — | The Claude model name sent as the request's `model` field. |
 | `baseUrl` | `string` | No | `"https://api.anthropic.com"` | The API base URL; requests go to `<baseUrl>/v1/messages`. A gateway that takes a bearer token works with `oauth` mode. |
 | `authMode` | `"apiKey"` \| `"oauth"` | Yes | — | How `token` is sent: `"apiKey"` as the `x-api-key` header, or `"oauth"` as `Authorization: Bearer` for a gateway that takes a bearer token. Neither adds another header or system text. |
@@ -836,7 +836,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:3360-3656`. Headers, the `401` refresh and errors: `packages/core/src/models.ts:4982-5203`. The request body, thinking and caching: `packages/core/src/models.ts:5335-5595`. The prefix route: `packages/core/src/models.ts:7221-7233`. Usage adds the cache counts to the input: `packages/core/src/models.ts:8790-8858`. The stream's `raw` keeps the vendor's usage: `packages/core/src/models.ts:6603-6613`. A spend budget prices cached tokens at their own rates when set: `packages/core/src/spend-budget.ts:45-105`, `packages/core/src/spend-budget.ts:552-582`.
+The options: `packages/core/src/models.ts:3465-3736`. Headers, the `401` refresh and errors: `packages/core/src/models.ts:4982-5203`. The request body, thinking and caching: `packages/core/src/models.ts:5335-5595`. The prefix route: `packages/core/src/models.ts:7221-7233`. Usage adds the cache counts to the input: `packages/core/src/models.ts:8790-8858`. The stream's `raw` keeps the vendor's usage: `packages/core/src/models.ts:6603-6613`. A spend budget prices cached tokens at their own rates when set: `packages/core/src/spend-budget.ts:45-105`, `packages/core/src/spend-budget.ts:552-582`.
 
 The replay's input and cache counts: `examples/docs/components/models-and-providers/options/AnthropicMessagesOptions/caching.test.ts:44-62`.
 
@@ -1219,6 +1219,7 @@ A provider you write is an object with these fields. Only `id`, `supports` and `
 | `cacheWriteTtl` | `"5m"` \| `"1h"` | No | — | The lifetime of the prompt-cache entries this provider writes, when it sets one (the Anthropic Messages provider's `promptCacheTtl`). A hard spend budget reserves input tokens at the one-hour write rate when this is `"1h"`. |
 | `billingSource` | `"managed"` \| `"caller"` \| `"unknown"` | No | — | Funding source, independent of free/paid posture. Omission is unknown; wrappers must preserve a known declaration. |
 | `keepsTurnHints` | `boolean` | No | — | True when a route needs transient turn hints kept in the conversation prefix (Anthropic Messages with caching on). The runtime records them in the transcript, marking system/developer hints with `metadata.omegaTurnHint`. Every provider projection forwards this declaration via `modelProviderDeclaration`. |
+| `holdsConversation` | `boolean` | No | — | True when the route continues a conversation its server stores, so a tool result can answer a call only the server holds. The runtime then sends that result instead of leaving it out. |
 | `smokeContract` | `ModelProviderSmokeContract` | No | — | The exact text this provider promises to return for a smoke-test prompt, for a provider whose output is deterministic by design. When it is absent (every real model route), the smoke test requires an exact match. |
 | `generate` | `(request: ModelRequest) => Promise<ModelResponse>` | Yes | — | Makes one model call and resolves with the whole response: text, tool calls, usage. |
 | `stream` | `(request: ModelRequest) => AsyncIterable<ModelStreamEvent>` | No | — | Makes one model call as a stream of events. Optional; the runtime's `streaming` option decides whether it is used. |
@@ -1238,7 +1239,7 @@ Implement **`countTokens`** if your provider can count a request’s input token
 
 Token counting: `packages/core/src/model-token-count.ts:40-48`.
 
-`packages/core/src/types.ts:907-922`, `packages/core/src/model-provider-declaration.ts:36-41`, `packages/core/src/models.ts:4645-4646`.
+`packages/core/src/types.ts:907-921`, `packages/core/src/model-provider-declaration.ts:36-41`, `packages/core/src/models.ts:4645-4646`.
 
 </details>
 
@@ -1250,7 +1251,7 @@ Token counting: `packages/core/src/model-token-count.ts:40-48`.
 
 <details><summary>Source</summary>
 
-Funding declaration and preservation: `packages/core/src/types.ts:923-924`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10257-10280`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
+Funding declaration and preservation: `packages/core/src/types.ts:922-923`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10257-10280`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
 
 </details>
 
@@ -1258,9 +1259,11 @@ Funding declaration and preservation: `packages/core/src/types.ts:923-924`; `pac
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:925-930`; default and runtime reader: `packages/core/src/models.ts:4724`, `packages/core/src/runtime.ts:12762-12781`; wrapper projection: `packages/core/src/model-provider-declaration.ts:42-68`.
+Declaration: `packages/core/src/types.ts:924-928`; default and runtime reader: `packages/core/src/models.ts:4724`, `packages/core/src/runtime.ts:12762-12781`; wrapper projection: `packages/core/src/model-provider-declaration.ts:42-68`.
 
 </details>
+
+`ModelProvider.holdsConversation` tells the runtime that the provider continues a conversation its server stores, so a tool result in `history` can answer a call only the server holds. The runtime then sends that result; without the declaration it leaves out a result whose call is not in the request. The OpenAI Responses provider sets it when `conversation` is set. A retry wrapper and a response cache forward it, and a router, failover or fallback chain declares it when any of its providers does.
 
 A spend budget in its default `block` mode calls a provider only when it declares what the budget needs. Without them, the budget refuses the call with `OmegaSpendBudgetExceededError`, `dimension: "capability"`; a missing price under `maxRunUsd` reports `dimension: "usd"`. A budget in `warn` mode reads none of them:
 

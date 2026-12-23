@@ -516,6 +516,7 @@ interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;
@@ -1242,7 +1243,7 @@ interface SearchResultPart extends ContentPartBase {
 }
 
 // @public
-type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
+type ShellResolutionSource = "OMEGA_SHELL" | "default";
 
 // @public (undocumented)
 type SkillName = string;

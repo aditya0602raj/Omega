@@ -27,8 +27,8 @@
  */
 
 import { isTransientModelError } from "../../model-retry.js";
-import { chainCacheWriteTtl } from "../../model-provider-declaration.js";
-import { modelProviderTurnHintsDeclaration } from "../../model-provider-turn-hints.js";
+import { chainCacheWriteTtl } from "../../model-provider-declaration.js"; import { chainOutputCap } from "../../model-chain-output-cap.js";
+import { modelProviderTranscriptDeclaration } from "../../model-provider-turn-hints.js";
 import { projectModelRequestForProviderToolResultMedia } from "../../models.js";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
@@ -351,7 +351,7 @@ function projectProviderFailover(options: ProviderFailoverOptions, breakers: Map
     && providers.every((provider) => provider.billingSource === billingSource) ? billingSource : undefined;
   const failover: ProviderFailover = {
     id: primary.id,
-    ...modelProviderTurnHintsDeclaration(providers),
+    ...modelProviderTranscriptDeclaration(providers),
     ...chainCacheWriteTtl(primary, providers),
     ...(sharedBillingSource !== undefined ? { billingSource: sharedBillingSource } : {}),
     get supports() { return primary.supports; },
@@ -363,7 +363,7 @@ function projectProviderFailover(options: ProviderFailoverOptions, breakers: Map
       );
       return media !== undefined && media.length > 0 ? media : undefined;
     },
-    ...(providers.every((provider) => provider.honorsMaxOutputTokens === true) ? { honorsMaxOutputTokens: true } : {}),
+    ...chainOutputCap(providers),
     ...(hardBudget !== undefined ? { hardBudget } : {}),
     // A failover is a fan-in over several routes, so it cannot forward ONE route's declaration
     // (`model-provider-declaration.ts`). It declares the NARROWEST limits instead, and only when every

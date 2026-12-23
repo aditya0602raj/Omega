@@ -131,7 +131,7 @@ export async function resolveChatCommandStartup(
       writeOut(
         io,
         startup.context.json
-          ? `${JSON.stringify(oneShotSetupRequiredRecord(startup.context))}\n${JSON.stringify(oneShotStartupFailureRecord(startup.context, startup.actionable, options.prompt ?? ""))}\n`
+          ? `${JSON.stringify(oneShotSetupRequiredRecord(startup.context, io.env ?? process.env))}\n${JSON.stringify(oneShotStartupFailureRecord(startup.context, startup.actionable, options.prompt ?? ""))}\n`
           : formatOneShotStartupFailure(startup.context, startup.actionable),
       );
       return { kind: "exit", code: chatStartupFailureExitCode(startup.context) }; // 2 for a backend name it does not know
@@ -175,11 +175,13 @@ function closeStartupInput(stdin: AsyncIterable<string> | undefined): void {
  * plain fields and says so with its own protocol.
  */
 export function oneShotSetupRequiredRecord(
-  context: Pick<ChatStartupFailureContext, "backend" | "model" | "projectId" | "workspaceRoot" | "guidance">,
+  context: Pick<ChatStartupFailureContext, "backend" | "model" | "projectId" | "workspaceRoot" | "guidance" | "savedIn">, env?: NodeJS.ProcessEnv,
 ): { readonly setupRequired: Record<string, unknown> } {
   const guidance = context.guidance, backend = guidance?.backend ?? context.backend;
   // An unknown backend name is shown only as the card shows it: never a key given in its place.
-  const unknown = chatStartupFailureExitCode(context) === 2 ? chatBackendNameForCard(backend, () => backend, (text) => text) : backend;
+  const unknownBackend = chatStartupFailureExitCode(context) === 2;
+  const unknown = unknownBackend ? chatBackendNameForCard(backend, () => backend, (text) => text, { ...(env !== undefined ? { env } : {}), ...(context.savedIn !== undefined ? { savedIn: context.savedIn } : {}) }) : backend;
+  const named = guidance?.model ?? context.model;
   return {
     setupRequired: {
       protocol: "omega-chat-one-shot-setup-required/v0",
@@ -188,10 +190,11 @@ export function oneShotSetupRequiredRecord(
       project: guidance?.project ?? context.projectId,
       workspace: guidance?.workspace ?? context.workspaceRoot,
       backend: unknown,
-      model: unknown !== backend && (guidance?.model ?? context.model) === backend ? unknown : guidance?.model ?? context.model, // the same text given for both
+      model: unknownBackend && named === CHAT_MODEL_PLACEHOLDER ? null : unknown !== backend && named === backend ? unknown : named, // null: no model was named; `unknown`: the same text given for both
       ...(guidance?.detail !== undefined ? { detail: unknown === backend ? guidance.detail : `unknown custom provider: ${unknown}` } : {}),
     },
   };
 }
 
 import { isKeylessFallbackRefusal } from "../chat/backend-resolution.js"; // appended so no line above moves
+import { CHAT_MODEL_PLACEHOLDER } from "../chat/provider-catalog-data.js";

@@ -449,6 +449,7 @@ describe("TUI terminal lifecycle cleanup", () => {
       },
       alternateScreen: true,
       process: options.process ?? {
+        on: (signal, listener) => { listeners.set(signal, listener); },
         once: (signal, listener) => { listeners.set(signal, listener); },
         removeListener: (signal) => { removed.push(signal); }
       },

@@ -3,7 +3,7 @@ import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, withFileLockSync } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
-import { applyConfigMigrations } from "./config-migrations.js";
+import { applyConfigMigrations } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
 import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
@@ -192,7 +192,7 @@ export interface ChatConfig {
   };
 }
 
-export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld";
+export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld" | "offline-backend";
 
 /**
  * The project config's `setup` fields, every one of which applies only in a trusted directory
@@ -383,8 +383,8 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (profile !== undefined) out.profile = profile;
   const instructions = pickInstructionCaps(chat.instructions);
   if (instructions !== undefined) out.instructions = instructions;
-  if (typeof chat.model === "string") out.model = chat.model;
-  if (typeof chat.backend === "string") out.backend = chat.backend;
+  if (isPlainConfigName(chat.model)) out.model = chat.model;
+  if (isPlainConfigName(chat.backend)) out.backend = chat.backend;
   if (typeof chat.fetchProvider === "string") out.fetchProvider = chat.fetchProvider;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
@@ -629,6 +629,23 @@ export function repairDefaultUserChatBackendOnLogout(
   }
 }
 
+/** A `model` longer than any model id is left out, and the diagnostic says so without repeating it. */
+function withoutOverlongModel(config: ChatConfig, raw: Record<string, unknown> | undefined, source: ChatConfigDiagnosticSource, file: string): ChatConfigLoadResult {
+  const model = overlongConfigModel(raw);
+  if (model === undefined) return { config, diagnostics: [] };
+  const { model: _tooLong, ...rest } = config;
+  return {
+    config: rest,
+    diagnostics: [{
+      code: "invalid-shape",
+      source,
+      file,
+      path: "model",
+      message: `${source === "user" ? "User" : "Project"} chat config model not used: it has ${model.length} characters, and a model id has at most ${MODEL_ID_MAX_CHARS}.`
+    }]
+  };
+}
+
 export function loadChatConfigWithDiagnostics(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -639,30 +656,12 @@ export function loadChatConfigWithDiagnostics(
   // (preserving the fix-pass quarantine behavior — the next real write still quarantines it).
   if (options.migrate !== false) {
     try {
-      migrateProjectChatConfigFile(workspaceRoot);
+      migrateProjectChatConfigFile(workspaceRoot, { env });
     } catch {
       // swallow — durability of the version stamp is optional; the live config still loads
     }
   }
-  const userFile = userChatConfigPath(env);
-  const projectFile = projectChatConfigPath(workspaceRoot);
-  const userRead = readJsonFileWithDiagnostics(userFile, "user");
-  const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
-  const user = pickChatConfig(userRead.raw);
-  const projectAsRead = pickChatConfig(projectRead.raw);
-  // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
-  // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
-  const dirTrusted =
-    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.worktree === undefined && projectAsRead.webFetch === undefined) ||
-    directoryTrustAllowsRelaxations({ workspaceRoot, env });
-  const trustWithheld = dirTrusted
-    ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
-    : withholdTrustGatedProjectSetup(projectAsRead, projectFile);
-  const project = trustWithheld.project;
-  const merged = mergeChatConfigs(user, project);
-  // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
-  const withheldNote = projectAsRead.setup?.projectInstructions;
-  if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);
+  const merged = readChatConfigScopes(workspaceRoot, env);
   // Only the effective user-scope MCP configuration, after the project trust
   // floor. Admit before returning even a disabled/unavailable server's values.
   // Do not filter invalid types: the registry must refuse them, not silently
@@ -677,11 +676,45 @@ export function loadChatConfigWithDiagnostics(
       }
     }
   }
+  return { config: merged.config, diagnostics: merged.diagnostics };
+}
+
+/**
+ * The user and the project chat config as the chat uses them, their merge, and the warnings about them. Writes nothing.
+ * The chat, `omega doctor` and `/debug-config` add the one about `profile` (resolveChatProfileEnvironment) to these.
+ */
+export function readChatConfigScopes(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): ChatConfigLoadResult & { readonly user: ChatConfig; readonly project: ChatConfig } {
+  const userFile = userChatConfigPath(env);
+  const projectFile = projectChatConfigPath(workspaceRoot);
+  const userRead = readJsonFileWithDiagnostics(userFile, "user");
+  const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
+  const { config: user, diagnostics: userModel } = withoutOverlongModel(pickChatConfig(userRead.raw), userRead.raw, "user", userFile);
+  const { config: projectAsRead, diagnostics: projectModel } = withoutOverlongModel(pickChatConfig(projectRead.raw), projectRead.raw, "project", projectFile);
+  // The repo's own config text reaches the prompt, and its run settings apply, only in a trusted directory: outside one they
+  // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
+  const dirTrusted =
+    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.worktree === undefined && projectAsRead.webFetch === undefined && projectRunSettingsToWithhold(projectAsRead, user).length === 0) ||
+    directoryTrustAllowsRelaxations({ workspaceRoot, env });
+  const trustWithheld = dirTrusted
+    ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
+    : withholdTrustGatedProjectSetup(projectAsRead, projectFile, user);
+  const project = trustWithheld.project;
+  const merged = mergeChatConfigs(user, project); recordUserModelChoice(merged.config, user, project.backend !== undefined ? projectFile : user.backend !== undefined ? userFile : undefined);
+  // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
+  const withheldNote = projectAsRead.setup?.projectInstructions;
+  if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);
   return {
+    user,
+    project,
     config: merged.config,
     diagnostics: [
-      ...userRead.diagnostics,
-      ...projectRead.diagnostics,
+      ...userRead.diagnostics, ...configNameDiagnostics(userRead.raw, "user", userFile),
+      ...userModel,
+      ...projectRead.diagnostics, ...configNameDiagnostics(projectRead.raw, "project", projectFile),
+      ...projectModel,
       ...trustWithheld.diagnostics,
       ...merged.diagnostics
     ]
@@ -699,11 +732,11 @@ export function loadChatConfigWithDiagnostics(
  */
 export function migrateProjectChatConfigFile(
   workspaceRoot: string,
-  options: { readonly now?: () => Date } = {}
+  options: { readonly now?: () => Date; readonly env?: NodeJS.ProcessEnv } = {}
 ): { readonly migrated: boolean } {
   const file = projectChatConfigPath(workspaceRoot);
-  // Loading a workspace with no project config must not create `.omega/` in it.
-  if (!existsSync(file)) return { migrated: false };
+  // Loading a workspace with no project config must not create `.omega/` in it, and nothing in a folder is written, a lock included, before it is trusted.
+  if (!existsSync(file) || projectConfigHold(file, options.env) !== undefined) return { migrated: false };
   return withChatConfigFileLock(file, () => {
     const raw = readJsonFileSafely(file);
     if (raw === undefined || Array.isArray(raw)) {
@@ -736,7 +769,7 @@ export function migrateProjectChatConfigFile(
 export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatConfigLoadResult {
   const diagnostics: ChatConfigDiagnostic[] = [];
   const config: MutableChatConfig = {
-    ...user,
+    ...withoutModelOfAnotherBackend(user, project),
     ...project,
     ...mergeNestedConfig(user, project)
   };
@@ -923,8 +956,8 @@ export function formatChatConfigDiagnostics(
   ].join("\n");
 }
 
-export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {
-  const out = [...args];
+export function augmentArgsWithConfig(launchArgs: readonly string[], config: ChatConfig, env: NodeJS.ProcessEnv = process.env): string[] {
+  const args = addedProviderModelArgs(launchArgs, env, config), out = [...args];
   if (config.backend !== undefined && valueAfter(args, "--backend") === undefined) {
     out.push("--backend", config.backend);
   }
@@ -936,14 +969,14 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   //
   // So the saved model is injected only while the caller is still on the saved backend. Override the
   // backend and the model falls through to that backend's own default, which the provider catalog already
-  // knows. An explicit `--model` always wins, as before.
+  // knows, unless the user's own config saves a model for it.
+  // An explicit `--model` always wins, as before.
   const savedBackendStillInForce =
     config.backend === undefined
     || valueAfter(args, "--backend") === undefined
     || chatProviderBackendId(valueAfter(args, "--backend")) === chatProviderBackendId(config.backend);
-  if (config.model !== undefined && valueAfter(args, "--model") === undefined && savedBackendStillInForce) {
-    out.push("--model", config.model);
-  }
+  const saved = savedBackendStillInForce ? config.model : userModelForBackend(config, valueAfter(args, "--backend")), savedModel = saved !== undefined && isEchoBackend(valueAfter(out, "--backend")) ? "echo" : saved;
+  if (savedModel !== undefined && valueAfter(args, "--model") === undefined) out.push("--model", savedModel);
   if (config.maxRetries !== undefined && valueAfter(args, "--max-retries") === undefined) {
     out.push("--max-retries", String(config.maxRetries));
   }
@@ -962,12 +995,15 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   if (config.costBudgetUsd !== undefined && valueAfter(args, "--cost-budget-usd") === undefined) {
     out.push("--cost-budget-usd", String(config.costBudgetUsd));
   }
-  return out;
+  return [...addedProviderModelArgs(out, env)]; // the saved pair, read as the same pair given as flags
 }
 
 export function projectChatConfigPath(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "chat.config.json");
 }
+
+/** A config file that cannot be read as settings, so writing it would lose what is in it. */
+export class UnreadableConfigError extends Error {}
 
 /**
  * Resolve the profile once at chat launch. A project may bind its chat to a profile in either the
@@ -1021,19 +1057,21 @@ export function resolveChatProfileEnvironment(
 }
 
 /**
- * Read a chat config file for a read-merge-write. A MISSING file yields `{}` (a fresh write is
+ * Read a chat config file for a read-merge-write. A MISSING or blank file yields `{}` (a fresh write is
  * fine); a file that EXISTS but does not parse as a JSON object is quarantined (copied
  * byte-for-byte to `chat.config.json.corrupt-<timestamp>`) and the write is REFUSED with a loud
  * error — silently rebuilding from `{}` would destroy every setting in the file over one bad byte.
  * The corrupt original stays in place, so every writer keeps refusing until it is repaired or
- * deleted; `omega doctor` reports it as the `chat-config` failure.
+ * deleted; `omega doctor` reports it as the `chat-config` failure. `keepCopy: false` refuses without the copy.
  */
-export function readChatConfigFileForWrite(file: string): Record<string, unknown> {
+export function readChatConfigFileForWrite(file: string, keepCopy = true): Record<string, unknown> {
   if (!existsSync(file)) {
     return {};
   }
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const text = readFileSync(file, "utf8");
+    if (text.trim() === "") return {};
+    const parsed = JSON.parse(text) as unknown;
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }
@@ -1043,12 +1081,12 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
   const quarantine = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, "-")}`;
   let preserved = false;
   try {
-    copyFileSync(file, quarantine);
-    preserved = true;
+    if (keepCopy) copyFileSync(file, quarantine);
+    preserved = keepCopy;
   } catch {
     // even without a quarantine copy, the refusal below still protects the original
   }
-  throw new Error(
+  throw new UnreadableConfigError(
     `refusing to overwrite ${file}: the existing file is not valid JSON, and rewriting it would destroy every setting in it.` +
     (preserved ? ` A byte-for-byte copy is preserved at ${quarantine}.` : "") +
     " Repair or delete the file, then retry (`omega doctor` diagnoses it)."
@@ -1234,10 +1272,10 @@ export function projectChatConfigTrustGatedSetupFields(workspaceRoot: string): r
   return setup === undefined ? [] : TRUST_GATED_PROJECT_SETUP_FIELDS.filter((field) => Object.hasOwn(setup, field));
 }
 
-/** The project config with its trust-gated `setup` fields removed, and one diagnostic naming them (no values). */
-function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
-  const diagnostics: ChatConfigDiagnostic[] = [];
-  let sanitizedProject = project;
+/** The project config without what only a trusted directory applies, and diagnostics naming that (no values). */
+function withholdTrustGatedProjectSetup(project: ChatConfig, file: string, user: ChatConfig): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
+  const runSettings = withholdProjectRunSettings(project, user, file), diagnostics = runSettings.diagnostics;
+  let sanitizedProject = runSettings.project;
   if (project.permissionMode !== undefined && project.permissionMode !== "default" && project.permissionMode !== "plan") {
     const { permissionMode: _withheldPerm, ...restPerm } = sanitizedProject;
     sanitizedProject = restPerm;
@@ -1619,4 +1657,19 @@ export function persistUserChatTrajectDbConfig(
   } catch (error) {
     return { saved: false, error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { addedProviderModelArgs } from "./added-provider-model.js";
+import { projectRunSettingsToWithhold, withholdProjectRunSettings } from "./project-run-settings.js";
+import { MODEL_ID_MAX_CHARS, configNameDiagnostics, overlongConfigModel, isEchoBackend, isPlainConfigName, recordUserModelChoice, userModelForBackend, withoutModelOfAnotherBackend } from "./config-model-choice.js";
+
+/**
+ * `config` with the `maxRetries` the project file itself saves, when it saves one. Setup proposes and writes that file,
+ * so it starts from the count saved there: the loaded config leaves out one that an untrusted directory withholds, and
+ * writing the user's value or a default over it would lose it. For setup only, never for the count a run uses.
+ */
+export function withProjectFileMaxRetries(workspaceRoot: string, config: ChatConfig): ChatConfig {
+  const { maxRetries } = pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot)));
+  return maxRetries === undefined ? config : { ...config, maxRetries };
 }

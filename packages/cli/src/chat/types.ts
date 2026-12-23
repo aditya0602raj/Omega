@@ -167,6 +167,8 @@ export interface ChatToolResultRecord {
   readonly name: ToolName;
   readonly ok: boolean;
   readonly summary: string;
+  /** A finished shell command's exit code. `ok` says the command ran, not that it exited 0. */
+  readonly exitCode?: number;
   readonly error?: string;
   /** A refusal with a stable code (directory trust withheld a project skill from `load_skill`). */
   readonly refusal?: { readonly code: string; readonly cause: string; readonly next: string };
@@ -230,6 +232,10 @@ export interface ChatResumeRecord {
   readonly summarizedTurns?: number;
   /** Summary rows saved without a turn count; present only when there is one. */
   readonly uncountedSummaries?: number;
+  /** The transcript ends in a message with no saved answer: the chat closed or the turn stopped first. */
+  readonly lastMessageUnanswered?: true;
+  /** The provider and model the session's last message went to, when this chat runs on another one. */
+  readonly previousRoute?: { readonly provider: string; readonly model: string };
   readonly durableRunId: string;
 }
 

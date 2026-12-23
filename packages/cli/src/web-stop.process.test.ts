@@ -121,7 +121,10 @@ async function startWorld() {
       }
       const call = {
         res,
-        streams: (JSON.parse(body) as { stream?: boolean }).stream === true,
+        // A recording is sent as a form, not as JSON.
+        streams:
+          req.url !== "/v1/audio/transcriptions" &&
+          (JSON.parse(body) as { stream?: boolean }).stream === true,
         open: true,
       };
       res.on("close", () => {
@@ -137,6 +140,7 @@ async function startWorld() {
   const root = await mkdtemp(join(tmpdir(), "omega-web-stop-"));
   await Promise.all([mkdir(join(root, "work")), mkdir(join(root, "home"))]);
   const tokenFile = join(root, "token");
+  const baseUrl = `http://127.0.0.1:${(endpoint.address() as AddressInfo).port}/v1`;
   const env = {
     PATH: process.env.PATH,
     HOME: join(root, "home"),
@@ -144,9 +148,11 @@ async function startWorld() {
     TMPDIR: root,
     OMEGA_TELEMETRY: "0",
     DO_NOT_TRACK: "1",
-    OMEGA_MODEL_BASE_URL: `http://127.0.0.1:${(endpoint.address() as AddressInfo).port}/v1`,
+    OMEGA_MODEL_BASE_URL: baseUrl,
     OMEGA_MODEL: "my-model",
     OMEGA_MODEL_API_KEY: "stub",
+    OMEGA_SPEECH_BASE_URL: baseUrl,
+    OMEGA_SPEECH_API_KEY: "stub",
   };
   let web: ChildProcess | undefined;
   return {
@@ -260,6 +266,28 @@ describe("omega web on SIGTERM and SIGINT", () => {
     },
   );
 
+  it("lets a recording that is being transcribed finish, then exits", {
+    timeout: 120_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    const web = await w.start();
+    const pending = web.post("/api/speech/transcribe", { audio: "AQID", mimeType: "audio/webm" });
+    await w.until("the transcription call", () => w.calls.length === 1);
+    web.kill("SIGTERM");
+    await w.until("the stopping line", () =>
+      web.output().includes("  · stopping: the request being answered has up to 5 s to finish."),
+    );
+    const { res } = w.calls[0]!;
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ text: "spoken words" }));
+    const answer = await pending;
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ text: "spoken words" });
+    expect(await web.exit()).toEqual({ code: 0, signal: null });
+    expect(web.output()).toMatch(/\n\nomega web — stopped\.\n$/);
+    expect(web.output()).not.toContain("✗");
+  });
+
   it("cuts off a stream that does not finish: the caller gets the reason, and the model call ends", {
     timeout: 120_000,
   }, async () => {
@@ -269,13 +297,13 @@ describe("omega web on SIGTERM and SIGINT", () => {
       res.writeHead(200, { "content-type": "text/event-stream" });
       chunk(res, { role: "assistant", content: "the first half " });
     };
-    const pending = web
-      .post("/api/chat/stream", { message: "hello there" })
-      .then((answer) => answer.text());
+    const pending = web.post("/api/chat/stream", { message: "hello there" });
     await w.until("the model call", () => w.calls.length === 1);
     web.kill("SIGTERM");
-    // The text so far had not been checked yet, so it is not sent.
-    expect(await pending).toBe(`data: ${JSON.stringify({ error: CUT_OFF })}\n\n`);
+    // The text so far had not been checked yet, so it is not sent: the answer is a status, not a stream.
+    const answer = await pending;
+    expect(answer.status).toBe(503);
+    expect(await answer.json()).toEqual({ error: CUT_OFF });
     expect(await web.exit()).toEqual({ code: 0, signal: null });
     expect(web.output()).toContain(
       "  ✗ requests left without a full answer: 1 cut off\n\nomega web — stopped.\n",
@@ -287,6 +315,7 @@ describe("omega web on SIGTERM and SIGINT", () => {
   it.each([
     ["/api/chat", { message: "hello there" }],
     ["/api/eval", { cases: [{ input: "one" }, { input: "two" }] }],
+    ["/api/speech/transcribe", { audio: "AQID", mimeType: "audio/webm" }],
   ])(
     "answers 503 on %s when the model does not finish",
     { timeout: 120_000 },
@@ -300,6 +329,7 @@ describe("omega web on SIGTERM and SIGINT", () => {
       expect(answer.status).toBe(503);
       expect(await answer.json()).toEqual({ error: CUT_OFF });
       expect(await web.exit()).toEqual({ code: 0, signal: null });
+      expect(web.output()).toContain("  ✗ requests left without a full answer: 1 cut off\n");
       expect(w.calls).toHaveLength(1);
     },
   );
@@ -393,6 +423,79 @@ describe("omega web on SIGTERM and SIGINT", () => {
     },
   );
 
+  it.skipIf(process.platform === "win32").each([
+    [
+      "a background process that ignores SIGTERM",
+      (id: string) => `(trap "" TERM; exec sleep ${id}1) & sleep ${id}2`,
+      2,
+    ],
+    ["what an ended command left behind", (id: string) => `sleep ${id}1 > /dev/null 2>&1 &`, 1],
+    [
+      "a command that ignores SIGTERM",
+      (id: string) => `trap "" TERM; sleep ${id}1; sleep ${id}2`,
+      1,
+    ],
+  ] as const)(
+    "ends %s on a second signal, however soon a third one follows",
+    { timeout: 120_000 },
+    async (_name, command, count) => {
+      const w = (world = await startWorld());
+      const id = `301.${process.pid}`;
+      const running = (): number => sleeping(`${id}1`) + sleeping(`${id}2`);
+      w.trust();
+      for (const third of [false, true]) {
+        const seen = w.calls.length;
+        w.model.onCall = (res, streams) => {
+          if (w.calls.length === seen + 1) runs(command(id))(res, streams); // the call after it is not answered
+        };
+        const web = await w.start();
+        const pending = web.post("/api/chat", { message: "run it" }).catch(() => "dropped");
+        await vi.waitFor(() => expect(running()).toBe(count), {
+          timeout: SEEN_BOUND_MS,
+          interval: 100,
+        });
+        if (count === 1 && command(id).endsWith("&"))
+          await w.until("the next model call", () => w.calls.length === seen + 2);
+        web.kill("SIGINT");
+        await w.until("the stopping line", () => web.output().includes("Signal again"));
+        web.kill("SIGTERM");
+        if (third) web.kill("SIGINT");
+        expect((await web.exit()) as object).toMatchObject({ code: null });
+        await vi.waitFor(() => expect(running()).toBe(0), { timeout: 1_000 });
+        expect(await pending).toBe("dropped");
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "exits soon on a second signal after it cut off several commands with a large output",
+    { timeout: 120_000 },
+    async () => {
+      const w = (world = await startWorld());
+      const seconds = `302.${process.pid}`;
+      w.trust();
+      w.model.onCall = runs(`yes "a line of output" | head -c 10000000; sleep ${seconds}`);
+      const web = await w.start();
+      const pending = Array.from({ length: 5 }, () =>
+        web.post("/api/chat", { message: "run it" }).catch(() => "dropped"),
+      );
+      await vi.waitFor(() => expect(sleeping(seconds)).toBe(5), {
+        timeout: SEEN_BOUND_MS,
+        interval: 100,
+      });
+      web.kill("SIGINT");
+      await vi.waitFor(() => expect(sleeping(seconds)).toBe(0), {
+        timeout: SEEN_BOUND_MS,
+        interval: 20,
+      });
+      const at = performance.now();
+      web.kill("SIGTERM"); // the outputs alone are over 6 s of work that lets no handler run
+      expect(await web.exit()).toEqual({ code: null, signal: "SIGTERM" });
+      expect(performance.now() - at).toBeLessThan(3_000);
+      await Promise.all(pending);
+    },
+  );
+
   it.each(["SIGTERM", "SIGINT"] as const)(
     "stops with nothing running on %s",
     { timeout: 120_000 },
@@ -401,6 +504,7 @@ describe("omega web on SIGTERM and SIGINT", () => {
       const web = await w.start();
       web.kill(name);
       expect(await web.exit()).toEqual({ code: 0, signal: null });
+      await w.until("the stopped line", () => web.output().endsWith("\n\nomega web — stopped.\n"));
       expect(web.output()).not.toContain("stopping");
     },
   );

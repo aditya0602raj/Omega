@@ -57,6 +57,7 @@ import { serveMemories } from "./memories-mount.js";
 import { createServeMemoryDreaming, type ServeMemoryDreaming, type ServeMemoryDreamingOptions } from "./memory-dreaming.js";
 import { resolveServeMaxConcurrentRuns, resolveServeOverloadRetryAfterSeconds } from "./overload-gate.js";
 import { createRevisionRuntime, preparedRevisionRuntime, type ManagedRuntimeOptions } from "./revision-runtime.js";
+import { serveWorkerLine } from "./worker-log.js";
 import { serveAdmission, serveCronRevision, serveRevisionDigest, type AgentServerStage } from "./revision-staging.js";
 export const DEFAULT_SERVE_HOST = "127.0.0.1";
 export const DEFAULT_SERVE_PORT = 8080;
@@ -355,6 +356,7 @@ async function startWithProjectAuth(
     target: { kind: "project", path: projectPath }, root, reload: "off", env, startupMode: "serve",
     ...(options.workerExecArgv === undefined ? {} : { execArgv: options.workerExecArgv })
   });
+  worker.subscribe(({ event }) => { const line = serveWorkerLine(event); if (line !== undefined) process.stderr.write(`omega serve: ${line}\n`); });
   const storeMove = new AbortController(); // aborted when the dev store closes: the project Store move stops with it
   let devStore: StudioDevStore | undefined;
   let studio: StudioServerHandle | undefined; let telemetry: ReturnType<typeof createAgentServerTelemetryMount> | undefined;
@@ -381,7 +383,7 @@ async function startWithProjectAuth(
     const projectMemoryStorePath = Object.getOwnPropertyDescriptor(options, "projectMemoryStorePath")?.value as string | undefined;
     if (projectMemoryStorePath !== undefined && (typeof projectMemoryStorePath !== "string" || projectMemoryStorePath.trim() === "")) throw new Error("projectMemoryStorePath must name a file");
     // The same store options `omega chat` opens the file with, so both read one sealed document.
-    const projectMemory = projectMemoryStorePath === undefined ? undefined : new FileMemoryStore(path.resolve(projectMemoryStorePath), { graph: true });
+    const projectMemory = projectMemoryStorePath === undefined ? undefined : (Object.getOwnPropertyDescriptor(options, "projectMemory")?.value as MemoryStore | undefined) ?? new FileMemoryStore(path.resolve(projectMemoryStorePath), { graph: true });
     // Notices this wiring cannot send wait in the store, and each run that waits on them says why.
     const held = heldRunEventsSentence(runEvents.state);
     const notices = runEvents.notices === undefined || held === undefined ? runEvents.notices : { ...runEvents.notices, held };
@@ -733,7 +735,7 @@ export interface AgentServerOptions {
    * /studio/v1/memory/erase erases from it, for the deployment's operator only. Unset, those routes answer 404
    * memory_store_not_configured. The path is the operator's, read once at start; no request names a store.
    */
-  readonly projectMemoryStorePath?: string;
+  readonly projectMemoryStorePath?: string; /** The store of `projectMemoryStorePath`, already open, for a caller that opens it another way (`omega serve` reads a clear-text file it may not encrypt). Default: the file is opened here. */ readonly projectMemory?: MemoryStore | undefined;
   /**
    * The verified user Python LangGraph bridge runs receive as `langgraph_auth_user`. `includeEmail` (default true) adds the
    * requesting principal's own `attributes.email`, never another member's: it is visible to the deployed graph and may reach

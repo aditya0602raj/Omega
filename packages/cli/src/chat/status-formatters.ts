@@ -3852,6 +3852,8 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
   readonly mcpServerCount: number;
   readonly mcpToolCount: number;
   readonly notes: readonly string[];
+  /** `/plugins` only: the installed plugins, as receipt rows and as the lines a person reads. */
+  readonly installed?: { readonly rows: readonly object[]; readonly lines: readonly string[] };
   readonly color?: boolean;
   readonly width?: number;
 }): string {
@@ -3862,6 +3864,7 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
     workspace: input.workspaceRoot,
     mcpServers: input.mcpServerCount,
     mcpTools: input.mcpToolCount,
+    ...(input.installed !== undefined ? { installed: input.installed.rows } : {}),
     posture,
     surfaces,
     notes: input.notes,
@@ -3882,12 +3885,13 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
   const width = Math.min(input.width ?? 60, 60);
   return [
     "",
-    `  ${sectionRule(`${kind} · ${surfaces.length} surface(s)`, width, s)}`,
+    `  ${sectionRule(`${kind}${input.installed !== undefined ? ` · ${input.installed.rows.length} installed` : ""} · ${surfaces.length} surface(s)`, width, s)}`,
     styledKv(s, "receipt", s.muted(status.protocol), 11),
     styledKv(s, "posture", formatPostureOneLine(posture), 11),
     styledKv(s, "workspace", s.muted(input.workspaceRoot), 11),
     styledKv(s, "mcp", `${input.mcpServerCount} server(s) · ${input.mcpToolCount} bridged tool(s)`, 11),
     "",
+    ...(input.installed !== undefined ? [...input.installed.lines.map((line) => `    ${line}`), ""] : []),
     ...surfaces.map((row) => formatPostureRowStyled(row, s)),
     ...input.notes.map((note) => `    ${s.muted(`• ${note}`)}`),
     "",
@@ -4182,7 +4186,8 @@ export interface ChatDebugStatusInput {
 
 /** One redacted failure `/debug` replays: when it happened, which stage, and the cause. */
 export interface ChatDebugFailure {
-  readonly atMs: number;
+  /** Absent for a failure restored with a resumed session. */
+  readonly atMs?: number;
   readonly stage: string;
   readonly detail: string;
 }
@@ -4244,7 +4249,7 @@ function formatDebugRecentFailures(failures: readonly ChatDebugFailure[] | undef
   return [
     `    failures         : ${failures.length} this session (newest first, redacted)`,
     ...[...failures].reverse().map((failure) =>
-      `      ${new Date(failure.atMs).toISOString()} ${failure.stage} — ${failure.detail}`)
+      `      ${failure.atMs === undefined ? "before this resume" : new Date(failure.atMs).toISOString()} ${failure.stage} — ${failure.detail}`)
   ];
 }
 

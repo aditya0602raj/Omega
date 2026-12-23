@@ -150,7 +150,7 @@ import { estimateContextTokens, estimatePromptOverheadTokens } from "./context-b
 import { ContextOverflowGuard, markStableMessage, resolveDefaultUndeclaredWindowBytes, restoredRunStart } from "./context-overflow-guard.js";
 import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, withToolRetryOneKeyRecord } from "./one-key-gateway-evidence.js";
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
-import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js";
+import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { mayRefuseOutputCap } from "./model-chain-output-cap.js";
 import { modelErrorHttpStatus, withModelTransportRetryObserver } from "./model-retry.js";
 import {
   ZERO_SPEND,
@@ -5115,7 +5115,7 @@ export class OmegaRuntime {
           pidBudgetController !== undefined &&
           resumedToolTurn === undefined &&
           !finalizationOnly
-            ? { ...pidBudgetController.planTurn(turn), ...(provider.honorsMaxOutputTokens === false && pidBudgetController["outputCapChosen"] === false ? { maxOutputTokens: undefined } : {}) } // this route refuses capped requests: leave out the built-in cap
+            ? { ...pidBudgetController.planTurn(turn), ...(pidBudgetController["outputCapChosen"] === false && mayRefuseOutputCap(registeredProvider) ? { maxOutputTokens: undefined } : {}) } // a route here refuses capped requests: leave out the built-in cap
             : undefined;
         const clthSuffixChars = (epistemicAdvisory?.message.length ?? 0) + (pidDecision?.advisory?.length ?? 0);
         // The provider prompt the model reads is instructions + tool schemas + messages +
@@ -5165,11 +5165,11 @@ export class OmegaRuntime {
             recalled: assembled.recalled.length
           }));
         }
-        // Baseline length of this turn's request BEFORE any transient hint appends —
-        // everything past this index in the final turnMessages is transient (embodiment
-        // addendum, forge/curiosity/foraging/pressure hints, budget warning). Measured
-        // after the appends and added to reviewTurn's prompt overhead so the budget sees
-        // the FULL request the model actually read.
+        // Imported or restored history can hold a tool call or result without its partner; providers refuse such a request.
+        if (inputHistory !== undefined || pendingToolTurn !== undefined) turnMessages = pairToolMessages(turnMessages, ownField(provider, "holdsConversation") === true);
+        // Baseline length of this turn's request BEFORE any transient hint appends — everything past this index in the
+        // final turnMessages is transient (embodiment addendum, forge/curiosity/foraging/pressure hints, budget warning).
+        // Measured after the appends and added to reviewTurn's prompt overhead so the budget sees the FULL request.
         let cmTurnBaseLen = turnMessages.length;
         // ── /Context-manager: assemble ──────────────────────────────────────
 
@@ -9380,7 +9380,7 @@ export class OmegaRuntime {
           const anyToolFailed = outcomes.some((o) => o.toolResult !== undefined && !o.toolResult.ok);
           const toolSummaryParts = outcomes
             .filter((o) => o.toolResult !== undefined)
-            .map((o) => `${o.toolResult!.name}:${o.toolResult!.ok ? "ok" : "fail"}`);
+            .map((o) => `${o.toolResult!.name}:${toolOutcomeWord(o.toolResult!, "fail")}`);
           const assistantContent =
             typeof response.content === "string" ? response.content : JSON.stringify(response.content);
           const episodeContent =
@@ -9663,7 +9663,7 @@ export class OmegaRuntime {
             ...(runSignal !== undefined ? { signal: runSignal } : {}),
             lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(", ") || "model response",
             lastOutcome: outcomes.flatMap((outcome) => outcome.toolResult === undefined ? []
-              : [`${outcome.toolResult.name}: ${outcome.toolResult.ok ? "ok" : "failed"}`]).join("; ")
+              : [`${outcome.toolResult.name}: ${toolOutcomeWord(outcome.toolResult, "failed")}`]).join("; ")
               || "No tool result was produced.",
             anchor: { systemPrompt: agent.instructions, goal: conversationAnchorGoal(messages) ?? semanticGoal, constraints: [] },
             messages,
@@ -14039,6 +14039,14 @@ async function readLiveMemoryRecordsOrList(
   return await listFallback();
 }
 
+/** A tool call's outcome in a memory or review note. A command that ran and exited non-zero is `exit <code>`, not `ok`. */
+function toolOutcomeWord(result: ToolResult, failed: string): string {
+  if (!result.ok) return failed;
+  const content = result.content;
+  const exitCode = content !== null && typeof content === "object" && !Array.isArray(content) ? ownField(content, "exitCode") : undefined;
+  return typeof exitCode === "number" && exitCode !== 0 ? `exit ${exitCode}` : "ok";
+}
+
 /**
  * The caller's RunInput with user text sanitized. `input` and `history` are each read once (a caller
  * getter must not see a second read); every other field, getters included, is left exactly as given.
@@ -14178,3 +14186,6 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
   if (last === undefined) return [{ role: "user", content: block }];
   return [...kept.slice(0, -1), { ...last, content: `${block}\n\n${conversationTurnText(last.content)}` }];
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { pairToolMessages } from "./tool-message-pairs.js";

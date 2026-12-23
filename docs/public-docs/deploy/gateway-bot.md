@@ -165,7 +165,7 @@ The scripted model reports how many of your messages it was shown. After the res
 - **One conversation per sender.** DMs and group members get separate conversations. Turns are serial; no reply after 10 minutes abandons one (`--turn-timeout <seconds>`). A sender may have 4 requests; the next gets a fixed line.
 Cold runners expire after 30 minutes; at most 64 stay resident. Set session-brain limits to 0 to disable either.
 - **No approvals.** A DM cannot answer an approval prompt, so tool calls that need approval are denied. The rest run.
-- **No repeats.** The same Telegram message delivered twice is answered once. The bot remembers the last 4,096 message ids.
+- **No repeats.** A message sent twice gets one answer, rarely two after a stop. The bot remembers 4,096 message ids.
 - **Failure details are withheld.** When a turn fails, the chat gets only a fixed headline, such as `Message failed.`. The bot's terminal shows that headline, any fix hint and `Details withheld.`, not the provider's error or your endpoint's URL. It keeps polling.
 
 <details><summary>Source</summary>
@@ -185,7 +185,7 @@ The allowlist and the console lines: `packages/cli/src/gateway/gateway-config.ts
 | `--platform <name>` | `telegram` | The messaging platform. Only `telegram` is accepted |
 | `--turn-timeout <seconds>` | `600` | Abandons a turn that has not replied after this long. `0` turns the deadline off; above `2147483` exits 1 |
 | `--backend <name>` | resolved as for `omega chat` | The model backend, as for `omega chat --backend`: `echo`, `gateway` or a vendor |
-| `OMEGA_SOCIETY_VERIFY_UNCONFINED` | unset | Do not set it for the bot or on any server deployment: `1` lets a team's execution check run the `bash` (and on macOS `python`) answers team members write, with no approval and with network ([Background tasks](../chat/background-tasks.md#options)). Under `omega gateway`, chat's startup notice for it is only a system message of the bot's chat run, which the bot neither sends to you nor prints |
+| `OMEGA_SOCIETY_VERIFY_UNCONFINED` | unset | Do not set it for the bot or on any server deployment: `1` lets a team's execution check run the `bash` (and on macOS and Linux 5.13+ `python`) answers team members write, with no approval and with network ([Background tasks](../chat/background-tasks.md#options)). Under `omega gateway`, chat's startup notice for it is only a system message of the bot's chat run, which the bot neither sends to you nor prints |
 
 **Who is answered: `--allow`, `TELEGRAM_ALLOWED_USERS` and `--allow-all`.** Every `--allow`, comma lists inside one, and `TELEGRAM_ALLOWED_USERS` are merged, and the bot answers every id in the merged set. `--allow-all` exits 1 before the bot contacts Telegram. Find your id by starting the bot with any id and messaging it: the console prints the ignored id.
 

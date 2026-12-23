@@ -51792,6 +51792,7 @@ export interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;
@@ -51934,7 +51935,7 @@ export function modelProviderConformanceReportToProofReceipt(report: ModelProvid
 export function modelProviderConformanceReportToReleaseEvidence(report: ModelProviderConformanceReport, options?: ModelProviderConformanceReleaseEvidenceOptions): AgentReleaseEvidence;
 
 // @public
-export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration {
+export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration, Pick<ModelProvider, "holdsConversation"> {
     readonly [OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE]?: true;
     readonly billingSource?: NonNullable<ModelProvider["billingSource"]>;
     readonly cacheWriteTtl?: NonNullable<ModelProvider["cacheWriteTtl"]>;
@@ -89022,13 +89023,13 @@ export function shellResolutionDescription(shell: ResolvedShell): string;
 
 // @public
 export class ShellResolutionError extends Error {
-    constructor(code: "unsupported" | "missing", source: Exclude<ShellResolutionSource, "default"> | "default", candidate: string, message: string);
+    constructor(code: "unsupported" | "missing", source: ShellResolutionSource, candidate: string, message: string);
     // (undocumented)
     readonly candidate: string;
     // (undocumented)
     readonly code: "unsupported" | "missing";
     // (undocumented)
-    readonly source: Exclude<ShellResolutionSource, "default"> | "default";
+    readonly source: ShellResolutionSource;
 }
 
 // @public
@@ -89042,7 +89043,7 @@ export interface ShellResolutionOptions {
 }
 
 // @public
-export type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
+export type ShellResolutionSource = "OMEGA_SHELL" | "default";
 
 // @public
 export function shellResolutionTarget(sandbox: {
@@ -92285,6 +92286,11 @@ export interface SocietyRunResult {
 // @public
 export interface SocietyRunResult {
     readonly telemetry?: SocietyRunTelemetry;
+}
+
+// @public
+export interface SocietyRunResult {
+    readonly planningFailure?: string;
 }
 
 // @public

@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13912
+    "fields": 13917
   },
   "types": [
     {
@@ -11640,6 +11640,11 @@
           "name": "writeGate",
           "from": "MemoryStoreWriteGateOptions",
           "in": "packages/memory/src/stores/memory-store-write-gate.ts"
+        },
+        {
+          "name": "automaticRecordLimit",
+          "from": "MemoryAutomaticRecordOptions",
+          "in": "packages/memory/src/stores/automatic-records.ts"
         }
       ]
     },
@@ -12583,6 +12588,11 @@
         },
         {
           "name": "keepsTurnHints",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         },
@@ -20271,6 +20281,7 @@
         "cacheWriteTtl",
         "billingSource",
         "keepsTurnHints",
+        "holdsConversation",
         "smokeContract",
         "generate",
         "stream",
@@ -26653,6 +26664,11 @@
         },
         {
           "name": "billing",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         }
@@ -37162,6 +37178,11 @@
         },
         {
           "name": "keepsTurnHints",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         },

@@ -195,6 +195,14 @@ export function listLiveSessions(options: {
   return out.sort((left, right) => right.startedAt.localeCompare(left.startedAt));
 }
 
+/** Said when a chat opens a session that another running chat has open; undefined when none has. */
+export function sessionOpenElsewhereNote(sessionId: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const other = listLiveSessions({ env, prune: false }).find((entry) => entry.sessionId === sessionId && entry.pid !== process.pid);
+  return other === undefined
+    ? undefined
+    : `This session is also open in another window (process ${other.pid}). Turns from both are saved, but neither chat sees the other's until it reopens the session. /fork <name> continues here on its own.`;
+}
+
 /**
  * Find live chats in the same checkout, excluding the process asking the question. Worktrees have
  * different absolute workspace paths, so they do not trigger the shared-checkout warning.

@@ -663,14 +663,14 @@ function makeChatApproveToolBase(
     if (loadedManaged.failClosed === true) {
       return {
         approved: false,
-        reason: `Tool "${request.toolName}" denied: managed settings failed closed (${loadedManaged.errors.join("; ") || "unreadable or malformed admin file"}).`
+        reason: `Tool "${request.toolName}" denied: managed settings failed closed (${loadedManaged.errors.join("; ") || "unreadable or malformed admin file"}).`, metadata: { posture: "managed-settings" }
       };
     }
     const managedSettings = loadedManaged.settings;
     const toolTargetLine = commandLineFromArgs(request.arguments) ?? stringField(request.arguments, "path") ?? undefined;
     const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine);
-    if (managedToolDecision.decision === "deny") {
-      return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}` };
+    if (managedToolDecision.decision === "deny") { // a rule refused this, not a person: the posture keeps its words and does not record the path as declined
+      return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}`, metadata: { posture: "managed-settings" } };
     }
     const modeCheck = checkManagedModePolicy(managedSettings, requestedMode);
     const mode: ChatPermissionMode = modeCheck.allowed
@@ -684,7 +684,7 @@ function makeChatApproveToolBase(
       ? profileToolDecision.decision
       : undefined;
     if (profileToolEffect === "deny") {
-      return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"` };
+      return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"`, metadata: { posture: "permission-profile" } };
     }
     const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask";
     if (mode === "plan" && planModeRefuses(request)) {
@@ -861,7 +861,7 @@ function makeChatApproveToolBase(
           ), args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
         );
         if (inspection?.refusal !== undefined) {
-          return { approved: false, reason: inspection.refusal, reviewerId: CHAT_CONFIRM_REVIEWER };
+          return { approved: false, reason: sandboxPolicyRefusalReason(inspection.refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
         }
         if (await runsConfinedDelete(sandbox, request)) {
           return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
@@ -950,12 +950,12 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest, sandbox?: LocalSan
   const builtIn = builtInToolCallName(request), ownTool = builtIn === "shell" || builtIn === "terminal_exec", line = commandLineFromArgs(request.arguments);
   const command = stringField(request.arguments, "command");
   const stdin = stringField(request.arguments, "stdin");
-  const shellExecutable = (): string => {
+  const shellExecutable = (starts = true): string => { // `starts: false`: the line is only read here, so the shell need not be installed
     const target = sandbox === undefined ? "sandbox" : shellResolutionTarget(sandbox);
-    return shellExecutableForSandbox(resolveShellForTarget({}, target), target);
+    return shellExecutableForSandbox(resolveShellForTarget(starts ? {} : { hasExecutable: () => true }, target), target);
   };
   if (builtIn === undefined && command !== undefined && line.trim().length > 0) {
-    return { command: shellExecutable(), args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? ".", ...(stdin !== undefined ? { stdin } : {}) }; // lead ruling 152
+    return { command: shellExecutable(false), args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? ".", ...(stdin !== undefined ? { stdin } : {}) }; // lead ruling 152
   }
   if (!ownTool || command === undefined || command.trim().length === 0) return undefined;
   const cwd = stringField(request.arguments, "cwd") ?? ".";
@@ -2728,7 +2728,7 @@ export function makeChatApproveTool(
         args.length > 14 ? args[14] : undefined
       );
   return async (request, context) => {
-    const decision = await inner(request, context);
+    const decision = await inner(request, context).catch(refuseWithoutShell);
     try {
       const reasonLower = (decision.reason ?? "").toLowerCase();
       const asked = !reasonLower.includes("auto-approved") && !reasonLower.includes("blocked by managed") && !reasonLower.includes("blocked by permission profile");
@@ -3072,4 +3072,16 @@ export function createUntrustedTurnReadTracker(
       manualTaint = false;
     }
   };
+}
+
+import { ShellResolutionError } from "@omega/core";
+
+/**
+ * Why a shell line cannot run on this host: bash is not installed, or `OMEGA_SHELL` names no usable shell. The chat
+ * and web gates refuse the call with it, so the model reads what is wrong and the turn goes on. `posture` says that no
+ * person declined. Any other error is thrown again.
+ */
+export function refuseWithoutShell(error: unknown): ToolApprovalDecision {
+  if (!(error instanceof ShellResolutionError)) throw error;
+  return { approved: false, reason: error.message, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
 }

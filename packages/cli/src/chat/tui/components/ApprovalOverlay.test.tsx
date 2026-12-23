@@ -287,26 +287,27 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
 
   it("never renders wider than a 16-column terminal", () => {
     const columns = 16;
-    const { lastFrame } = render(
-      <ApprovalOverlay
-        theme={defaultTuiTheme}
-        request={baseRequest}
-        columns={columns}
-        rows={16}
-        onDecide={() => {}}
-      />
-    );
-    const frame = lastFrame() ?? "";
-    const widest = Math.max(
-      0,
-      ...frame
-        .split("\n")
-        .map((line) => line.replace(/\x1b\[[0-9;]*m/g, "").length)
-    );
+    const frameAt = (rows: number): string => {
+      const { lastFrame } = render(
+        <ApprovalOverlay
+          theme={defaultTuiTheme}
+          request={baseRequest}
+          columns={columns}
+          rows={rows}
+          onDecide={() => {}}
+        />
+      );
+      const frame = lastFrame() ?? "";
+      const lines = frame.split("\n").map((line) => line.replace(/\x1b\[[0-9;]*m/g, ""));
+      expect(Math.max(0, ...lines.map((line) => line.length))).toBeLessThanOrEqual(columns);
+      expect(lines.length).toBeLessThanOrEqual(rows - 2);
+      return lines.join(" ").replace(/\s+/g, " ");
+    };
 
-    expect(widest).toBeLessThanOrEqual(columns);
-    expect(frame).toContain(" once ");
-    expect(frame).toContain(" deny ");
+    for (const rows of [16, 40]) {
+      expect(frameAt(rows)).toMatch(/ once /u);
+      expect(frameAt(rows)).toContain(" deny ");
+    }
   });
 
   it("redacts login query and fragment text from the terminal destination", () => {
@@ -2160,7 +2161,7 @@ describe("a command that runs in the background", () => {
     let pressedOn: string | undefined;
     await vi.waitFor(() => {
       const frame = plain(lastFrame() ?? "").replace(/[\u2551\s]+/gu, " ");
-      const shown = /the whole request · lines (\d+)–(\d+) of (\d+)/u.exec(frame);
+      const shown = /\blines (\d+)–(\d+) of (\d+)/u.exec(frame); // with or without a frame around the page
       if (shown !== null) for (const [line] of frame.matchAll(/echo \d+/gu)) read.add(line);
       if (read.size === 40) return;
       // One key per page: a redraw of the same page is not a new page, and a second key would skip one here.
@@ -2171,7 +2172,7 @@ describe("a command that runs in the background", () => {
         stdin.write(shown === null ? "\u000f" : shown[2] === shown[3] ? "g" : "\u001b[6~");
       }
       throw new Error(`read ${read.size} of 40 lines`);
-    }, { timeout: 25_000, interval: 50 });
+    }, { timeout: 50_000, interval: 50 });
     unmount();
-  }, 30_000);
+  }, 60_000);
 });

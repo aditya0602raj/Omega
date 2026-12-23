@@ -10642,7 +10642,7 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand.<anonymous>",
+      "fn": "runMcpCommand.<anonymous>",
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
@@ -10651,7 +10651,7 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand.<anonymous>",
+      "fn": "runMcpCommand.<anonymous>",
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
@@ -10660,7 +10660,7 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand.<anonymous>",
+      "fn": "runMcpCommand.<anonymous>",
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
@@ -10669,7 +10669,7 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand",
+      "fn": "runMcpCommand",
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
@@ -10678,7 +10678,7 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand",
+      "fn": "runMcpCommand",
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
@@ -35495,60 +35495,6 @@
       "category": "proto-read",
       "field": "dryRun",
       "site": "initial.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.loadConfig",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "parsed.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.loadConfig",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "parsed.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "patch.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "patch.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "this.config.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "this.config.dryRun",
       "inventory": null,
       "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
     },

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -11,8 +11,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { nodeSupportsEnvProxy } from "../bin/launcher-proxy.mjs";
 import { renderOmegaLauncher } from "./launcher-env-file.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -450,6 +452,74 @@ describe("omega-launch.cjs session markers behind a proxy", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+  it.each([
+    ["see", 0o755],
+    ["see and add", 0o775],
+  ])("lets the other accounts of a shared install %s markers when they may do so in the package", (_, mode) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
+    try {
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(
+        path.join(dir, "omega.mjs"),
+        [
+          'import { statSync } from "node:fs";',
+          "process.stdout.write((statSync(new URL('./.omega-sessions', import.meta.url)).mode & 0o777).toString(8));",
+        ].join("\n"),
+      );
+      chmodSync(dir, mode);
+      const { HTTP_PROXY: _a, http_proxy: _b, https_proxy: _c, HTTPS_PROXY: _d, ...env } =
+        process.env;
+      const result = runCmd("/bin/sh", ["-c", 'umask 022; exec "$1" "$2"', "sh", process.execPath, launcher], {
+        cwd: dir,
+        env,
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe(mode.toString(8));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("run by root, gives its marker folder to the owner of the package", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
+    try {
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(path.join(dir, "omega.mjs"), "");
+      // The launcher believes it is root, and the change of owner is written down instead of done.
+      writeFileSync(
+        path.join(dir, "as-root.cjs"),
+        [
+          'const fs = require("node:fs");',
+          'const own = fs.statSync(__dirname);',
+          "process.getuid = () => Number(process.env.AS_UID);",
+          "fs.lchownSync = (file, uid, gid) =>",
+          '  process.stdout.write(JSON.stringify([require("node:path").relative(__dirname, file), uid === own.uid, gid === own.gid]));',
+        ].join("\n"),
+      );
+      const { HTTP_PROXY: _a, http_proxy: _b, https_proxy: _c, HTTPS_PROXY: _d, ...env } =
+        process.env;
+      const start = (uid) => {
+        rmSync(path.join(dir, ".omega-sessions"), { recursive: true, force: true });
+        const result = runCmd(process.execPath, ["--require", path.join(dir, "as-root.cjs"), launcher], {
+          cwd: dir,
+          env: { ...env, AS_UID: String(uid) },
+        });
+        expect(result.status, result.stderr).toBe(0);
+        return result.stdout;
+      };
+      expect(start(0)).toBe('[".omega-sessions",true,true]');
+      expect(start(1000)).toBe("");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it("replaces a link at its marker path and leaves the file it points to alone, with and without a proxy", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
     try {
@@ -529,3 +599,55 @@ describe("omega-launch.cjs session markers behind a proxy", () => {
     }
   });
 });
+
+describe.skipIf(process.platform === "win32" || !nodeSupportsEnvProxy())(
+  "omega-launch.cjs signals behind a proxy",
+  () => {
+    it("passes SIGUSR2 on to the Omega it started and keeps running", async () => {
+      const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-usr2-"));
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(
+        path.join(dir, "omega.mjs"),
+        [
+          "let signals = 0;",
+          'process.on("SIGUSR2", () => { signals += 1; process.stdout.write(`usr2:${signals} from:${process.ppid}\\n`); });',
+          'process.on("SIGTERM", () => process.exit(0));',
+          'process.stdout.write("ready\\n");',
+          "setTimeout(() => process.exit(2), 15_000);",
+        ].join("\n"),
+      );
+      const { NODE_USE_ENV_PROXY: _a, NODE_OPTIONS: _b, ...env } = process.env;
+      const child = spawn(process.execPath, [launcher], {
+        cwd: dir,
+        detached: true,
+        env: { ...env, HTTPS_PROXY: "http://127.0.0.1:9" },
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      const closed = new Promise((resolve) => {
+        child.on("close", (code, signal) => resolve({ code, signal }));
+      });
+      try {
+        const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+        expect((await lines.next()).value).toBe("ready");
+        // To the started process only, as `kill -USR2 <pid>` sends it. Twice: the first must not end it.
+        for (const count of [1, 2]) {
+          child.kill("SIGUSR2");
+          expect((await lines.next()).value).toBe(`usr2:${count} from:${child.pid}`);
+        }
+        child.kill("SIGTERM");
+        expect(await closed).toEqual({ code: 0, signal: null });
+      } finally {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          // The process group already exited.
+        }
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 20_000);
+  },
+);

@@ -479,7 +479,13 @@ describe("ChatApp (Ink integration)", () => {
     stdin.write("\x10"); // Ctrl-P opens the command palette.
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("search commands"));
     stdin.write("review");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/review"));
+    // Wait for the palette's own search line and selected row: the header shows the folder, and in a checkout
+    // such as ~/work/review-x it contains "/review" before the search has been applied.
+    await vi.waitFor(() => {
+      const frame = lastFrame() ?? "";
+      expect(frame).toContain("⌘ review");
+      expect(frame).toContain("▸ /review ");
+    });
     stdin.write("\r");
 
     await vi.waitFor(() => {
@@ -511,7 +517,7 @@ describe("ChatApp (Ink integration)", () => {
 
     stdin.write("\r");
 
-    await vi.waitFor(() => expect(completeOnboarding).toHaveBeenCalledWith("anthropic"));
+    await vi.waitFor(() => expect(completeOnboarding).toHaveBeenCalledWith("anthropic", "claude-opus-4-8"));
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("how do you want to start?"));
     unmount();
   });
@@ -772,6 +778,7 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("quick setup"));
 
     stdin.write("2");
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("welcome"));
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
@@ -805,6 +812,7 @@ describe("ChatApp (Ink integration)", () => {
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connect a model"));
       stdin.write("2"); // guided path
+      stdin.write("\r");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("step 1/6"));
       for (let step = 2; step <= 6; step += 1) {
         stdin.write("S"); // uppercase: lowercase s is TEXT (it occurs in ordinary prose)
@@ -1025,7 +1033,8 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI")); // picker open
-    stdin.write("2"); // quick-pick row 2 = OpenAI (unconfigured in the demo catalog) → its model list
+    stdin.write("2"); // row 2 = OpenAI (unconfigured in the demo catalog)
+    stdin.write("\r"); // → its model list
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI — pick a model"));
     stdin.write("\r"); // select the first listed model → the switch is attempted and refused
     await vi.waitFor(() => {

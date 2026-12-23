@@ -12,7 +12,7 @@
  *    `OMEGA_ALLOW_INTRINSIC_MUTATION` is set (checked by `index.ts` before importing this module).
  */
 
-import { installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+import { endsAsHangup, installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
 import { closedTerminalEndsProcess } from "./closed-terminal.js";
 
 const OVERRIDE_KEYS = [
@@ -129,7 +129,7 @@ function handleClosedStdio(): void {
   closedStdioHandled = true;
   installBrokenPipeHandlers([process.stdout]);
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
-    if (closedTerminalEndsProcess(process.stderr, error)) return;
+    if (closedTerminalEndsProcess(process.stderr, error) || endsAsHangup(error)) return;
     if (!isReaderGone(error)) {
       throw error;
     }

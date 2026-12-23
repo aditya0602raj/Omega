@@ -123,7 +123,7 @@ The model is offered every tool in the table under [The tools](#the-tools). It w
 
 <details><summary>Source</summary>
 
-`createFullAccessAgentToolkit` sets the approval overrides, merges the file tools with the shell tools, and adds `forge_tool`, `compose_tool`, `sync_tools` and `tool_search` (`packages/core/src/agent-toolkit.ts:215-285`). Without a policy or factory the run's sandbox is a `NoopSandbox`, which refuses every operation (`packages/core/src/sandbox.ts:569-601`, `packages/core/src/sandbox.ts:6447-6450`).
+`createFullAccessAgentToolkit` sets the approval overrides, merges the file tools with the shell tools, and adds `forge_tool`, `compose_tool`, `sync_tools` and `tool_search` (`packages/core/src/agent-toolkit.ts:215-285`). Without a policy or factory the run's sandbox is a `NoopSandbox`, which refuses every operation (`packages/core/src/sandbox.ts:634-666`, `packages/core/src/sandbox.ts:6584-6587`).
 
 </details>
 
@@ -318,7 +318,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run, or with the session whose table the run's `shellJobs` option names. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
-| `loginShell` | `boolean` | No | — | Run the resolved POSIX shell as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
+| `loginShell` | `boolean` | No | — | Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
 | `shellApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. |
 | `editApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
 | `multiFilePatch` | `boolean` | No | — | — |
@@ -513,9 +513,9 @@ export async function main(root: string) {
 ### `cwd`, `loginShell`, `allowNetwork` and `terminalExecShellLines`
 
 - `cwd` (default `.`) is where `shell`, `grep` and `find_files` run when the call gives no directory, relative to the sandbox root.
-- `loginShell` (default `true`) runs `shell` with `-lc` in the resolved shell (`OMEGA_SHELL`, else a bash or zsh `SHELL`, else `bash`), which reads your login profile. Set `false` for `-c`, preserving a `PATH` you set in the sandbox instead of the profile's.
+- `loginShell` (default `true`) runs `shell` as `bash -lc`, which reads your login profile. Set `false` for `bash -c`, preserving a `PATH` you set in the sandbox instead of the profile's. bash runs the line whatever your login shell (`SHELL`) is; set `OMEGA_SHELL` to use zsh or another bash, such as `OMEGA_SHELL=/bin/zsh`.
 - `allowNetwork: false` leaves `fetch_url` out. It does not stop `shell` from reaching the network; the sandbox decides that.
-- `terminalExecShellLines` decides what `terminal_exec` does with a whole shell line and no `args`: `refuse` (the default) fails the call and tells the model to split it; `shell` runs the line with `-lc` in the resolved shell, like `shell`.
+- `terminalExecShellLines` decides what `terminal_exec` does with a whole shell line and no `args`: `refuse` (the default) fails the call and tells the model to split it; `shell` runs the line with `bash -lc`, like `shell`.
 
 <!-- include: examples/docs/integrations/tools/it1/toolkit/options/shell.ts#L10-L28 -->
 ```ts
@@ -542,7 +542,7 @@ export async function main(root: string) {
 
 <!-- annotations -->
 1. `ls` lists `notes/`, not the root.
-2. The shell runs `<shell> -c ls | wc -l`, where `<shell>` is the resolved shell as it is started, such as `/bin/bash`.
+2. The shell runs `bash -c ls | wc -l`.
 3. No `fetch_url` in the tool list.
 4. `terminal_exec` runs `ls notes | wc -l` as a shell line instead of refusing it.
 
@@ -722,8 +722,8 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run, or with the session whose table the run's `shellJobs` option names. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
-| `loginShell` | `boolean` | No | — | Run the resolved POSIX shell as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
-| `shell` | `ResolvedShell` | No | — | Internal seam for callers that already resolved the shell; omitted callers resolve OMEGA_SHELL/SHELL/default. |
+| `loginShell` | `boolean` | No | — | Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
+| `shell` | `ResolvedShell` | No | — | Internal seam for callers that already resolved the shell; omitted callers get `OMEGA_SHELL`, else bash. |
 | `shellApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. |
 | `editApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
 | `multiFilePatch` | `boolean` | No | — | — |
@@ -869,7 +869,7 @@ The `put` options are in [ArtifactPutOptions](built-in-toolkit-options.md#artifa
 
 <details><summary>Source</summary>
 
-In the default profile `forge_tool` has the approval mode `never` (`packages/core/src/agent-toolkit.ts:144-160`), and it compiles the model's code in the calling process, in a `node:vm` context where code generation from strings is off (`packages/core/src/forge-compile.ts:28-58`, `packages/core/src/forged-context.ts:190-208`). The permission guard wraps the file tools and `terminal_exec` (`packages/core/src/personal-tools.ts:1402-1409`), `edit_file`, `shell` and `fetch_url` (`packages/core/src/baseline-bash-permission-guard.ts:34-45`). A `LocalSandbox` root confines the file tools and a command's working directory, not the command (`packages/core/src/sandbox.ts:612-625`).
+In the default profile `forge_tool` has the approval mode `never` (`packages/core/src/agent-toolkit.ts:144-160`), and it compiles the model's code in the calling process, in a `node:vm` context where code generation from strings is off (`packages/core/src/forge-compile.ts:28-58`, `packages/core/src/forged-context.ts:190-208`). The permission guard wraps the file tools and `terminal_exec` (`packages/core/src/personal-tools.ts:1402-1409`), `edit_file`, `shell` and `fetch_url` (`packages/core/src/baseline-bash-permission-guard.ts:34-45`). A `LocalSandbox` root confines the file tools and a command's working directory, not the command (`packages/core/src/sandbox.ts:677-690`).
 
 </details>
 
