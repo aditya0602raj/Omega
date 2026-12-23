@@ -502,41 +502,64 @@ describe("typing when the login menu opens by itself", () => {
     expect(saved[0]).toMatch(/ sk-ant-fake$/);
   });
 
-  it("a sentence typed into the key field is not saved and goes to the message box", async () => {
-    const { lastFrame, stdin, saved, type } = await open();
+  const KEY = "sk-fake-0123456789abcdef";
+  const marked = (text: string): string => `\u001b[200~${text}\u001b[201~`;
+
+  it.each([50, 150, 250, 350, 500].flatMap((gap) => [[gap, "marked"], [gap, "unmarked"]] as const))("a key pasted %i ms after the digit of its row is hidden and saved by its own Enter (%s)", async (gap, kind) => {
+    const { frames, lastFrame, stdin, saved } = await open();
     await pause(CONSENT_SHORTCUT_ARM_MS + 400);
-    stdin.write("3");
-    await vi.waitFor(() => expect(lastFrame()).toContain("enter an API key"));
-    await type("bugs to fix\r", 40);
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("that looked like a message"));
-    expect(saved).toEqual([]);
-    stdin.write(ESC);
-    await pause(150);
-    stdin.write(ESC);
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("bugs to fix"));
+    stdin.write("1");
+    await pause(gap);
+    stdin.write(kind === "marked" ? marked(KEY) : KEY);
+    await vi.waitFor(() => expect(lastFrame()).toContain("key: •"));
+    await pause(TYPING_PAUSE_MS + 100);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]?.endsWith(` ${KEY}`)).toBe(true);
+    expect(frames.join("")).not.toContain("sk-fake");
   });
 
-  it("the same sentence goes there when the terminal hands it over in pieces, with Enter or with Esc", async () => {
+  it.each([
+    ["a marked paste with a word before it", [marked(`Bearer ${KEY}`)]],
+    ["a paste with a word before it", [`Bearer ${KEY}`]],
+    ["a paste with a word behind it", [`${KEY} (new)`]],
+    ["typed with one space in it", [..."sk-fake 0123456789abcdef"]],
+    ["a few words, then a paste", ["a ", "b ", KEY]],
+    ["a sentence", [..." bugs to fix"]],
+    ["a sentence in pieces", ["bug", "s to", " fix"]],
+  ])("text with a space in the key field is not saved and never shown, with Enter or with Esc: %s", async (_name, reads) => {
     for (const last of ["\r", ESC]) {
-      const { lastFrame, stdin, saved, type, unmount } = await open();
+      const { frames, lastFrame, stdin, saved, unmount } = await open();
       await pause(CONSENT_SHORTCUT_ARM_MS + 400);
-      stdin.write("3");
+      stdin.write("1");
       await vi.waitFor(() => expect(lastFrame()).toContain("enter an API key"));
-      for (const piece of ["bug", "s to", " fix", last]) {
-        stdin.write(piece);
-        await pause(40);
-      }
+      for (const read of reads) { stdin.write(read); await pause(10); }
+      await pause(TYPING_PAUSE_MS + 100);
+      stdin.write(last);
       if (last === "\r") {
-        await vi.waitFor(() => expect(flat(lastFrame())).toContain("that looked like a message"));
+        await vi.waitFor(() => expect(flat(lastFrame())).toContain("a key has no spaces"));
         stdin.write(ESC);
       }
+      await vi.waitFor(() => expect(lastFrame()).not.toContain("enter an API key"));
       await pause(150);
       stdin.write(ESC);
-      await vi.waitFor(() => expect(flat(lastFrame())).toContain("bugs to fix"));
+      await pause(150);
       expect(saved).toEqual([]);
+      expect(frames.join("")).not.toMatch(/sk-fake|0123456789|bugs/u);
       unmount();
     }
   });
+
+  it.each([120, 290])("a sentence typed with %i ms between its keys stays a message", async (gap) => {
+    const { lastFrame, saved, consoles, type } = await open();
+    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
+    await type("1 bug to fix", gap);
+    await pause(TYPING_PAUSE_MS + 100);
+    expect(lastFrame()).not.toContain("enter an API key");
+    expect(flat(lastFrame())).toContain("1 bug to fix");
+    expect(consoles).not.toHaveBeenCalled();
+    expect(saved).toEqual([]);
+  }, 20_000);
 
   it("a sentence stays text when the machine is busy after its first digit", async () => {
     const { lastFrame, stdin, saved, consoles } = await open();
@@ -563,44 +586,5 @@ describe("typing when the login menu opens by itself", () => {
       typing.destroy();
       terminal.close();
     }
-  });
-
-  it("a sentence is not saved by an Enter after a pause either", async () => {
-    const { lastFrame, stdin, saved, type } = await open();
-    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
-    stdin.write("3");
-    await vi.waitFor(() => expect(lastFrame()).toContain("enter an API key"));
-    await type(" bugs to fix", 40);
-    await pause(TYPING_PAUSE_MS + 200);
-    stdin.write("\r");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("that looked like a message"));
-    expect(saved).toEqual([]);
-  });
-
-  it("when the digit chose, the message that follows still begins with it", async () => {
-    const { lastFrame, stdin, saved, type } = await open();
-    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
-    stdin.write("3");
-    await vi.waitFor(() => expect(lastFrame()).toContain("enter an API key"));
-    await type(" bugs to fix\r", 40);
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("that looked like a message"));
-    stdin.write(ESC);
-    await pause(150);
-    stdin.write(ESC);
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("3 bugs to fix"));
-    expect(saved).toEqual([]);
-  });
-
-  it("a pasted key is never shown, also after a few typed words", async () => {
-    const { lastFrame, stdin, saved } = await open();
-    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
-    stdin.write("3");
-    await vi.waitFor(() => expect(lastFrame()).toContain("enter an API key"));
-    for (const piece of ["a ", "b ", "sk-ant-fake-0123", "\r"]) stdin.write(piece);
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("press Enter again to save the key"));
-    stdin.write(ESC);
-    await pause(300);
-    expect(flat(lastFrame())).not.toContain("sk-ant");
-    expect(saved).toEqual([]);
   });
 });

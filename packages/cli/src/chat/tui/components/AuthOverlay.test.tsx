@@ -346,8 +346,9 @@ describe("a login menu that opened by itself", () => {
   const open = (props: { readonly openedItself?: boolean; readonly typedBefore?: boolean }) => {
     const onChoose = vi.fn();
     const onStrayInput = vi.fn();
-    const view = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} onStrayInput={onStrayInput} {...props} />);
-    return { ...view, onChoose, onStrayInput };
+    const onKeyText = vi.fn();
+    const view = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} onStrayInput={onStrayInput} onKeyText={onKeyText} {...props} />);
+    return { ...view, onChoose, onStrayInput, onKeyText };
   };
 
   it("keeps a digit pressed for the screen before it as text, and lets that Enter go", async () => {
@@ -366,7 +367,7 @@ describe("a login menu that opened by itself", () => {
     const menu = open({ openedItself: true });
     await pause(CONSENT_SHORTCUT_ARM_MS + 200); // the clock starts when the first frame is drawn
     menu.stdin.write(key);
-    await vi.waitFor(() => expect(menu.onChoose).toHaveBeenCalledWith(method, key === "\r" ? "" : key));
+    await vi.waitFor(() => expect(menu.onChoose).toHaveBeenCalledWith(method));
   });
 
   it("takes a digit at once when the person asked for it", async () => {
@@ -387,9 +388,11 @@ describe("a login menu that opened by itself", () => {
   });
 
   it.each([
-    ["letters", ["3", " ", "b", "u", "g", "s"], ["3", " ", "b", "u", "g", "s"]],
-    ["one read", ["3", " bugs"], ["3", " bugs"]],
-    ["a second digit", ["1", "2", " files"], ["1", "2", " files"]],
+    ["letters", ["3", " ", "b", "u", "g", "s"], "3 bugs"],
+    ["one read", ["3", " bugs"], "3 bugs"],
+    ["a second digit", ["1", "2", " files"], "12 files"],
+    ["a list", ["1", ".", " ", "files"], "1. files"],
+    ["a first word without a space behind the digit", ["3", "rd", " try"], "3rd try"],
   ])("a digit that begins a sentence chooses nothing and stays text: %s", async (_name, reads, text) => {
     const menu = open({ openedItself: true });
     await pause(CONSENT_SHORTCUT_ARM_MS + 200);
@@ -397,8 +400,42 @@ describe("a login menu that opened by itself", () => {
     menu.stdin.write("\r");
     await pause(TYPING_PAUSE_MS + 100);
     expect(menu.onChoose).not.toHaveBeenCalled();
-    expect(menu.onStrayInput.mock.calls.map(([part]) => part as string)).toEqual(text);
+    expect(menu.onStrayInput.mock.calls.map(([part]) => part as string).join("")).toBe(text);
     expect(menu.lastFrame()).toContain("Enter did not choose");
+  });
+
+  it.each([
+    ["a marked paste", ["1", "\u001b[200~sk-fake-0123456789\u001b[201~"]],
+    ["a paste without marks", ["1", "sk-fake-0123456789"]],
+    ["one character at a time", ["1", ..."sk-fake-0123456789"]],
+    ["pieces, some after the field was chosen", ["1", "sk-fake-", "wait", "0123456789"]],
+  ])("a key right behind the digit of its row goes to the key field only: %s", async (_name, reads) => {
+    const menu = open({ openedItself: true });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    for (const read of reads) {
+      if (read === "wait") { await pause(TYPING_PAUSE_MS + 100); continue; }
+      menu.stdin.write(read);
+      await pause(20);
+    }
+    await vi.waitFor(() => expect(menu.onChoose.mock.calls).toEqual([["apikey"]]));
+    expect(menu.onKeyText.mock.calls.map(([part]) => part as string).join("")).toBe("sk-fake-0123456789");
+    expect(menu.onStrayInput).not.toHaveBeenCalled();
+    expect(menu.lastFrame()).not.toContain("sk-fake");
+  });
+
+  it.each([
+    ["with a space before it", ["1", "\u001b[200~Bearer sk-fake-0123456789\u001b[201~"], false],
+    ["behind the digit of another row", ["3", "sk-fake-0123456789"], false],
+    ["without a digit", ["sk-fake-0123456789"], false],
+    ["without a digit, in a menu that was asked for", ["sk-fake-0123456789"], true],
+  ])("a long word pasted at the menu is not handed to the message box: %s", async (_name, reads, asked) => {
+    const menu = open(asked ? {} : { openedItself: true });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    for (const read of reads) { menu.stdin.write(read); await pause(20); }
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("that text is not kept"));
+    expect(menu.onChoose).not.toHaveBeenCalled();
+    expect(menu.onStrayInput).not.toHaveBeenCalled();
+    expect(menu.onKeyText).not.toHaveBeenCalled();
   });
 
   it("an Enter that text follows chooses nothing", async () => {

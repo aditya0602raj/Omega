@@ -993,7 +993,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     setProcesses(rows);
     return rows;
   };
-  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const loginMenuUnaskedRef = useRef(false); const keyFieldUnaskedRef = useRef<string | undefined>(undefined); const openLoginMenuUnasked = (): void => { loginMenuUnaskedRef.current = true; setAuthOverlayOpen(true); }; const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
+  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const loginMenuUnaskedRef = useRef(false); const keyFieldUnaskedRef = useRef(false); const keyFieldTextRef = useRef(""); const openLoginMenuUnasked = (): void => { loginMenuUnaskedRef.current = true; keyFieldTextRef.current = ""; setAuthOverlayOpen(true); }; const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
   const [gatewayAuth, setGatewayAuth] = useState<StoredGatewayAuth | undefined>(() => loadGatewayAuth(env));
   const [gatewayBillingSnap, setGatewayBillingSnap] = useState(() => getLatestGatewayBillingSnapshot());
   const [creditsOverlay, setCreditsOverlay] = useState<GatewayCreditsResponse | undefined>(undefined);
@@ -5758,8 +5758,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setApiKeyPick(undefined);
           }}
           onStrayInput={(text) => setInput((draft) => draft + text)}
-          onChoose={(method: AuthMethod, digit?: string) => {
-            keyFieldUnaskedRef.current = loginMenuUnaskedRef.current ? digit ?? "" : undefined;
+          onKeyText={(text) => { keyFieldTextRef.current += text; }}
+          onChoose={(method: AuthMethod) => {
+            keyFieldUnaskedRef.current = loginMenuUnaskedRef.current;
             loginMenuUnaskedRef.current = false;
             setAuthOverlayOpen(false);
             // Enforce managed auth policy (forceLoginMethod, allowedLoginMethods, allowedProviders, forceOrgId).
@@ -6054,12 +6055,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <ApiKeyOverlay
           theme={theme}
           columns={cols}
-          {...(keyFieldUnaskedRef.current !== undefined ? { openedItself: true, openedBy: keyFieldUnaskedRef.current } : {})}
-          onStrayInput={(text) => setInput((draft) => draft + text)}
+          {...(keyFieldUnaskedRef.current && apiKeyPick === undefined
+            ? { openedItself: true, takeEarlyText: () => { const text = keyFieldTextRef.current; keyFieldTextRef.current = ""; return text; } }
+            : {})}
           {...(apiKeyPick !== undefined ? { vendor: apiKeyPick.vendor } : {})}
           {...(apiKeyPick?.modelId !== undefined ? { switchTo: apiKeyPick.modelId } : {})}
           onCancel={() => {
-            keyFieldUnaskedRef.current = undefined;
+            keyFieldUnaskedRef.current = false;
             setApiKeyOverlayOpen(false);
             if (apiKeyPick !== undefined) {
               setApiKeyPick(undefined);
@@ -6067,7 +6069,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             }
           }}
           onSubmit={(vendor, key) => {
-            keyFieldUnaskedRef.current = undefined;
+            keyFieldUnaskedRef.current = false;
             const pick = apiKeyPick?.vendor === vendor ? apiKeyPick : undefined;
             setApiKeyPick(undefined);
             setApiKeyOverlayOpen(false);

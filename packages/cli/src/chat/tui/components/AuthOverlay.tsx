@@ -167,9 +167,13 @@ export function authOverlayAction(
   return { kind: "noop" };
 }
 
+/** A word of 16 or more characters. */
+const MAY_HOLD_A_KEY = /\S{16,}/u;
+
 export interface AuthOverlayProps extends WithTheme {
-  /** `digit`: the menu opened by itself, and this was pressed (empty for Enter). */
-  readonly onChoose: (method: AuthMethod, digit?: string) => void;
+  readonly onChoose: (method: AuthMethod) => void;
+  /** Text for the API-key field, which is not on screen yet. It may be a key: never show it. */
+  readonly onKeyText?: (text: string) => void;
   readonly onCancel?: () => void;
   /**
    * The one-line offer for a login already saved on this machine (`reusableLoginOffer(...)`).
@@ -182,6 +186,8 @@ export interface AuthOverlayProps extends WithTheme {
    * message. A digit or Enter chooses only when it stands alone: the menu was on screen for
    * {@link CONSENT_SHORTCUT_ARM_MS}, and nothing was typed for {@link TYPING_PAUSE_MS} before it and after it. Any
    * other digit is text, and any other Enter does nothing. An arrow key says that the person is choosing.
+   * What directly follows the digit is held until a space or a pause: with a space it is a message, without one it
+   * may be a key, so the digit of the API-key row then opens the masked field with it.
    */
   readonly openedItself?: boolean;
   /** The message box already holds text, so the person may still be typing it: the menu opens as if it was typed here. */
@@ -199,6 +205,7 @@ export function AuthOverlay({
   onCancel,
   reusableOffer,
   onStrayInput,
+  onKeyText,
   openedItself = false,
   typedBefore = false,
   initialStep = "main",
@@ -208,6 +215,7 @@ export function AuthOverlay({
   const [sel, setSel] = useState(0);
   const [typed, setTypedState] = useState(typedBefore);
   const [refused, setRefused] = useState(false);
+  const [leftOut, setLeftOut] = useState(false);
   // Read through refs: burst input can arrive before Ink commits the menu state change.
   const stepRef = useRef<"main" | "oauth-providers">(initialStep);
   const selRef = useRef(0);
@@ -218,32 +226,72 @@ export function AuthOverlay({
   const setTyped = (value: boolean): void => { typedRef.current = value; setTypedState(value); };
   /** The person moved with the arrows after the menu was on screen. */
   const navigatedRef = useRef(false);
-  /** A digit (`text`) or Enter that chooses when nothing follows it. */
-  const waitingRef = useRef<{ readonly timer: ReturnType<typeof setTimeout>; readonly text: string } | undefined>(undefined);
+  /** A digit or Enter that chooses when nothing follows it. `text`: the digit and what came right behind it. */
+  const waitingRef = useRef<{ readonly timer: ReturnType<typeof setTimeout>; readonly text: string; readonly choice: AuthOverlayAction } | undefined>(undefined);
+  /** The API-key field opens: what still comes here belongs to it. */
+  const keyFieldRef = useRef(false);
   const strayRef = useRef(onStrayInput);
   strayRef.current = onStrayInput;
-  /** Something came: the waiting key was the start of a text. */
-  const giveBackWaiting = (): boolean => {
-    const waiting = waitingRef.current;
-    if (waiting === undefined) { return false; }
-    clearTimeout(waiting.timer);
+  const stopWaiting = (): string => {
+    const text = waitingRef.current?.text ?? "";
+    clearTimeout(waitingRef.current?.timer);
     waitingRef.current = undefined;
-    if (waiting.text.length > 0) { strayRef.current?.(waiting.text); }
-    return true;
+    return text;
   };
-  useEffect(() => () => { giveBackWaiting(); }, []);
+  useEffect(() => () => {
+    const text = stopWaiting();
+    if (text.length === 1) { strayRef.current?.(text); }
+  }, []);
   const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
-  const act = useRef<(action: AuthOverlayAction, pressed?: string) => void>(() => undefined);
+  const act = useRef<(action: AuthOverlayAction) => void>(() => undefined);
   useInput((ch, key) => { handleKey.current(ch, key); });
+  /** The digit or Enter was not alone (`more`), or nothing followed it for {@link TYPING_PAUSE_MS}. */
+  const settle = useRef<(more: boolean) => void>(() => undefined);
+  settle.current = (more) => {
+    const choice = waitingRef.current?.choice;
+    const text = stopWaiting();
+    if (choice === undefined) { return; }
+    const mayBeKey = text.length > 1 && !/\s/u.test(text) && choice.kind === "choose" && choice.method === "apikey";
+    if (mayBeKey) { onKeyText?.(text.slice(1)); }
+    if (mayBeKey || (!more && text.length <= 1)) { act.current(choice); }
+    else if (text.length > 0) { act.current({ kind: "stray", text }); }
+    else { setTyped(true); }
+  };
+  const wait = (choice: AuthOverlayAction, text: string): void => {
+    stopWaiting();
+    const waiting = {
+      choice,
+      text,
+      // On a busy machine the time can be over while the next key is still unread, so read once more first.
+      timer: setTimeout(() => { setImmediate(() => { if (waitingRef.current === waiting) { settle.current(false); } }); }, TYPING_PAUSE_MS),
+    };
+    waitingRef.current = waiting;
+  };
   handleKey.current = (ch, key) => {
-    if (giveBackWaiting()) { setTyped(true); }
     const marker = carriesPasteMarker(ch);
     const pastePayload = pastingRef.current || marker;
     if (marker && /\[200~/.test(ch)) { pastingRef.current = true; }
     if (marker && /\[201~/.test(ch)) { pastingRef.current = false; }
-    const activeStep = stepRef.current;
-    const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
     const pastedText = sanitizeStrayPromptText(ch);
+    if (marker && pastedText === undefined) { return; }
+    setLeftOut(false);
+    const plain = pastePayload ? undefined : authOverlayAction(ch, key, 0, 0, []);
+    const text = pastePayload ? pastedText : plain?.kind === "stray" ? plain.text : undefined;
+    if (keyFieldRef.current) {
+      if (text !== undefined) { onKeyText?.(text); }
+      return;
+    }
+    const held = waitingRef.current;
+    if (held !== undefined && held.text.length > 0 && text !== undefined) {
+      wait(held.choice, held.text + text);
+      if (/\s/u.test(text)) { settle.current(true); }
+      return;
+    }
+    if (held !== undefined) {
+      settle.current(true);
+      if (keyFieldRef.current) { return; }
+    }
+    const activeMethods = stepRef.current === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
     const pressed: AuthOverlayAction = pastePayload
       ? pastedText !== undefined
         ? { kind: "stray" as const, text: pastedText }
@@ -251,18 +299,7 @@ export function AuthOverlay({
       : authOverlayAction(ch, key, selRef.current, activeMethods.length, activeMethods, typedRef.current);
     const onScreen = Date.now() - shownAtRef.current >= CONSENT_SHORTCUT_ARM_MS;
     if (pressed.kind === "choose" && openedItself && !navigatedRef.current && onScreen && terminalQuietBefore() >= TYPING_PAUSE_MS) {
-      const waiting = {
-        text: key.return ? "" : ch,
-        // On a busy machine the time can be over while the next key is still unread, so read once more first.
-        timer: setTimeout(() => {
-          setImmediate(() => {
-            if (waitingRef.current !== waiting) { return; }
-            waitingRef.current = undefined;
-            act.current(pressed, waiting.text);
-          });
-        }, TYPING_PAUSE_MS),
-      };
-      waitingRef.current = waiting;
+      wait(pressed, key.return ? "" : ch);
       return;
     }
     const early = openedItself && !(navigatedRef.current && onScreen);
@@ -270,7 +307,7 @@ export function AuthOverlay({
     if (pressed.kind === "stray") { navigatedRef.current = false; }
     act.current(early && pressed.kind === "choose" ? key.return ? { kind: "noop" } : { kind: "stray", text: ch } : pressed);
   };
-  act.current = (action, digit) => {
+  act.current = (action) => {
     const activeStep = stepRef.current;
     const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
     if (action.kind === "choose") {
@@ -284,7 +321,8 @@ export function AuthOverlay({
         setRefused(false);
         return;
       }
-      if (digit === undefined) { onChoose(action.method); } else { onChoose(action.method, digit); }
+      if (openedItself && action.method === "apikey") { keyFieldRef.current = true; }
+      onChoose(action.method);
     } else if (action.kind === "move") {
       // Navigating is an unambiguous act of choosing, so it re-arms the digit and Enter keys.
       setTyped(false);
@@ -304,6 +342,8 @@ export function AuthOverlay({
         onCancel?.();
       }
     } else if (action.kind === "stray") {
+      // The message box shows its text. A word this long may be a key, so it does not go there.
+      if (MAY_HOLD_A_KEY.test(action.text)) { setLeftOut(true); return; }
       setTyped(true);
       onStrayInput?.(action.text);
     } else if (action.kind === "refuse") {
@@ -366,7 +406,11 @@ export function AuthOverlay({
         <Text color={theme.dim} wrap="truncate-end">{clip("stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it")}</Text>
         <Text color={theme.dim} wrap="truncate-end">{clip("org/account is separate: omega account login (email code or --password)")}</Text>
       </Box>
-      {typed ? (
+      {leftOut ? (
+        <Box marginTop={1}>
+          <Text color={theme.warn} wrap="wrap">{"that text is not kept, because it may hold an API key. to enter a key, choose \"Use an API key\" first"}</Text>
+        </Box>
+      ) : typed ? (
         <Box marginTop={1}>
           <Text color={refused ? theme.warn : theme.muted} wrap="truncate-end">{clip(refused
             ? "you were typing, so Enter did not choose — press ↑/↓ to pick a way to log in"
