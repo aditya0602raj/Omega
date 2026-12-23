@@ -32,11 +32,16 @@ interface Vendor {
   readonly inputTokens?: number;
   readonly cachedTokens?: number;
   readonly baseUrl?: string;
+  /** Ask for no tier, as a call does unless the user wants the fast one. */
+  readonly noTier?: boolean;
   /** Cut the stream after the first event that carries usage. */
   readonly cut?: boolean;
 }
 
-/** `openai:<model>` against a local stand-in for the Responses API: 1,000 output tokens a call. */
+/**
+ * `openai:<model>` against a local stand-in for the Responses API: 1,000 output tokens a call. It asks for the priority
+ * tier, unless it goes to another server or `noTier` is set.
+ */
 function vendor(model: string, answer: Vendor = {}): ModelProvider {
   const inputTokens = answer.inputTokens ?? 100_000;
   const fetch: typeof globalThis.fetch = async (_input, init) => {
@@ -68,7 +73,13 @@ function vendor(model: string, answer: Vendor = {}): ModelProvider {
     return new Response(body.join(""), { headers: { "content-type": "text/event-stream" } });
   };
   const env = answer.baseUrl === undefined ? {} : { OPENAI_BASE_URL: answer.baseUrl };
-  return createProviderFromModel(`openai:${model}`, { apiKey: "test-key", env, fetch });
+  const priority = answer.baseUrl === undefined && answer.noTier !== true;
+  return createProviderFromModel(`openai:${model}`, {
+    apiKey: "test-key",
+    env,
+    fetch,
+    ...(priority ? { providerDefaults: { serviceTier: "priority" as const } } : {}),
+  });
 }
 
 async function send(provider: ModelProvider, how: "generate" | "stream", sent = request) {
@@ -111,6 +122,7 @@ async function metered(provider: ModelProvider, sends: number, sent = request) {
 describe("the spend cap counts what each OpenAI call is billed", () => {
   // [case, model, answer, cap, calls sent, dollars counted]
   it.each([
+    ["no tier asked", "gpt-5.4", { noTier: true }, 3, 12, 3.18],
     ["served at the priority tier", "gpt-5.4", {}, 3, 6, 3.18],
     ["served at the priority tier", "gpt-6.3-astra", {}, 9, 6, 10.08],
     ["asked for priority, served standard", "gpt-5.4", { served: "default" }, 3, 12, 3.18],
