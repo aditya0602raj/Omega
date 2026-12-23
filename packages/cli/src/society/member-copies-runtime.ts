@@ -47,8 +47,8 @@ const SOCIETY_RUN_ELASTIC_INSTRUCTIONS =
   "You are one member of a team working in parallel on the user's workspace. Read and search the files your part " +
   "needs with your tools, and base your result on what you read.";
 
-/** The chat tools an elastic member of `omega society run` reads and searches the workspace with. */
-export const SOCIETY_RUN_ELASTIC_TOOL_NAMES: readonly string[] = Object.freeze(["file_list", "file_read", "file_search", "grep", "find_files"]);
+/** The chat tools an elastic member of `omega society run` reads and searches the workspace with (`grep` does what `file_search` does). */
+export const SOCIETY_RUN_ELASTIC_TOOL_NAMES: readonly string[] = Object.freeze(["file_list", "file_read", "grep", "find_files"]);
 
 interface SocietyRunToolRuntimeInput {
   /** With member copies: the folder the run's copies are made under, where members' tools are rooted. */
@@ -117,9 +117,8 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput):
 export function createSocietyRunElasticMembers(input: SocietyRunToolRuntimeInput): ElasticMemberRunner {
   const sessionId = createPrefixedIdentifier("society-run");
   const { runtimeFor, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_RUN_ELASTIC_TOOL_NAMES, SOCIETY_RUN_ELASTIC_INSTRUCTIONS, sessionId);
-  const runnerFor = (model: ModelProvider) => createToolCapableElasticMemberRunner({ runtime: runtimeFor(model), baseAgent, tools, sessionId, workspaceId: input.workspaceRoot });
-  const fallback = runnerFor(input.provider);
+  const runnerFor = (model: ModelProvider, needsFiles = true) => createToolCapableElasticMemberRunner({ runtime: runtimeFor(model), baseAgent: needsFiles ? baseAgent : { ...baseAgent, instructions: "" }, tools, sessionId, workspaceId: input.workspaceRoot });
   // A member given its own provider calls the model through it, and the turn's ledger counts every call there, the
   // one a stop abandons included; so the run reports no usage of its own (no onUsage), which would count it twice.
-  return async ({ onUsage, ...member }) => member.provider !== undefined ? await runnerFor(member.provider)(member) : await fallback({ ...member, ...(onUsage !== undefined ? { onUsage } : {}) });
+  return async ({ onUsage, ...member }) => member.provider !== undefined ? await runnerFor(member.provider, member.needsFiles)(member) : await runnerFor(input.provider, member.needsFiles)({ ...member, ...(onUsage !== undefined ? { onUsage } : {}) });
 }

@@ -60,6 +60,9 @@ export interface SocietySpendSession {
   readonly blockReason: (own: UsageTotals) => string | undefined;
   /** Told once when the society turn ended stopped by the budget, with the budget's reason (line mode prints it). */
   readonly stopped?: (reason: string) => void;
+  /** Somebody set a token or cost budget. An elastic team then keeps the members at work at once at its first few,
+   *  since every call that runs when the budget is reached is billed too. */
+  readonly limited?: boolean;
 }
 
 /** Thrown in place of a member call the session budget refused. The member's subtask fails with this message. */

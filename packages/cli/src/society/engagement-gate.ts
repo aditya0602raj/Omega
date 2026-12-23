@@ -160,10 +160,10 @@ const TIER_MEMBERS: Readonly<Record<Exclude<SocietyFanOutTier, 0>, number>> = {
  * quantities ("compare 8 frameworks", "top 5"). Zero when the request names no enumeration.
  */
 export function enumeratedUnitCount(text: string): number {
-  const listItems = text
+  const listItems = Math.min(MAX_LISTED_UNITS, text
     .split("\n")
     .filter((line) => /^\s*(?:[-*•]|\d+[.)])\s+\S/.test(line))
-    .length;
+    .length);
   const explicit = [...text.matchAll(/\b(?:top|first|all|each of(?: the)?|compare|analyze|analyse|review)\s+(\d{1,2})\b/gi)]
     .map((m) => Number.parseInt(m[1] ?? "0", 10))
     .filter((n) => Number.isFinite(n) && n > 1);
@@ -388,3 +388,9 @@ export interface SocietyEngagementSignals {
    */
   readonly memberCopies?: boolean;
 }
+
+/**
+ * List items count up to here in the estimate: a longer list is as likely a pasted log as a list of parts, and the plan
+ * decides anyway. It is no limit on members, and a number the request states counts in full.
+ */
+const MAX_LISTED_UNITS = 12;

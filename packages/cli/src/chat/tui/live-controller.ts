@@ -7973,7 +7973,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             model: attribution?.model ?? model,
             route: attribution?.route ?? liveProvider?.route
           }),
-          billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals and price
+          ...(tuiHardBudgetFlag.present ? { capped: true } : {}), billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals and price
           ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
           ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {}),
           onAdd: () => {
@@ -8823,8 +8823,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               societyModeOn,
               societyAutoMode,
               societyElasticMode,
-              depth: societyDepth ?? null,
-              maxAgents: societyBudget?.maxAgents ?? null
+              depth: declaredSocietyLimit(societyDepth),
+              maxAgents: declaredSocietyLimit(societyBudget?.maxAgents)
             },
             sandboxIdentity: {
               containment: tuiAgentTerminalContainmentMode(toolRuntime.hardIsolationProven),
@@ -10503,7 +10503,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               : societyFinalizationToolReserve(activeTurnToolCallBudget.limit, routeText);
             const societyMemberToolCallBudget = activeTurnToolCallBudget?.withReservedRemaining(societyToolReserve);
             // The plan's number is an estimate for the planner; only `--society-max-agents` or a strict tool allowance limits members.
-            const memberLimit = societyBudget?.maxAgents ?? Number.POSITIVE_INFINITY;
+            const memberLimit = societyBudget?.maxAgents ?? Number.POSITIVE_INFINITY, askedMembers = membersAskedFor(routeText);
             const plannedElasticMembers = strictTaskToolCap ? Math.min(fanOutPlan.members, memberLimit) : memberLimit;
             const elasticMaxMembers = strictEvidenceSocietyMaxMembers({
               strictTaskToolCap,
@@ -10591,7 +10591,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // Lead ruling 108: the members read why the last turn's FORGED_TOOL markers were refused.
             const forgeRefusals = strictTaskToolCap ? [] : forgedToolStore.takeRefused();
             const forgeFeedback = forgeRefusals.length > 0 ? forgedToolRefusalFeedback(forgeRefusals) : undefined;
-            const society = societyRoute === "elastic"
+            const elasticSpend = societyRoute === "elastic" ? sessionSpendFn()?.society({ live: true, childPrefix: `foreground:${turn}` }) : undefined, society = societyRoute === "elastic"
               ? await runElasticSocietyChatTurn({
                   text: modelInput,
                   provider: liveProvider,
@@ -10604,13 +10604,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   // A — width scales with complexity. The gate's estimate guides the planner and the parts it
                   // finds set the member count; a member limit the operator set is never passed, and how many
                   // work at once, the time limit and the budgets bound the rest.
-                  maxMembers: elasticMaxMembers, expectedMembers: fanOutPlan.members,
+                  ...(Number.isFinite(elasticMaxMembers) || societyBudget?.maxAgents !== undefined ? { maxMembers: elasticMaxMembers } : askedMembers !== undefined ? { maxMembers: askedMembers } : {}), expectedMembers: fanOutPlan.members, workspaceRoot: options.workspaceRoot, onPlanned: (team) => { if (team.members > 1 && !signal.aborted && ownsTurn()) h.onMessage({ id: `soc-team-${epoch}`, role: "system", text: plannedTeamText(team, elasticSpend?.limited !== true ? "to set one, start omega chat with --cost-budget-usd or --token-budget" : undefined) }); },
                   // Let decomposition determine physical width. The engine still exposes an explicit
                   // independent-lane primitive to callers that need it, but forcing a skeptical duplicate
                   // on every live turn spends the shared tool budget before evidence can be opened.
                   minimumIndependentMembers: 1,
                   ...(elasticMemberRunner !== undefined ? { memberRunner: elasticMemberRunner } : {}),
-                  ...(sessionSpendFn() !== undefined ? { spend: sessionSpendFn()!.society({ live: true, childPrefix: `foreground:${turn}` }) } : {}),
+                  ...(elasticSpend !== undefined ? { spend: elasticSpend } : {}),
                   onTreeModel: onSocietyTreeThrottled,
                   onEvent: (event) => { onElasticStreamEvent(event); onSocietyEvent(event); },
                 }).finally(() => {
@@ -15724,3 +15724,9 @@ import {
 } from "../durable-turn.js";
 import { createSocietyRetryWait } from "./society-retry-wait.js";
 import { retrySocietyCalls } from "../../society/society-model-retry.js";
+import { membersAskedFor, plannedTeamText } from "../../society/member-shares.js";
+
+/** A society limit in the turn's declaration, which holds JSON: a number, "unlimited" for Infinity, or null when none is set. */
+function declaredSocietyLimit(value: number | undefined): number | string | null {
+  return value === undefined ? null : Number.isFinite(value) ? value : "unlimited";
+}

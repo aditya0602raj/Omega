@@ -340,6 +340,7 @@ export function createCooperativeDelegateSocietyTool(
       const streamSink = wiring?.societyStreamSink();
       const toolResultSink = wiring?.memberToolResultSink();
       const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0;
+      const lanes = new Map<string, string>(); // each member's answer, and the part it is for
       const runner = binding === undefined
         ? undefined
         : createToolCapableSocietyMemberRunner({
@@ -367,8 +368,8 @@ export function createCooperativeDelegateSocietyTool(
       // boundaries the managed adapter uses, but the local implementation fails open, so attaching them
       // cannot change whether a delegation succeeds — only whether the TUI can describe its lanes.
       const laneHooks = wiring?.taskTreeHooks();
-      const engineTool = buildEngineTool(options, {
-        ...(runner !== undefined ? { workerExecutor: runner } : {}),
+      const engineTool = buildEngineTool({ ...options, termination: delegationTermination(options.termination) }, {
+        ...(runner !== undefined ? { workerExecutor: async (input: Parameters<typeof runner>[0]) => { const output = await runner(input); lanes.set((typeof output === "string" ? output : String((output as { readonly text?: unknown }).text ?? "")).trim(), input.subtaskId); return output; } } : {}),
         ...(ledgerId !== undefined ? { workerExecutorSpendLedgerId: ledgerId } : {}),
         ...(bridge !== undefined || streamSink !== undefined
           ? { onSocietyEvent: (event: SocietyTreeStreamEvent) => { bridge?.onTreeStreamEvent(event); streamSink?.(event); } }
@@ -386,7 +387,7 @@ export function createCooperativeDelegateSocietyTool(
       // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
       const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => withSocietyModelRetry(() => engineTool.execute(input, context))));
       bridge?.finish(result);
-      return result;
+      return await fitDelegationAnswer(result, context, (text) => lanes.get(text.trim()));
     },
   };
   return tool;
@@ -452,5 +453,17 @@ const NO_RUN_LIMITS = {
   maxRounds: Number.MAX_SAFE_INTEGER,
   maxMessages: Number.MAX_SAFE_INTEGER,
 } as const;
+
+/**
+ * A delegation's limits as it starts. Its total time is the user's `OMEGA_SOCIETY_MAX_WALL_CLOCK_MS`; unset, core's
+ * default: at least 30 minutes, and more when the plan needs it, so that members waiting for their turn are not cut off.
+ */
+function delegationTermination(termination: DelegateSocietyOptions["termination"]): DelegateSocietyOptions["termination"] {
+  const maxWallClockMs = termination?.maxWallClockMs ?? resolveSocietyTurnMaxWallClockMs();
+  return { ...termination, ...(maxWallClockMs !== undefined ? { maxWallClockMs } : {}) };
+}
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withSocietyModelRetry } from "../society/society-model-retry.js";
+import { resolveSocietyTurnMaxWallClockMs } from "../society/society-turn.js";
+import { fitDelegationAnswer } from "./delegate-society-answer.js";

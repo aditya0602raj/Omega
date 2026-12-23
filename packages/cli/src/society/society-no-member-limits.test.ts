@@ -131,6 +131,21 @@ describe("delegate_to_society in chat", () => {
     expect(stats.prompts.join("\n")).not.toMatch(/fit for (a|this) (given )?role/u);
   });
 
+  it("takes its total time from OMEGA_SOCIETY_MAX_WALL_CLOCK_MS, and names it when the value is not valid", async () => {
+    const run = async () =>
+      (await createCooperativeDelegateSocietyTool({
+        provider: partsModel(societyPlan).provider,
+        termination: { perSubtaskMs: 30_000 },
+      }).execute(
+        { task: "Read every area's notes and compare them", roles: names.slice(0, 4) },
+        {} as ToolExecutionContext,
+      )) as JsonObject;
+    vi.stubEnv("OMEGA_SOCIETY_MAX_WALL_CLOCK_MS", "1");
+    expect(JSON.stringify(await run())).toContain("maxWallClockMs:1");
+    vi.stubEnv("OMEGA_SOCIETY_MAX_WALL_CLOCK_MS", "soon");
+    await expect(run()).rejects.toThrow("OMEGA_SOCIETY_MAX_WALL_CLOCK_MS must be a whole number");
+  });
+
   it(`admits ${COUNT} lanes the model names itself`, async () => {
     const { provider, stats } = partsModel("");
     const result = (await delegateTool(provider).execute(
@@ -167,10 +182,10 @@ describe("a society turn with no member limit set", () => {
     expect(stats.prompts.join("\n")).not.toMatch(/at most 6 subtasks/u);
   });
 
-  it("elastic gives each part a member of its own, within the width, and tells the planner no maximum", async () => {
+  it("elastic gives each large part a member of its own, within the width, and tells the planner no maximum", async () => {
     vi.stubEnv("OMEGA_SOCIETY_FAN_OUT_CONCURRENCY", "3");
     const { provider, stats } = partsModel(
-      JSON.stringify(names.map((name) => `read the ${name} notes`)),
+      JSON.stringify({ subtasks: names.map((name) => `read the ${name} notes`), large: "all" }),
     );
     const result = await runElasticSocietyChatTurn({
       text: "read every area's notes",
@@ -207,9 +222,11 @@ describe("a society turn with no member limit set", () => {
     });
   });
 
-  it("the gate counts every item a request lists", () => {
-    const text = `Review these files in depth and compare them:\n${names.map((name, i) => `${i + 1}. src/${name}.ts`).join("\n")}`;
-    expect(societyFanOutPlan({ text, operatorRequested: true }).members).toBe(COUNT);
+  it("the gate's estimate counts at most 12 list items, which may be a pasted log, and a number the request states in full", () => {
+    const list = names.map((name, i) => `${i + 1}. src/${name}.ts`).join("\n");
+    const members = (text: string) => societyFanOutPlan({ text, operatorRequested: true }).members;
+    expect(members(`Review these files in depth and compare them:\n${list}`)).toBe(12);
+    expect(members("Review 40 files in depth and compare them")).toBe(40);
   });
 
   it("the role proposal keeps every role it names", async () => {
