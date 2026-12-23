@@ -21,7 +21,9 @@ export interface MemoryReaderRule {
 }
 
 function readerRuleOf(query: MemoryQuery): MemoryReaderRule | undefined {
-  return Object.getOwnPropertyDescriptor(query, MEMORY_READER_RULE_SYMBOL)?.value as MemoryReaderRule | undefined;
+  return Object.getOwnPropertyDescriptor(query, MEMORY_READER_RULE_SYMBOL)?.value as
+    | MemoryReaderRule
+    | undefined;
 }
 
 /** Show the rule of `query`, when it has one, the records an admission pass starts from. */
@@ -29,10 +31,17 @@ export function openMemoryReaderPass(records: readonly MemoryRecord[], query: Me
   readerRuleOf(query)?.over(records);
 }
 
-const READER_WITHHELD = Object.freeze({ admitted: false, gate: "owner_mismatch", detail: "the reader's own rule withholds the record" } as const);
+const READER_WITHHELD = Object.freeze({
+  admitted: false,
+  gate: "owner_mismatch",
+  detail: "the reader's own rule withholds the record",
+} as const);
 
 /** The verdict that withholds `record` from the reader of `query`; undefined when the query has no rule or the rule admits it. */
-export function memoryReaderWithheld(record: MemoryRecord, query: MemoryQuery): typeof READER_WITHHELD | undefined {
+export function memoryReaderWithheld(
+  record: MemoryRecord,
+  query: MemoryQuery,
+): typeof READER_WITHHELD | undefined {
   const rule = readerRuleOf(query);
   return rule === undefined || rule.admits(record) ? undefined : READER_WITHHELD;
 }

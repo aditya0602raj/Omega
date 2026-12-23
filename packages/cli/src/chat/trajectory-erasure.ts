@@ -8,7 +8,11 @@ import path from "node:path";
 import { writeFileAtomicSync } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { loadChatConfig } from "./config.js";
-import { defaultTrajectDbStorePath, earlierTrajectoryUserId, trajectoryUserId } from "./trajectdb-bridge.js";
+import {
+  defaultTrajectDbStorePath,
+  earlierTrajectoryUserId,
+  trajectoryUserId,
+} from "./trajectdb-bridge.js";
 
 /** How many rows of a user there are, or were erased. */
 export interface TrajectoryRows {
@@ -24,41 +28,86 @@ export interface UserTrajectories extends TrajectoryRows {
 
 /** A trajectory file that cannot be read or changed. `code` is the system's, such as `EISDIR`. */
 export class TrajectoryFileError extends Error {
-  constructor(readonly file: string, readonly code: string) {
+  constructor(
+    readonly file: string,
+    readonly code: string,
+  ) {
     super(`a trajectory file cannot be read or changed (${code})`);
     this.name = "TrajectoryFileError";
   }
 }
 
-interface TrajectoryPlaces { readonly memoryStorePath: string; readonly workspaceRoot: string; readonly env: NodeJS.ProcessEnv }
+interface TrajectoryPlaces {
+  readonly memoryStorePath: string;
+  readonly workspaceRoot: string;
+  readonly env: NodeJS.ProcessEnv;
+}
 
 /** The files several users may share: the default one, the one beside the memory store and the configured one. */
 function sharedFiles({ memoryStorePath, workspaceRoot, env }: TrajectoryPlaces): string[] {
   let configured: string | undefined;
-  try { configured = loadChatConfig(workspaceRoot, env).trajectdb?.storePath; } catch { /* a config that cannot be read names no file */ }
-  return [defaultTrajectDbStorePath(env), path.join(path.dirname(path.resolve(memoryStorePath)), "trajectories.jsonl"), ...(configured !== undefined ? [configured] : [])];
+  try {
+    configured = loadChatConfig(workspaceRoot, env).trajectdb?.storePath;
+  } catch {
+    /* a config that cannot be read names no file */
+  }
+  return [
+    defaultTrajectDbStorePath(env),
+    path.join(path.dirname(path.resolve(memoryStorePath)), "trajectories.jsonl"),
+    ...(configured !== undefined ? [configured] : []),
+  ];
 }
 
 /**
  * How many trajectories there still are of these chat sessions. An erase by session or project leaves them: a row does not
  * name its project, and another project's chat can have the same session id.
  */
-export function countSessionTrajectories(sessions: readonly { readonly sessionId: string; readonly userId: string | undefined }[], places: TrajectoryPlaces): number {
+export function countSessionTrajectories(
+  sessions: readonly { readonly sessionId: string; readonly userId: string | undefined }[],
+  places: TrajectoryPlaces,
+): number {
   if (sessions.length === 0) return 0;
-  const key = (sessionId: unknown, own: unknown): string => JSON.stringify([sessionId, own ?? null]);
-  const users = [...new Set(sessions.flatMap(({ userId }) => userId === undefined ? [] : [trajectoryUserId(userId)]))];
-  const wanted = new Set(sessions.map(({ sessionId, userId }) => key(sessionId, userId === undefined ? undefined : trajectoryUserId(userId))));
-  const files = distinct([...sharedFiles(places), ...users.map((own) => defaultTrajectDbStorePath(places.env, own))]);
-  return files.reduce((sum, file) => sum + countRows(file, (row) => wanted.has(key(row("sessionId"), row("userId")))), 0);
+  const key = (...ids: readonly unknown[]): string =>
+    ids
+      .map((id) =>
+        typeof id === "string" ? `=${id}` : id === undefined || id === null ? "-" : "?",
+      )
+      .join("\u0000");
+  const users = [
+    ...new Set(
+      sessions.flatMap(({ userId }) => (userId === undefined ? [] : [trajectoryUserId(userId)])),
+    ),
+  ];
+  const wanted = new Set(
+    sessions.map(({ sessionId, userId }) =>
+      key(sessionId, userId === undefined ? undefined : trajectoryUserId(userId)),
+    ),
+  );
+  const files = distinct([
+    ...sharedFiles(places),
+    ...users.map((own) => defaultTrajectDbStorePath(places.env, own)),
+  ]);
+  return files.reduce(
+    (sum, file) => sum + countRows(file, (row) => wanted.has(key(row("sessionId"), row("userId")))),
+    0,
+  );
 }
 
 /** The trajectories of `userId`: in the user's own file, the shared default, the one beside the memory store and the configured one. */
 export function findUserTrajectories(userId: string, places: TrajectoryPlaces): UserTrajectories {
-  const { env } = places, own = trajectoryUserId(userId), earlier = earlierTrajectoryUserId(userId);
-  const files = [defaultTrajectDbStorePath(env, own), defaultTrajectDbStorePath(env, earlier), ...sharedFiles(places)];
+  const { env } = places,
+    own = trajectoryUserId(userId),
+    earlier = earlierTrajectoryUserId(userId);
+  const files = [
+    defaultTrajectDbStorePath(env, own),
+    defaultTrajectDbStorePath(env, earlier),
+    ...sharedFiles(places),
+  ];
   const total = (count: (file: string, goes: RowRule) => number): TrajectoryRows => {
-    const rowsOf = (name: string): number => distinct(files).reduce((sum, file) => sum + count(file, (row) => row("userId") === name), 0);
-    const rows = rowsOf(own), masked = earlier === own ? 0 : rowsOf(earlier);
+    const rowsOf = (name: string): number =>
+      distinct(files).reduce((sum, file) => sum + count(file, (row) => row("userId") === name), 0);
+    const rows = rowsOf(own),
+      masked = earlier === own ? 0 : rowsOf(earlier);
     return { rows: rows + masked, masked };
   };
   return {
@@ -66,14 +115,16 @@ export function findUserTrajectories(userId: string, places: TrajectoryPlaces): 
     erase() {
       const failed: TrajectoryFileError[] = [];
       const gone = total((file, goes) => {
-        try { return eraseRows(file, goes); } catch (error) {
+        try {
+          return eraseRows(file, goes);
+        } catch (error) {
           if (!(error instanceof TrajectoryFileError)) throw error;
           if (!failed.some((known) => known.file === error.file)) failed.push(error);
           return 0;
         }
       });
       return { ...gone, failed };
-    }
+    },
   };
 }
 
@@ -82,18 +133,47 @@ export function findUserTrajectories(userId: string, places: TrajectoryPlaces): 
  * and from the default files, which a chat with another store path may have copied rows from. A session id is not unique across
  * users, so only rows of the same user (or of no user) go. Returns how many rows are gone.
  */
-export function eraseSessionTrajectories(sessionIds: readonly string[], options: { readonly file: string; readonly userId: string | undefined; readonly env: NodeJS.ProcessEnv }): number {
-  const { file, userId, env } = options, ids = new Set<unknown>(sessionIds), own = userId === undefined ? undefined : trajectoryUserId(userId);
-  const files = [file, defaultTrajectDbStorePath(env), ...(own !== undefined ? [defaultTrajectDbStorePath(env, own)] : [])];
-  return distinct(files).reduce((sum, item) => sum + eraseRows(item, (row) => ids.has(row("sessionId")) && row("userId") === own), 0);
+export function eraseSessionTrajectories(
+  sessionIds: readonly string[],
+  options: {
+    readonly file: string;
+    readonly userId: string | undefined;
+    readonly env: NodeJS.ProcessEnv;
+  },
+): number {
+  const { file, userId, env } = options,
+    ids = new Set<unknown>(sessionIds),
+    own = userId === undefined ? undefined : trajectoryUserId(userId);
+  const files = [
+    file,
+    defaultTrajectDbStorePath(env),
+    ...(own !== undefined ? [defaultTrajectDbStorePath(env, own)] : []),
+  ];
+  return distinct(files).reduce(
+    (sum, item) =>
+      sum + eraseRows(item, (row) => ids.has(row("sessionId")) && row("userId") === own),
+    0,
+  );
 }
 
 /** What `/delete` says about the records of the past turns: how many are gone, or why they are still there. */
-export interface TurnRecordErasure { readonly turnRecordsErased: number; readonly turnRecordsKept?: string }
+export interface TurnRecordErasure {
+  readonly turnRecordsErased: number;
+  readonly turnRecordsKept?: string;
+}
 
 /** {@link eraseSessionTrajectories} for `/delete`, which empties the transcript also when a file of the records cannot be read or changed. */
-export function eraseTurnRecords(sessionIds: readonly string[], options: { readonly file: string; readonly userId: string | undefined; readonly env: NodeJS.ProcessEnv }): TurnRecordErasure {
-  try { return { turnRecordsErased: eraseSessionTrajectories(sessionIds, options) }; } catch (error) {
+export function eraseTurnRecords(
+  sessionIds: readonly string[],
+  options: {
+    readonly file: string;
+    readonly userId: string | undefined;
+    readonly env: NodeJS.ProcessEnv;
+  },
+): TurnRecordErasure {
+  try {
+    return { turnRecordsErased: eraseSessionTrajectories(sessionIds, options) };
+  } catch (error) {
     if (!(error instanceof TrajectoryFileError)) throw error;
     return { turnRecordsErased: 0, turnRecordsKept: error.code };
   }
@@ -108,13 +188,28 @@ function distinct(files: readonly string[]): string[] {
 
 function lineGoes(line: string, goes: RowRule): boolean {
   let row: unknown;
-  try { row = JSON.parse(line); } catch { return false; }
-  return row !== null && typeof row === "object" && goes((key) => ownField(row as { sessionId?: unknown; userId?: unknown }, key));
+  try {
+    row = JSON.parse(line);
+  } catch {
+    return false;
+  }
+  return (
+    row !== null &&
+    typeof row === "object" &&
+    goes((key) => ownField(row as { sessionId?: unknown; userId?: unknown }, key))
+  );
 }
 
 /** The lines of `bytes` that stay, and how many go. */
-function sift(bytes: Buffer, goes: RowRule): { readonly gone: number; readonly kept: readonly string[] } {
-  const lines = bytes.toString("utf8").split("\n").filter((line) => line.trim().length > 0), kept = lines.filter((line) => !lineGoes(line, goes));
+function sift(
+  bytes: Buffer,
+  goes: RowRule,
+): { readonly gone: number; readonly kept: readonly string[] } {
+  const lines = bytes
+      .toString("utf8")
+      .split("\n")
+      .filter((line) => line.trim().length > 0),
+    kept = lines.filter((line) => !lineGoes(line, goes));
   return { gone: lines.length - kept.length, kept };
 }
 
@@ -125,7 +220,8 @@ function onFile(file: string, work: (fd: number) => number): number {
     fd = openSync(file, "r");
     return work(fd);
   } catch (error) {
-    const code: unknown = error instanceof Error ? ownField(error as NodeJS.ErrnoException, "code") : undefined;
+    const code: unknown =
+      error instanceof Error ? ownField(error as NodeJS.ErrnoException, "code") : undefined;
     if (fd === undefined && code === "ENOENT") return 0;
     throw typeof code === "string" ? new TrajectoryFileError(file, code) : error;
   } finally {
@@ -149,12 +245,14 @@ function eraseRows(file: string, goes: RowRule): number {
   return onFile(file, (fd) => {
     const read = readFileSync(fd);
     if (sift(read, goes).gone === 0) return 0;
-    const whole = read.lastIndexOf(0x0a) + 1, first = sift(read.subarray(0, whole), goes);
+    const whole = read.lastIndexOf(0x0a) + 1,
+      first = sift(read.subarray(0, whole), goes);
     if (first.kept.length === 0) rmSync(file, { force: true });
     else writeFileAtomicSync(file, `${first.kept.join("\n")}\n`);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SETTLE_MS);
     const rest = sift(Buffer.concat([read.subarray(whole), readFileSync(fd)]), goes);
-    if (rest.kept.length > 0) appendFileSync(file, `${rest.kept.join("\n")}\n`, { encoding: "utf8", mode: 0o600 });
+    if (rest.kept.length > 0)
+      appendFileSync(file, `${rest.kept.join("\n")}\n`, { encoding: "utf8", mode: 0o600 });
     return first.gone + rest.gone;
   });
 }

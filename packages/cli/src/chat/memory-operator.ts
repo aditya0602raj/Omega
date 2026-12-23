@@ -63,7 +63,7 @@ export function recordBelongsToProject(record: MemoryRecord, ctx: MemoryProjectS
   }
   switch (record.scope) {
     case "workspace":
-      return record.workspaceId !== undefined && record.workspaceId === ctx.projectId && chatUserMayUse(record, ctx.userId);
+      return record.workspaceId !== undefined && record.workspaceId === ctx.projectId && chatUserMayUse(record, ownField(ctx, "userId"));
     case "session":
       return (record.sessionId === undefined || record.sessionId === ctx.sessionId) && ownerMatches(record, ctx);
     case "user":

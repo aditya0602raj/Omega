@@ -5,6 +5,7 @@ import {
   type MemoryStore
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import { ownField } from "../own-fields.js";
 import { unfilteredChatMemory } from "./chat-user-memory.js";
 import { dreamChangedAnotherUsersMemory, dreamReceiptsForChatUser } from "./dream-receipt-texts.js";
 import type { ChatCommandIo } from "./types.js";
@@ -13,7 +14,7 @@ import { writeOut } from "./utils.js"; import { memoryFileRefusal } from "../mem
 export interface DreamSlashCommandInput {
   readonly memory: MemoryStore;
   /** The chat's `--user`. */
-  readonly userId?: string;
+  readonly userId?: string | undefined;
   readonly json: boolean;
   readonly io: ChatCommandIo;
   readonly stateDir?: string;
@@ -57,14 +58,14 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
   });
   // A dream reads only what this chat may use. What dreams there were, and an undo, are about the store as a whole: one that does not see another user's
   // memories takes them for removed, leaves them as they are and then drops the notes that could bring them back.
-  const whole = unfilteredChatMemory(input.memory);
+  const whole = unfilteredChatMemory(input.memory), userId = ownField(input, "userId");
   const dreams = whole === input.memory ? engine : new DreamingEngine({
     store: whole,
     receiptStore: engine.receiptStore,
     ...(input.stateDir !== undefined ? { stateDir: input.stateDir } : {})
   });
   const forThisUser = (receipts: readonly DreamReceipt[]) =>
-    dreamReceiptsForChatUser(receipts, { memory: input.memory, userId: input.userId }, () => dreams.history({ limit: 50, includeUndo: true }));
+    dreamReceiptsForChatUser(receipts, { memory: input.memory, userId }, () => dreams.history({ limit: 50, includeUndo: true }));
   const scheduler = new DreamScheduler({ engine: dreams });
 
   // A dream and its rollback write files of their own beside the store, so a file that is not used is refused before either starts.
@@ -146,7 +147,7 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
         }
         requireMemory("write");
         const undone = (await dreams.receiptStore.get(dreamId)) ?? (await dreams.history({ limit: 1000, includeUndo: true })).find((receipt) => receipt.dreamId === dreamId);
-        if (undone !== undefined && await dreamChangedAnotherUsersMemory(undone, { memory: input.memory, userId: input.userId })) {
+        if (undone !== undefined && await dreamChangedAnotherUsersMemory(undone, { memory: input.memory, userId })) {
           const command = `omega memory dream rollback ${dreamId}${dreams.storeFilePath !== undefined ? ` --store ${JSON.stringify(dreams.storeFilePath)}` : ""}`;
           const detail = `This dream changed memories of another user, so it is not undone from this chat. To undo it for every user, run: ${command}`;
           writeOut(input.io, inlineJson ? `${JSON.stringify({ commandError: { token: "/dream", reason: "another-user", args: cleanTokens.join(" "), detail } })}\n` : `Command not run. ${detail}\n`);

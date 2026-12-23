@@ -1,6 +1,15 @@
-import type { MemoryBlock, MemoryListOptions, MemoryQuery, MemoryRecord, MemoryScope, MemorySearchResult, MemoryStore } from "@omega/core";
+import type {
+  MemoryBlock,
+  MemoryListOptions,
+  MemoryQuery,
+  MemoryRecord,
+  MemoryScope,
+  MemorySearchResult,
+  MemoryStore,
+} from "@omega/core";
 import type { SocietyBrain } from "../society/brain.js";
-import { ownField } from "../own-fields.js"; import { isFixedMember } from "./fixed-member.js";
+import { ownField } from "../own-fields.js";
+import { isFixedMember } from "./fixed-member.js";
 
 /** The bounded lookup a store may offer beside `list()`; standing rules and session digests read through it. */
 const FIND_LIVE = Symbol.for("omega.memory.findLive");
@@ -38,7 +47,10 @@ function livingOf(record: MemoryRecord): unknown {
 }
 
 /** The rule for one reading: which records a chat of `userId` may use, given the records it starts from. */
-function readerRule(userId: string | undefined): { readonly over: (records: readonly MemoryRecord[]) => void; readonly admits: (record: MemoryRecord) => boolean } {
+function readerRule(userId: string | undefined): {
+  readonly over: (records: readonly MemoryRecord[]) => void;
+  readonly admits: (record: MemoryRecord) => boolean;
+} {
   /** By episode id: whether a record the chat may use holds it. */
   const usable = new Map<string, boolean>();
   return {
@@ -46,10 +58,13 @@ function readerRule(userId: string | undefined): { readonly over: (records: read
       if (!records.some((record) => playbookSources(record).length > 0)) return;
       for (const record of records) {
         const id: unknown = fieldOf(fieldOf(livingOf(record), "episode"), "episodeId");
-        if (typeof id === "string") usable.set(id, usable.get(id) === true || chatUserMayUse(record, userId));
+        if (typeof id === "string")
+          usable.set(id, usable.get(id) === true || chatUserMayUse(record, userId));
       }
     },
-    admits: (record) => chatUserMayUse(record, userId) && playbookSources(record).every((id) => usable.get(id) !== false)
+    admits: (record) =>
+      chatUserMayUse(record, userId) &&
+      playbookSources(record).every((id) => usable.get(id) !== false),
   };
 }
 
@@ -69,21 +84,35 @@ function playbookSources(record: MemoryRecord): readonly string[] {
  */
 export function withChatUserMemory<S extends MemoryStore>(inner: S, userId: string | undefined): S {
   /** Keeps what the user may read. The episodes are listed only when a playbook without an owner is among the records. */
-  const readable = async (records: readonly MemoryRecord[], all?: readonly MemoryRecord[]): Promise<(record: MemoryRecord) => boolean> => {
+  const readable = async (
+    records: readonly MemoryRecord[],
+    all?: readonly MemoryRecord[],
+  ): Promise<(record: MemoryRecord) => boolean> => {
     const rule = readerRule(userId);
-    if (records.some((record) => playbookSources(record).length > 0)) rule.over(all ?? await inner.list());
+    if (records.some((record) => playbookSources(record).length > 0))
+      rule.over(all ?? (await inner.list()));
     return rule.admits;
   };
-  const keep = async <R extends MemoryRecord>(records: R[], all?: readonly MemoryRecord[]): Promise<R[]> => {
+  const keep = async <R extends MemoryRecord>(
+    records: R[],
+    all?: readonly MemoryRecord[],
+  ): Promise<R[]> => {
     const may = await readable(records, all);
     return records.every(may) ? records : records.filter(may);
   };
   const search = async (query: MemoryQuery, ...rest: unknown[]): Promise<MemorySearchResult[]> => {
-    const ask = async (asked: MemoryQuery): Promise<{ readonly all: MemorySearchResult[]; readonly kept: MemorySearchResult[] }> => {
+    const ask = async (
+      asked: MemoryQuery,
+    ): Promise<{ readonly all: MemorySearchResult[]; readonly kept: MemorySearchResult[] }> => {
       const ruled = { ...asked, [READER_RULE]: readerRule(userId) };
-      const all = await (inner.search as (...args: unknown[]) => Promise<MemorySearchResult[]>).call(inner, ruled, ...rest);
+      const all = await (
+        inner.search as (...args: unknown[]) => Promise<MemorySearchResult[]>
+      ).call(inner, ruled, ...rest);
       const may = await readable(all.map((hit) => hit.record));
-      return { all, kept: all.every((hit) => may(hit.record)) ? all : all.filter((hit) => may(hit.record)) };
+      return {
+        all,
+        kept: all.every((hit) => may(hit.record)) ? all : all.filter((hit) => may(hit.record)),
+      };
     };
     const first = await ask(query);
     if (first.kept === first.all) return first.all;
@@ -99,19 +128,28 @@ export function withChatUserMemory<S extends MemoryStore>(inner: S, userId: stri
       if (typeof value !== "function" || property === "constructor") return value;
       if (property === "search") return search;
       if (property === "list") {
-        return async (scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> => {
-          const listed = await (options === undefined ? target.list(scope) : target.list(scope, options));
+        return async (
+          scope?: MemoryScope,
+          options?: MemoryListOptions,
+        ): Promise<MemoryRecord[]> => {
+          const listed = await (options === undefined
+            ? target.list(scope)
+            : target.list(scope, options));
           return keep(listed, scope === undefined && options === undefined ? listed : undefined);
         };
       }
       if (property === FIND_LIVE) {
-        return async (...args: unknown[]): Promise<MemoryRecord[]> => keep(await value.apply(target, args) as MemoryRecord[]);
+        return async (...args: unknown[]): Promise<MemoryRecord[]> =>
+          keep((await value.apply(target, args)) as MemoryRecord[]);
       }
       if (property === "listBlocks") {
-        return async (...args: unknown[]): Promise<MemoryBlock[]> => (await value.apply(target, args) as MemoryBlock[]).filter((block) => chatUserMayUse(block, userId));
+        return async (...args: unknown[]): Promise<MemoryBlock[]> =>
+          ((await value.apply(target, args)) as MemoryBlock[]).filter((block) =>
+            chatUserMayUse(block, userId),
+          );
       }
       return isFixedMember(target, property) ? value : value.bind(target);
-    }
+    },
   });
 }
 
@@ -127,15 +165,23 @@ export function unfilteredChatMemory<S extends MemoryStore>(memory: S): S {
  * How many records of named users `matches` covers that a chat without `--user` does not use, so that the person at the
  * machine learns they exist. A chat with `--user` is told nothing about other users: 0.
  */
-export async function countNamedUserRecords(memory: MemoryStore, userId: string | undefined, matches: (record: MemoryRecord) => boolean): Promise<number> {
+export async function countNamedUserRecords(
+  memory: MemoryStore,
+  userId: string | undefined,
+  matches: (record: MemoryRecord) => boolean,
+): Promise<number> {
   if (userId !== undefined) return 0;
-  return (await unfilteredChatMemory(memory).list()).filter((record) => namedOwner(record) !== undefined && matches(record)).length;
+  return (await unfilteredChatMemory(memory).list()).filter(
+    (record) => namedOwner(record) !== undefined && matches(record),
+  ).length;
 }
 
 /** The line a chat without `--user` prints for {@link countNamedUserRecords}. */
 export function namedUserRecordsLine(count: number): string {
-  return `${count} more matching record${count === 1 ? " names" : "s name"} a user, so this chat does not use ${count === 1 ? "it" : "them"} and /forget leaves ${count === 1 ? "it" : "them"}. `
-    + "See them with omega memory list; erase one user's records with omega memory erase --user <id>.";
+  return (
+    `${count} more matching record${count === 1 ? " names" : "s name"} a user, so this chat does not use ${count === 1 ? "it" : "them"} and /forget leaves ${count === 1 ? "it" : "them"}. ` +
+    "See them with omega memory list; erase one user's records with omega memory erase --user <id>."
+  );
 }
 
 /**
@@ -148,6 +194,9 @@ export function withChatUserBrain(brain: SocietyBrain, userId: string | undefine
     dir: brain.dir,
     shared: brain.shared,
     recall: (query) => brain.recall(query),
-    contribute: async () => ({ written: false, reason: "a chat with --user keeps its words out of the shared brain" })
+    contribute: async () => ({
+      written: false,
+      reason: "a chat with --user keeps its words out of the shared brain",
+    }),
   };
 }

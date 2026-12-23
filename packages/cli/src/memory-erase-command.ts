@@ -49,7 +49,7 @@ import {
 } from "@omega/core";
 import { MEMORY_ERASE_USAGE } from "./memory-erase-usage.js";
 import { maskEchoedValue } from "./environment-variable-name.js";
-import { parseStrictFlags, refuseStrictFlags, type StrictFlagTable } from "./strict-flags.js";
+import { parseStrictFlags, refuseStrictFlags, type StrictFlagTable } from "./strict-flags.js"; import { ownField } from "./own-fields.js";
 
 interface MemoryEraseIo {
   readonly stdout: { write(chunk: string): unknown };
@@ -595,7 +595,7 @@ async function selectTranscripts(switches: ReadonlySet<string>, sessionStore: st
   const module = await import("./chat-session-erasure.js");
   const storePath = sessionStore ?? module.DEFAULT_CHAT_SESSION_STORE;
   const records = (await module.listChatSessionRecords(storePath)).filter((record) => module.chatSessionEraseSelects(record, selection));
-  return { module, storePath, records, matches: records.map((record) => module.chatSessionMatch(record)), masked: await maskedSessions(module, storePath, selection.ownerId) };
+  return { module, storePath, records, matches: records.map((record) => module.chatSessionMatch(record)), masked: await maskedSessions(module, storePath, ownField(selection, "ownerId")) };
 }
 
 /** `1 chat session`, `2 chat sessions`. */
@@ -718,7 +718,7 @@ async function sessionTrajectoriesLeft(transcripts: SelectedTranscripts | undefi
   if (transcripts === undefined) return [];
   const module = await import("./chat/trajectory-erasure.js"), { CHAT_SESSION_USER_METADATA_KEY } = await import("./chat/chat-user-id.js");
   const sessions = transcripts.records.map((record) => {
-    const user = record.metadata?.[CHAT_SESSION_USER_METADATA_KEY];
+    const user = ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY);
     return { sessionId: transcripts.module.chatSessionMatch(record).sessionId, userId: typeof user === "string" && user.length > 0 ? user : undefined };
   });
   try {
