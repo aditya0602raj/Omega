@@ -35,7 +35,7 @@ export interface SuspendTuiToShellOptions {
    * leaves the terminal as it is while a key hook is mounted, so after `fg` the chat would get whole lines, not keys.
    */
   readonly setRawMode: (enabled: boolean) => void;
-  /** Ink's `useStdout().holdFrames`: nothing is drawn between the two calls, so no frame lands on the shell's screen. */
+  /** Ink's `useStdout().holdFrames`: the cursor goes below the frame, and nothing is drawn between the two calls. */
   readonly holdFrames: (held: boolean) => void;
   readonly fullscreen?: boolean;
   readonly mouseEnabled?: boolean;
