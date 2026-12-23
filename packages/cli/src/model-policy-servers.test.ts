@@ -410,7 +410,10 @@ describe("the names a rule can use", () => {
 
   it("knows every provider of the CLI by its models.dev name too", () => {
     for (const [vendor, name] of Object.entries(MODELS_DEV_VENDOR_MAP))
-      expect(refuses(`${vendor}:*`, "some-model", name), `${vendor} is ${name}`).toEqual([true, true]);
+      expect(refuses(`${vendor}:*`, "some-model", name), `${vendor} is ${name}`).toEqual([
+        true,
+        true,
+      ]);
   });
 
   it("covers Google's models on Vertex, with or without a region", () => {

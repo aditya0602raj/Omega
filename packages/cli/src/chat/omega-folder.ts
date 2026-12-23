@@ -173,7 +173,10 @@ export function omegaFolderQuestion(
 ): { readonly lines: readonly string[]; readonly everyTime: boolean } {
   const folder = omegaHomeDirectory(env);
   const root = workspaceRoot === undefined ? undefined : realPath(workspaceRoot);
-  if (root === undefined || ![...places(folder), ...linksTo(folder)].some((place) => inside(root, place)))
+  if (
+    root === undefined ||
+    ![...places(folder), ...linksTo(folder)].some((place) => inside(root, place))
+  )
     return { lines: [], everyTime: false };
   const holds = holdsSinglePaths(sandbox);
   if (holds && canAsk) makeMissingFolder(root, folder);
