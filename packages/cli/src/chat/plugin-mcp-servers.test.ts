@@ -44,6 +44,7 @@ function installed(overrides: Record<string, unknown> = {}, record: Partial<Inst
     source: { kind: "local", path: "/plugins/acme" },
     manifest: parsed.manifest,
     integrity: omegaPluginIntegrity(parsed.manifest, []),
+    sandboxRules: 1,
     ...record
   };
 }

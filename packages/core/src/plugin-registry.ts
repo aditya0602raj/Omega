@@ -45,6 +45,11 @@ export interface InstalledOmegaPlugin {
   readonly integrity: OmegaPluginIntegrity;
   /** The user's answer to running this plugin's servers without limits. Absent: not asked yet. */
   readonly unconfined?: OmegaPluginUnconfinedAnswer;
+  /**
+   * The rules for running a plugin's servers in the sandbox that this approval was given under. Absent only when Omega 1.9.0
+   * or earlier made the approval, before there were any.
+   */
+  readonly sandboxRules?: 1;
 }
 
 /** An answer counts only while both digests equal the plugin's own `integrity` and its files lie in the same real folder. */
@@ -382,7 +387,9 @@ export function parseOmegaPluginRegistry(
         : { kind: "local", path: root },
       manifest,
       integrity,
-      ...(unconfined !== undefined ? { unconfined } : {})
+      ...(unconfined !== undefined ? { unconfined } : {}),
+      // Whatever it holds: only a record without the field is one of an earlier version.
+      ...(Object.hasOwn(item, "sandboxRules") ? { sandboxRules: 1 as const } : {})
     });
   }
   return { protocol: OMEGA_PLUGIN_REGISTRY_PROTOCOL, plugins };

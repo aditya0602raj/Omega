@@ -18,7 +18,8 @@ import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry, sessionPlugi
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { resolvePluginSettings, shownPluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
-import { pluginFolder, pluginUnconfinedAnswer } from "./plugin-confinement.js";
+import { managedPluginConfinement, pluginFolder, pluginUnconfinedAnswer } from "./plugin-confinement.js";
+import { approvedBeforeSandbox } from "../plugin-earlier-approval.js";
 import { ownField } from "../own-fields.js";
 import { maskForDisplay } from "../environment-variable-name.js";
 import { printableName } from "./directory-trust-preview.js";
@@ -31,6 +32,8 @@ export interface PluginMcpServersResult {
   readonly skipped: readonly OmegaPluginSkip[];
   /** Plugin ids that DID contribute, in server order (for the startup receipt). */
   readonly contributed: readonly string[];
+  /** The plugins whose local servers run without the sandbox because 1.9.0 or earlier approved them; absent when there is none. */
+  readonly withoutSandbox?: readonly InstalledOmegaPlugin[];
 }
 
 export const EMPTY_PLUGIN_MCP_SERVERS: PluginMcpServersResult = Object.freeze({
@@ -204,6 +207,9 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
       const plugin = plugins.find((entry) => entry.id === server.pluginId)!;
       return pluginSandboxOf(plugin, server, devPlugins.includes(plugin), env, folders.get(plugin.id));
     };
+    const starting = new Set(resolution.servers.flatMap((server) => (server.command !== undefined ? [server.pluginId] : [])));
+    const approvedEarlier = plugins.filter((plugin) => approvedBeforeSandbox(plugin, env));
+    const withoutSandbox = managedPluginConfinement(env) ? [] : approvedEarlier.filter((plugin) => starting.has(plugin.id));
     const servers: ChatMcpServerConfig[] = resolution.servers.map((server) => ({
       name: server.name,
       ...(server.command !== undefined ? { command: server.command } : {}),
@@ -214,8 +220,10 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
       trusted: false,
       enabled: true,
       pluginId: server.pluginId,
+      ...(approvedEarlier.some((plugin) => plugin.id === server.pluginId) ? { approvedEarlier: true as const } : {}),
       ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {}),
-      ...(server.command !== undefined
+      // Without it a server runs as one of the user's own does, which is how earlier versions ran every plugin server.
+      ...(server.command !== undefined && !withoutSandbox.some((plugin) => plugin.id === server.pluginId)
         ? {
             pluginSandbox: sandboxOf(server)
           }
@@ -224,7 +232,8 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
     return {
       servers,
       skipped: [...skipped, ...resolution.skipped],
-      contributed: resolution.servers.map((server) => server.pluginId)
+      contributed: resolution.servers.map((server) => server.pluginId),
+      ...(withoutSandbox.length > 0 ? { withoutSandbox } : {})
     };
   } catch (error) {
     if (isMcpCredentialAdmissionError(error)) throw error;

@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,7 +10,7 @@ import { knownSecretValues } from "./connect/known-secret-values.js";
 import { mcpCommand } from "./mcp-command.js";
 import { pluginCommand, type PluginCommandIo } from "./plugin-command.js";
 import { pluginRegistryPath, readPluginRegistry } from "./plugin-store.js";
-import { OMEGA_PLUGIN_MANIFEST_PROTOCOL, resolveOmegaPluginPlaceholders } from "@omega/core";
+import { LocalSandbox, OMEGA_PLUGIN_MANIFEST_PROTOCOL, resolveOmegaPluginPlaceholders } from "@omega/core";
 
 const roots: string[] = [];
 
@@ -19,7 +20,12 @@ function tmp(prefix: string): string {
   return dir;
 }
 
+/** The trial start works, whatever this computer can do. */
+const hostCanConfine = (): void =>
+  void vi.spyOn(LocalSandbox.prototype, "spawn").mockImplementation(async () => spawn("/bin/sh", ["-c", ":"]));
+
 afterEach(() => {
+  vi.restoreAllMocks();
   while (roots.length > 0) {
     const dir = roots.pop() as string;
     rmSync(dir, { recursive: true, force: true });
@@ -196,6 +202,7 @@ describe("omega plugins add", () => {
   });
 
   it("shows each local server's sandbox, and an opt-out, before installing", async () => {
+    hostCanConfine();
     const confined = harness();
     await pluginCommand(["add", writePlugin(), "--yes"], confined.io);
     expect(confined.out()).toContain("sandbox: confined · no network");
@@ -205,6 +212,7 @@ describe("omega plugins add", () => {
   });
 
   it("lets an imported plugin's .mcp.json declare the hosts its server needs", async () => {
+    hostCanConfine();
     const root = tmp("omega-claude-network-plugin-");
     mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
     writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "Netted", version: "1.0.0", description: "Needs the network" }));

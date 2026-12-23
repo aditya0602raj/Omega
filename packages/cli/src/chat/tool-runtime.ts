@@ -52,6 +52,8 @@ import {
 import type { McpFailureHintSurface } from "./mcp-failure-hints.js";
 import type { AskPluginUnconfined } from "./plugin-confinement.js";
 import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
+import { untoldWithoutSandboxLines } from "../plugin-earlier-approval.js";
+import { withProjectProfile } from "./project-profile.js";
 import { createReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy, resolveChatSecretEnvNames } from "./sandbox-policy.js";
 import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visibility.js";
@@ -126,7 +128,7 @@ export interface CreateChatToolRuntimeOptions {
   readonly workspaceRoot: string;
   /** Session-only plugin roots from --plugin-dir; never merged into the persistent registry. */
   readonly pluginDirectories?: readonly string[];
-  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "isTty" | "confirm" | "profile">;
+  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "stderr" | "isTty" | "confirm" | "profile">;
   readonly json: boolean;
   readonly isTty: boolean;
   /** Opt in to rejecting non-essential cookies when web_fetch falls back to the browser. */
@@ -1425,6 +1427,12 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     }
   );
   if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins, options.io.profile));
+  for (const line of await untoldWithoutSandboxLines(pluginServers?.plugins.withoutSandbox ?? [], runtimeEnv)) {
+    const note = withProjectProfile(`plugin ${line}`, options.io.profile);
+    // A script gets the output it always got, so its one line goes to stderr.
+    if (options.isTty && !options.json) mcp.notes.push(note);
+    else (options.io.stderr ?? process.stderr).write(`${note}\n`);
+  }
   // Browser, web search, platform tools, MCP, and late-bound status tools execute outside the
   // command sandbox. Exact release mode omits them instead of inheriting Docker containment claims.
   const platform = terminalBenchReleasePolicy.releaseGate

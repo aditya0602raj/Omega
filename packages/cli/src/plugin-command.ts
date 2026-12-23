@@ -34,7 +34,8 @@ import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js
 import { pluginUnconfinedAnswer, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { forgetPluginData, pluginDataFolders } from "./chat/plugin-mcp-servers.js";
 import { askAfterReading, pluginServerLines, visibleText, type PreviewScreen } from "./plugin-server-preview.js";
-import { allowedWithoutLimitsLine, pluginServersNow, sandboxNowLine } from "./plugin-outlook.js";
+import { allowedWithoutLimitsLine, pluginServersNow, runsAsBefore, sandboxNowLine } from "./plugin-outlook.js";
+import { approvedBeforeSandbox, forgetSandboxApproval, listSandboxApproval, sandboxCommand, withoutSandboxLine } from "./plugin-earlier-approval.js";
 import { ownField, regExpTest } from "./own-fields.js";
 
 import {
@@ -339,7 +340,8 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
     servers: contributedServerNames(plugin),
     commands: contributedCommandNames(plugin),
     unsupportedContributions: plugin.manifest.unsupportedContributions,
-    ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {})
+    ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
+    ...(runsAsBefore(plugin, env) ? { withoutSandbox: withoutSandboxLine(plugin) } : {})
   }));
   if (args.includes("--json")) {
     out(`${JSON.stringify({
@@ -360,6 +362,7 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
     out(`  ${row.id}@${row.version}  ${describeOmegaPluginAvailability(row.availability)}\n`);
     out(`    ${row.name} — ${row.root}\n`);
     out(`    servers: ${row.servers.join(", ")}\n`);
+    if (row.withoutSandbox !== undefined && (row.availability.status === "available" || row.availability.status === "needs-config")) out(`    ${row.withoutSandbox}\n`);
     if (row.commands.length > 0) out(`    commands: ${row.commands.join(", ")}\n`);
     if (row.compatibility !== undefined) {
       out(`    imported from ${row.compatibility.source}; compatibility: ${row.compatibility.grade}\n`);
@@ -623,6 +626,8 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     return 1;
   }
 
+  // Only for a home that an older version writes to later; the record itself says the same, so the plugin is installed without this too.
+  await listSandboxApproval([record], env).catch(() => undefined);
   repinMcpSurfaceAfterApproval(contributedServerNames(record), env, io.ancestry ?? processAncestry);
   const availability = availabilityOf(record, io);
   if (asJson) {
@@ -823,6 +828,7 @@ async function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: 
   out(`  ${plugin.manifest.description}\n`);
   out(`  root: ${plugin.root}\n  installed: ${plugin.installedAt}\n`);
   out(`  status: ${describeOmegaPluginAvailability(availability)}\n`);
+  if (runsAsBefore(plugin, env) && (availability.status === "available" || availability.status === "needs-config")) out(`  ${withoutSandboxLine(plugin)}\n`);
   out(`  integrity: sha256:${cutShaped(plugin.integrity.fingerprint, 16, HEX_SHAPE)} over ${plugin.integrity.files.length} file(s)\n`);
   if (plugin.manifest.config.length > 0) {
     out("\n  Configuration sources (values never shown):\n");
@@ -933,7 +939,7 @@ async function legacyRecordNotes(
       && results.find((r) => r.id === plugin.id)?.status === "ok"
   );
   const notes = new Map<string, string>();
-  const repinned = new Map<string, InstalledOmegaPlugin["integrity"]>();
+  const repinned = new Map<string, Pick<InstalledOmegaPlugin, "integrity" | "sandboxRules">>();
   for (const plugin of legacy) {
     if (!repin) {
       notes.set(plugin.id, isLegacyPluginIntegrity(plugin)
@@ -948,19 +954,22 @@ async function legacyRecordNotes(
       notes.set(plugin.id, `not re-recorded: ${current.errors.join("; ")}`);
       continue;
     }
-    repinned.set(plugin.id, current.integrity);
+    // The files are approved anew; whether its servers run in the sandbox stays as it was.
+    repinned.set(plugin.id, { integrity: current.integrity, ...(approvedBeforeSandbox(plugin, env) ? {} : { sandboxRules: 1 }) });
     notes.set(plugin.id, "re-recorded (now covers dist/, build/, server entry files, installed dependencies and every manifest field)");
   }
   if (repinned.size > 0) {
     try {
       await updatePluginRegistry(env, (registry) => {
         let next = registry;
-        for (const [id, integrity] of repinned) {
+        for (const [id, approval] of repinned) {
           const plugin = next.plugins.find((entry) => entry.id === id);
-          if (plugin !== undefined) next = upsertOmegaPlugin(next, { ...plugin, integrity });
+          if (plugin !== undefined) next = upsertOmegaPlugin(next, { ...plugin, ...approval });
         }
         return { registry: next, result: undefined };
       });
+      const confined = targets.filter((plugin) => repinned.get(plugin.id)?.sandboxRules !== undefined);
+      await listSandboxApproval(confined.map((plugin) => ({ ...plugin, ...repinned.get(plugin.id) })), env).catch(() => undefined);
     } catch (error) {
       for (const id of repinned.keys()) notes.set(id, `not re-recorded: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -989,6 +998,10 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
   const currentPlugin = readPluginRegistry(env).plugins.find((plugin) => plugin.id === id);
   if (currentPlugin === undefined) {
     out(`No plugin named '${maskEchoedSpan(id)}' is installed.\n`);
+    return 1;
+  }
+  if (args.includes("--confined") && runsAsBefore(currentPlugin, env)) {
+    out(`Nothing changed: an earlier version of Omega approved ${id} without the sandbox. To put it in the sandbox: ${sandboxCommand(currentPlugin)}\n`);
     return 1;
   }
   // Turned on, or allowed without limits: say first what that starts, as it was installed.
@@ -1022,7 +1035,10 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
     const availability = availabilityOf(readPluginRegistry(env).plugins.find((plugin) => plugin.id === id) ?? currentPlugin, io);
     if (availability.status !== "available") out(`Status: ${describeOmegaPluginAvailability(availability)}\n`);
   }
-  if (allowed === true) out(`${allowedWithoutLimitsLine(await pluginServersNow(readPluginRegistry(env).plugins.find((plugin) => plugin.id === id)!, env))}\n`);
+  if (allowed === true) {
+    const plugin = readPluginRegistry(env).plugins.find((entry) => entry.id === id)!;
+    out(`${allowedWithoutLimitsLine(await pluginServersNow(plugin, env), plugin)}\n`);
+  }
   else if (answers) out("Its servers do not run without limits until you allow it again.\n");
   return 0;
 }
@@ -1053,6 +1069,7 @@ async function removePlugin(args: readonly string[], io: PluginCommandIo, out: (
     out(`No plugin named '${maskEchoedSpan(id)}' is installed.\n`);
     return 1;
   }
+  await forgetSandboxApproval(id, env).catch(() => undefined);
   try {
     await forgetPluginSettings(id, env);
   } catch (error) {

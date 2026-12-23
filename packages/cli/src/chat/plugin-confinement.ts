@@ -512,6 +512,8 @@ export interface PluginServerOutlook {
   readonly cause?: string;
   /** Managed policy keeps it confined, so no answer changes this. */
   readonly managed: boolean;
+  /** 1.9.0 or earlier approved the plugin, so it runs without the sandbox and nobody is asked. */
+  readonly approvedEarlier?: true;
 }
 
 /** How a plugin's servers would run now, from the same trial start a chat makes. Leaves no folder behind that was not there. */

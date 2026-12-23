@@ -371,16 +371,17 @@ export function loadPluginFromDirectory(root: string, options: PluginLoadOptions
  */
 export function recomputePluginIntegrity(
   root: string,
-  options: { readonly legacyWalk?: boolean; readonly legacyDigest?: boolean; readonly withoutDependencies?: boolean } = {}
+  options: { readonly legacyWalk?: boolean; readonly legacyDigest?: boolean; readonly withoutDependencies?: boolean; readonly beforeSandbox?: boolean } = {}
 ): PluginLoadResult {
-  return loadPlugin(root, options.legacyWalk === true, options.legacyDigest === true, options.withoutDependencies !== true);
+  return loadPlugin(root, options.legacyWalk === true, options.legacyDigest === true, options.withoutDependencies !== true, {}, options.beforeSandbox === true);
 }
 
-function readPluginManifest(root: string): OmegaPluginManifestParse {
+function readPluginManifest(root: string, beforeSandbox: boolean): OmegaPluginManifestParse {
   const manifestPath = path.join(root, OMEGA_PLUGIN_MANIFEST_FILE);
   if (existsSync(manifestPath)) {
     try {
-      return parseOmegaPluginManifest(JSON.parse(readFileSync(manifestPath, "utf8")));
+      const value: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+      return parseOmegaPluginManifest(beforeSandbox ? asReadBeforeSandbox(value) : value);
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       return { ok: false, errors: [`cannot read ${manifestPath}: ${reason}`] };
@@ -394,8 +395,8 @@ function readPluginManifest(root: string): OmegaPluginManifestParse {
   };
 }
 
-function loadPlugin(root: string, legacyWalk: boolean, legacyDigest = false, withDependencies = true, options: PluginLoadOptions = {}): PluginLoadResult {
-  const parsed = readPluginManifest(root);
+function loadPlugin(root: string, legacyWalk: boolean, legacyDigest = false, withDependencies = true, options: PluginLoadOptions = {}, beforeSandbox = false): PluginLoadResult {
+  const parsed = readPluginManifest(root, beforeSandbox);
   if (!parsed.ok) return { ok: false, errors: parsed.errors };
 
   const walked = walkPluginFiles(root, legacyWalk ? LEGACY_SKIPPED_DIRS : SKIPPED_DIRS);
@@ -461,17 +462,20 @@ export function isLegacyManifestDigest(plugin: InstalledOmegaPlugin): boolean {
 export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginIntegrityCheck {
   let recomputed: PluginLoadResult;
   try {
-    recomputed = recomputePluginIntegrity(plugin.root, {
+    const recordedWith = {
       legacyWalk: isLegacyPluginIntegrity(plugin), legacyDigest: isLegacyManifestDigest(plugin), withoutDependencies: isLegacyDependencyRecord(plugin)
-    });
+    };
+    const matches = (current: PluginLoadResult): boolean =>
+      current.ok && (current.integrity.fingerprint === plugin.integrity.fingerprint || matchesEarlierManifestForm(plugin, current));
+    recomputed = recomputePluginIntegrity(plugin.root, recordedWith);
+    if (matches(recomputed)) return { status: "ok" };
+    // An earlier version did not know the sandbox's manifest fields, so its fingerprint has none of them.
+    if (plugin.sandboxRules === undefined && matches(recomputePluginIntegrity(plugin.root, { ...recordedWith, beforeSandbox: true }))) return { status: "ok" };
   } catch (err) {
     return { status: "unreadable", detail: maskCaughtErrorText(err, err instanceof Error ? err.message : String(err)) };
   }
   if (!recomputed.ok) return { status: "unreadable", detail: recomputed.errors.join("; ") };
-  if (recomputed.integrity.fingerprint !== plugin.integrity.fingerprint && !matchesEarlierManifestForm(plugin, recomputed)) {
-    return { status: "drifted", recorded: plugin.integrity.fingerprint, actual: recomputed.integrity.fingerprint };
-  }
-  return { status: "ok" };
+  return { status: "drifted", recorded: plugin.integrity.fingerprint, actual: recomputed.integrity.fingerprint };
 }
 
 /** Read the installed-plugin registry. A missing/corrupt file reads as EMPTY, never as a throw. */
@@ -598,7 +602,8 @@ export function installedPluginRecord(options: {
     installedAt: options.now,
     source: { kind: "local", path: options.root },
     manifest: options.manifest,
-    integrity: options.integrity
+    integrity: options.integrity,
+    sandboxRules: 1
   };
 }
 
@@ -642,4 +647,23 @@ function matchesEarlierManifestForm(plugin: InstalledOmegaPlugin, current: Extra
     omegaPluginIntegrity(manifest, integrity.files, { ...options, emptyCommands: true }),
     omegaPluginIntegrity(notLoaded, integrity.files, options)
   ].some((form) => form.fingerprint === plugin.integrity.fingerprint);
+}
+
+/** The manifest as 1.9.0 and earlier read it: they passed over the keys that came later, and took `commands` as declared and not loaded. */
+function asReadBeforeSandbox(value: unknown): unknown {
+  const without = (record: unknown, ...keys: readonly string[]): unknown =>
+    typeof record !== "object" || record === null || Array.isArray(record)
+      ? record
+      : Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
+  const manifest = without(value, "compatibility") as Record<string, unknown>;
+  const contributes = without(manifest?.["contributes"]) as Record<string, unknown> | undefined;
+  if (!Array.isArray(contributes?.["mcpServers"])) return manifest;
+  return {
+    ...manifest,
+    contributes: {
+      ...contributes,
+      ...(Object.hasOwn(contributes, "commands") ? { commands: ["not loaded"] } : {}),
+      mcpServers: contributes["mcpServers"].map((server: unknown) => without(server, "network", "confine"))
+    }
+  };
 }

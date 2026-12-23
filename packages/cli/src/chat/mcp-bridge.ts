@@ -846,7 +846,7 @@ export async function loadChatMcpTools(
     env,
     openedClients,
     storedSecretNamesCache,
-    { surface, surfaceEnabled }
+    { surface, surfaceEnabled: surfaceEnabled && (pinSurface || server.approvedEarlier !== true) }
   )));
   for (const result of settled) {
     if (result.status === "rejected") {
