@@ -10,7 +10,7 @@
  * It is a default, not a limit.
  */
 import type { AuthMethodDescriptor, EndpointDescriptor, ProviderDescriptor } from "./descriptors.js";
-
+import { OPENAI_DEFAULT_MODELS } from "./openai-default-models.js";
 const API_KEY: AuthMethodDescriptor = { id: "api-key", label: "API key" };
 const NONE: AuthMethodDescriptor = { id: "none", label: "No credential (local server)" };
 
@@ -579,6 +579,3 @@ export const BUILTIN_API_KEY_ENV: Readonly<Record<string, string>> = Object.free
     ...COMPATIBLE_VENDORS.map((vendor) => [vendor.id, vendor.apiKeyEnv] as const)
   ])
 );
-
-// Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { OPENAI_DEFAULT_MODELS } from "./openai-default-models.js";
