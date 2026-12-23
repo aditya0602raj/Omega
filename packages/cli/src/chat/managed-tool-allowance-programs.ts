@@ -81,7 +81,9 @@ const INSTALLERS: ReadonlyMap<string, KnownOptions> = new Map([
 ]);
 
 /** Programs that only read text and print it: the only ones that may stand after a pipe. */
-const FILTERS: ReadonlySet<string> = new Set("cat cut grep head jq nl sort tail tr wc".split(" "));
+const FILTERS: ReadonlySet<string> = new Set(
+  "cat cut grep head jq nl sort tail tr wc".split(" "),
+);
 const FILTER_OPTIONS = known(
   /^-[^-]/u,
   "compact-output count ignore-case invert-match line-number only-matching raw-output",
