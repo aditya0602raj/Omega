@@ -101,7 +101,7 @@ Echo: hello
 $ echo "/model" | omega chat --no-tui    # the saved default /model block
   model:
     status    : current
-    current   : claude-opus-5-5
+    current   : claude-opus-5-6
     provider  : anthropic
     backend   : anthropic
     context  : 200000 tokens (family)
@@ -256,11 +256,13 @@ The shorthands are `MODEL_ALIASES` (`packages/cli/src/connect/model-aliases.ts:1
 
 With no `--backend`, the chat decides in this order:
 
-1. The backend saved in `.omega/chat.config.json` or `~/.omega/config.json`.
-2. A `--model <provider>/<model>` that names its vendor, resolved through the accounts `omega providers add` stores. Providers you added count too: `my-proxy/my-model` or `my-proxy:my-model`.
-3. Vertex AI, when the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS` names a readable key ([Use Vertex AI](#use-vertex-ai)).
-4. `gateway`, when `OMEGA_CHAT_LIVE` holds any value; it needs `OMEGA_MODEL_BASE_URL`.
-5. The offline `echo` backend; one-shot and `--json` launches exit 1. Replies and that refusal name the credential or added provider, or say none is connected; an explicit `--backend echo` or `--model echo` runs quietly.
+| Order | What decides |
+|---|---|
+| 1 | The backend saved in `.omega/chat.config.json` or `~/.omega/config.json`. |
+| 2 | A `--model <provider>/<model>` that names its vendor, resolved through the accounts `omega providers add` stores. Providers you added count too: `my-proxy/my-model` or `my-proxy:my-model`. |
+| 3 | Vertex AI, when the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS` names a readable key ([Use Vertex AI](#use-vertex-ai)). |
+| 4 | `gateway`, when `OMEGA_CHAT_LIVE` holds any value; it needs `OMEGA_MODEL_BASE_URL`. |
+| 5 | The offline `echo` backend; one-shot and `--json` launches exit 1. Replies and that refusal name the credential or added provider, or say none is connected; an explicit `--backend echo` or `--model echo` runs quietly. |
 
 Environment API keys cannot select a backend: `OPENAI_API_KEY` alone leaves chat on `echo`; pass `--backend openai` for OpenAI.
 

@@ -1117,7 +1117,7 @@ The table maps mechanisms, not certifications, to common requirements: meeting o
 
 <details><summary>Source</summary>
 
-Poison blocking defaults off (`packages/memory/src/guards/gate.ts:245-267`); the gate returns findings under `memoryGuard` (`packages/memory/src/guards/gate.ts:324-344`), and default record-store writes merge those findings without adding quarantine (`packages/memory/src/stores/memory-store-write-gate.ts:67-133`). Quarantine requires the separate `omegaQuarantine` verdict (`packages/memory/src/memory-quarantine.ts:34-35`, `packages/memory/src/memory-quarantine.ts:79-83`); otherwise admissible records stay recallable, and quarantine excludes them unless `includeQuarantined: true` (`packages/memory/src/stores/memory.ts:12937-12955`). `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`); bundle export and verification (`packages/memory/src/memory-portability.ts:220-465`); the event log's chain check (`packages/memory/src/event-log/event-log.ts:376`); `explainMemoryRecall` (`packages/memory/src/memory-explain.ts:195`).
+Poison blocking defaults off (`packages/memory/src/guards/gate.ts:245-267`); the gate returns findings under `memoryGuard` (`packages/memory/src/guards/gate.ts:324-344`), and default record-store writes merge those findings without adding quarantine (`packages/memory/src/stores/memory-store-write-gate.ts:67-133`). Quarantine requires the separate `omegaQuarantine` verdict (`packages/memory/src/memory-quarantine.ts:34-35`, `packages/memory/src/memory-quarantine.ts:79-83`); otherwise admissible records stay recallable, and quarantine excludes them unless `includeQuarantined: true` (`packages/memory/src/stores/memory.ts:11945-11963`). `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`); bundle export and verification (`packages/memory/src/memory-portability.ts:220-465`); the event log's chain check (`packages/memory/src/event-log/event-log.ts:376`); `explainMemoryRecall` (`packages/memory/src/memory-explain.ts:195`).
 
 </details>
 
@@ -1162,7 +1162,7 @@ Every refusal reaches the model as a failed tool result, and the model may try a
 
 <details><summary>Source</summary>
 
-The tenant rule on `search`, and on `list` and `delete` when the call passes an `identity` (`packages/memory/src/stores/memory.ts:278-294`), and the wrapper that applies it to every call (`packages/memory/src/memory-tenant-scoped-store.ts:198-322`); the operation-log digests an erase keeps, HMAC-SHA256 under the store's data key (`packages/memory/src/stores/memory-audit-digests.ts:69-101`); the built-in secret and PII detectors (`packages/memory/src/guards/secret-scan.ts:486-523`); the poison heuristics (`packages/memory/src/guards/poison-heuristics.ts:143-157`); `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`).
+The tenant rule on `search`, and on `list` and `delete` when the call passes an `identity` (`packages/memory/src/stores/memory.ts:330-346`), and the wrapper that applies it to every call (`packages/memory/src/memory-tenant-scoped-store.ts:198-322`); the operation-log digests an erase keeps, HMAC-SHA256 under the store's data key (`packages/memory/src/stores/memory-audit-digests.ts:69-101`); the built-in secret and PII detectors (`packages/memory/src/guards/secret-scan.ts:486-523`); the poison heuristics (`packages/memory/src/guards/poison-heuristics.ts:143-157`); `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`).
 
 </details>
 

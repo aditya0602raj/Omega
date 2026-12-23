@@ -307,7 +307,7 @@ A snapshot keeps its ids, so use it to return one store to an earlier state. To 
 
 <details><summary>Source</summary>
 
-`exportSnapshot` and `restoreSnapshot` for the in-memory store are `packages/memory/src/stores/memory.ts:3921-3971`; the fingerprint and its check are `packages/memory/src/stores/memory.ts:6572-6613`; restore replaces records, blocks and links and records a `snapshot.restore` operation (`packages/memory/src/stores/memory.ts:3946-3969`). A record's `orgId` in the bundle JSON is `packages/memory/src/stores/memory.ts:15687-15689`, and the organization check `packages/memory/src/stores/memory.ts:15822-15892`. The diff and review are `diffMemorySnapshotBundles` and `createMemorySnapshotMigrationReview` (`packages/memory/src/stores/memory.ts:6643-6768`).
+`exportSnapshot` and `restoreSnapshot` for the in-memory store are `packages/memory/src/stores/memory.ts:2929-2979`; the fingerprint and its check are `packages/memory/src/stores/memory.ts:5580-5621`; restore replaces records, blocks and links and records a `snapshot.restore` operation (`packages/memory/src/stores/memory.ts:2954-2977`). A record's `orgId` in the bundle JSON is `packages/memory/src/stores/memory.ts:14695-14697`, and the organization check `packages/memory/src/stores/memory.ts:14830-14900`. The diff and review are `diffMemorySnapshotBundles` and `createMemorySnapshotMigrationReview` (`packages/memory/src/stores/memory.ts:5651-5776`).
 
 </details>
 
@@ -453,7 +453,7 @@ A scheduled receipt stays `held` while eval evidence is missing, because the cyc
 
 <details><summary>Source</summary>
 
-The pipeline is `packages/memory/src/stores/memory.ts:6875-8219`, the scheduled cycle `runMemoryConsolidationCycle` (`packages/memory/src/stores/memory.ts:8433-8554`), and the port-based apply `applyConsolidation` and `rollbackConsolidation` (`packages/memory/src/memory-consolidation-apply.ts:312-519`). The atomic port's receipt/error path is `packages/memory/src/memory-consolidation-apply.ts:968-1041`; its locked guard and prior-bundle capture are `packages/memory/src/stores/memory.ts:16498-16516`. The bundle store and the receipt and result stores are `packages/memory/src/stores/memory.ts:5260-5684`.
+The pipeline is `packages/memory/src/stores/memory.ts:5883-7227`, the scheduled cycle `runMemoryConsolidationCycle` (`packages/memory/src/stores/memory.ts:7441-7562`), and the port-based apply `applyConsolidation` and `rollbackConsolidation` (`packages/memory/src/memory-consolidation-apply.ts:312-519`). The atomic port's receipt/error path is `packages/memory/src/memory-consolidation-apply.ts:968-1041`; its locked guard and prior-bundle capture are `packages/memory/src/stores/memory.ts:15506-15524`. The bundle store and the receipt and result stores are `packages/memory/src/stores/memory.ts:4268-4692`.
 
 </details>
 
@@ -472,7 +472,7 @@ A consolidation write (`applyConsolidationWrite`) cannot recreate a record delet
 
 <details><summary>Source</summary>
 
-The codes are `MemoryMgmtErrorCode` (`packages/memory/src/mgmt/types.ts:49-56`). Record-store option checks also throw `RangeError` for inputs such as an invalid consolidation timestamp (`packages/memory/src/stores/memory.ts:10671-10677`).
+The codes are `MemoryMgmtErrorCode` (`packages/memory/src/mgmt/types.ts:49-56`). Record-store option checks also throw `RangeError` for inputs such as an invalid consolidation timestamp (`packages/memory/src/stores/memory.ts:9679-9685`).
 
 </details>
 
