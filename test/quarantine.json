@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 48,
+  "maxEntries": 47,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -145,18 +145,6 @@
         "answer-time selection through Connect and line-mode Chat does not invoke a value accessor to discover effort support"
       ],
       "reason": "Fails on main (4 of 9 tests fail). First failure: answer-time selection through Connect and line-mode Chat does not promote a negative resolved effort claim: AssertionError: expected 2048 to be 256 // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/slash-command-composition.test.ts",
-      "tests": [
-        "fullscreen /help and the command registry agree /help all names every registered command once, and every name it lists runs",
-        "catalog and registry agree (GATE-TUI-001..004) every registered command the operator can discover is in the menu's entry list"
-      ],
-      "reason": "Fails on main (2 of 138 tests fail): /permission-profile is registered in the command registry without matching entries in /help or the menu list.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
