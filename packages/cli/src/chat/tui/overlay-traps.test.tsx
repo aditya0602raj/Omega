@@ -94,10 +94,12 @@ describe("process panel (/ps)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/ps");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("refactor lane"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("◇ running work"));
+    expect(lastFrame() ?? "").toContain("refactor lane");
 
     stdin.write("\x03");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("refactor lane"));
+    // The background tray under the composer keeps naming the running task, so look for the panel itself.
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("◇ running work"));
     expect(cancelBackgroundTask).not.toHaveBeenCalled();
   });
 
