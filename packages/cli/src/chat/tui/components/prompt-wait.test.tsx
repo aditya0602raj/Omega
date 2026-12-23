@@ -82,7 +82,7 @@ const trust =
       }
     />
   );
-const plan = { selectedSources: ["codex"], rows: [] } as unknown as MigrationPlan;
+const plan = { selectedSources: ["codex"], mcpServers: [], rows: [] } as unknown as MigrationPlan;
 
 const KINDS: readonly Kind[] = [
   { name: "an edit, opening on once", card: edit, grant: [ENTER] },
