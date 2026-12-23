@@ -54,7 +54,7 @@ import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import {
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
-import { chatShellUnconfined } from "./shell-confinement-posture.js"; import { omegaFolderQuestion } from "./omega-folder.js";
+import { chatShellUnconfined } from "./shell-confinement-posture.js"; import { omegaFolderQuestion, writesToOmegaFolder } from "./omega-folder.js";
 import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWSER_AUTONOMY, PLAN_MODE_REFUSAL_PREFIX, type ChatBrowserAutonomy, type ChatPermissionMode } from "./operator-state.js";
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
@@ -170,7 +170,7 @@ async function approveFileWrite(
         kind: "file_edit",
         tool: String(request.toolName),
         detail: preview.text,
-        grants: ["session"],
+        grants: editsOmegaFolder(sandbox, pathArg, io) ? [] : ["session"],
         edit: { filePath: pathArg, originalContent: isNew ? "" : current, proposedContent: proposed },
         // The TUI opens an edit card on "once" only when this is true (approval-default-tier.ts).
         ...editWorkspaceScope(sandbox, pathArg)
@@ -256,7 +256,7 @@ async function approveFileEdit(
     kind: "file_edit",
     tool: String(request.toolName),
     detail: editApprovalPreview(pathArg, current, request.arguments, io.confirm !== undefined ? Number.POSITIVE_INFINITY : APPROVAL_PREVIEW_MAX_LINES),
-    grants: isTty && io.confirm !== undefined ? ["session"] : [],
+    grants: isTty && io.confirm !== undefined && !editsOmegaFolder(sandbox, pathArg, io) ? ["session"] : [],
     ...(edit !== undefined ? { edit } : {}),
     ...editWorkspaceScope(sandbox, pathArg)
   });
@@ -809,7 +809,7 @@ function makeChatApproveToolBase(
     // not borrow the diff card (whose preview would misdescribe it) or the `/mode auto-edit` skip (it writes
     // outside Omega's sandbox). Built-in edit tools carry Omega's built-in identity; anything else falls through
     // to the generic tool gate, which rates a *_write / edit_* name destructive and always asks.
-    const ownFileTool = builtIn === "file_write" || builtIn === "edit_file";
+    const ownFileTool = builtIn === "file_write" || builtIn === "edit_file", asksForEdit = forcedAskByPolicy || (ownFileTool && canAsk(io, isTty) && editsOmegaFolder(sandbox, stringField(request.arguments, "path") ?? "", io));
     if (ownFileTool && builtIn === "file_write") {
       const pathArg = stringField(request.arguments, "path") ?? "";
       // Capture the {before, after} delta for /undo+/redo BEFORE the runtime writes: the file's current
@@ -824,7 +824,7 @@ function makeChatApproveToolBase(
       }
       // auto-edit mode auto-approves the write (the sandbox anti-leak still governs WHERE it can write); the
       // /undo delta is still captured via onEditApplied. Otherwise the normal diff-review/confirm path runs.
-      const decision = mode === "auto-edit" && !forcedAskByPolicy
+      const decision = mode === "auto-edit" && !asksForEdit
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
       if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
@@ -835,7 +835,7 @@ function makeChatApproveToolBase(
     // F4 — `edit_file` is a file edit like `file_write`: auto-edit mode runs it (the posture promises
     // "file edits auto-approved; delete & shell still ask"), otherwise the card shows the diff.
     if (ownFileTool && builtIn === "edit_file") {
-      return mode === "auto-edit" && !forcedAskByPolicy
+      return mode === "auto-edit" && !asksForEdit
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : approveFileEdit(request, io, isTty, sandbox);
     }
@@ -1125,7 +1125,7 @@ async function approveTerminalCommand(
   // where this host cannot confine chat's shell (no Linux mount namespace), the session is REDUCED
   // for commands: nothing runs unasked, and remembered grants re-prompt, whatever the directory's trust.
   const shellUnconfined = directoryTrustAllowsAutoApprovals?.() === true && chatShellUnconfined(sandbox); const omegaFolder = omegaFolderQuestion(sandbox, sandboxScopeFromSandbox(sandbox), io.env); // in Omega's own folder a person is asked every time
-  const asker = currentLaneApprovalScope() ?? { io, isTty }, inOmegaFolder = omegaFolder.everyTime && (asker.io.confirm !== undefined || hasInteractiveApprovalInput(asker.io, asker.isTty)), askEveryTime = shellUnconfined || inOmegaFolder; const trustAllowsAutoApprovals = askEveryTime ? () => false : directoryTrustAllowsAutoApprovals;
+  const inOmegaFolder = omegaFolder.everyTime && canAsk(io, isTty), askEveryTime = shellUnconfined || inOmegaFolder; const trustAllowsAutoApprovals = askEveryTime ? () => false : directoryTrustAllowsAutoApprovals;
   const honorRememberedApprovals = options.honorRememberedApprovals ?? true;
   const command = commandLineFromArgs(request.arguments);
   // Display/classification retain the historical projection. Grants use the executor's canonical
@@ -3099,4 +3099,15 @@ export function createUntrustedTurnReadTracker(
       manualTaint = false;
     }
   };
+}
+
+/** Whether a question reaches someone who can answer: in a background lane, through the lane's own channel. */
+function canAsk(io: ChatCommandIo, isTty: boolean): boolean {
+  const asker = currentLaneApprovalScope() ?? { io, isTty };
+  return asker.io.confirm !== undefined || hasInteractiveApprovalInput(asker.io, asker.isTty);
+}
+
+/** Whether an edit lands in Omega's own folder: each one asks there, whatever was allowed for the session. */
+function editsOmegaFolder(sandbox: LocalSandbox, target: string, io: ChatCommandIo): boolean {
+  return writesToOmegaFolder(sandboxScopeFromSandbox(sandbox), target, io.env);
 }
