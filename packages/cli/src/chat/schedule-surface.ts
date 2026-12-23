@@ -104,7 +104,10 @@ export function runLineModeSchedule(
   if (!lineModeSupports(task)) {
     return reply({ error: "monitor triggers need the interactive terminal" }, LINE_MODE_SCHEDULE_SCOPE);
   }
-  if (store.update((tasks) => [...tasks, task]) === undefined) return reply({ error: NOT_SAVED }, `not scheduled: ${NOT_SAVED}`);
+  if (store.update((tasks) => [...tasks, task]) === undefined) {
+    store.load(); // throws the reason when the file cannot be read either
+    return reply({ error: NOT_SAVED }, `not scheduled: ${NOT_SAVED}`);
+  }
   return reply({ scheduled: task }, `scheduled ${describeTask(task)}`);
 }
 
