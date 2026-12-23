@@ -708,7 +708,7 @@ function namesFullPathInside(read: string, folder: string): boolean {
   const starts = [...read.matchAll(/(?<![a-z0-9])[a-z]:\/|(?<=^|[\s"'`=:;,(<>|&@])\//gi)].map((match) => match.index);
   const named = new Set(starts.flatMap((start, index) => {
     const text = read.slice(start, starts[index + 1]);
-    return [text.split(/["'`<>|]/u, 1)[0]!, text.split(/[\s"'`<>|&;()]/u, 1)[0]!];
+    return [text.split(/["'`<>|]/u, 1)[0]!, text.split(/[\s"'`<>|&;(),]|(?<!^[a-z]):/iu, 1)[0]!];
   }));
   return [...named].some((name) => {
     const inside = path.relative(root, path.resolve(name));

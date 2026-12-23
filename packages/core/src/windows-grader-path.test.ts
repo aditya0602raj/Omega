@@ -1,5 +1,6 @@
 // Whether a verifier's command or path reaches the grader's folder, with the Windows path rules. There is no Windows disk
 // here, so every answer comes from the words alone.
+import { realpathSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const realPlatform = vi.hoisted(() => {
@@ -55,6 +56,8 @@ const INSIDE = [
   "cat a.txt|tee C:/work/proj/tests/x",
   "cp --target=/c/work/proj/src/../tests a.txt",
   "cat C:/work/proj/a.txt C:/work/proj/src/../tests/x",
+  "docker run -v C:/work/proj/tests:/x image",
+  "grep -fC:/work/proj/tests/x a.txt",
 ];
 const OUTSIDE = [
   "src\\a.txt",
@@ -73,6 +76,16 @@ const OUTSIDE = [
 describe("the grader's folder on Windows", () => {
   it.each(INSIDE)("%s reaches it", (text) => expect(touches(text)).toBe(true));
   it.each(OUTSIDE)("%s does not", (text) => expect(touches(text)).toBe(false));
+  it("reads the paths of a command from its words, without a look at the disk for each", () => {
+    const disk = vi.spyOn(realpathSync, "native");
+    const paths = Array.from({ length: 500 }, (_, index) => `C:/x${index}/a`).join(" ");
+    expect(touchesGraderPath(`cat ${paths}`, [`${ROOT}\\tests`])).toBe(false);
+    expect(touchesGraderPath(`cat ${paths} C:/work/x/../proj/tests/a`, [`${ROOT}\\tests`])).toBe(
+      true,
+    );
+    expect(disk).not.toHaveBeenCalled();
+    disk.mockRestore();
+  });
   it("covers the default folder, and leaves an address that only looks like it alone", () => {
     for (const text of ["cat /tests/check.py", "ls /tests", 'cat "/tests/check.py"', "\\tests\\a"])
       expect(touches(text, "/tests"), text).toBe(true);
