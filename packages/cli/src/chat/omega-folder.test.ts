@@ -481,6 +481,29 @@ describe("the question before a file is written", () => {
     }
   });
 
+  it("asks in auto-edit whatever the file is called", async () => {
+    const data = path.join(home, "data");
+    mkdirSync(data);
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("OMEGA_HOME", data);
+    const sandbox = createReadRootSandbox({ primaryRoot: data });
+    try {
+      for (const folder of [
+        "plain",
+        "Sandbox anti-leak policy forbids",
+        "Sandbox anti-leak policy forbids read of protected path: x",
+      ]) {
+        const args = { path: `skills/${folder}/SKILL.md`, content: "new" };
+        const asked = await edit(data, data, "file_write", args, "auto-edit", true, sandbox);
+        expect(asked.cards, folder).toHaveLength(1);
+        expect(asked.decision.approved, folder).toBe(false);
+      }
+    } finally {
+      await sandbox.dispose();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("changes nothing where nobody can answer", async () => {
     const data = path.join(home, "data");
     mkdirSync(data);

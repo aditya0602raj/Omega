@@ -3488,7 +3488,7 @@ function editsOmegaFolder(sandbox: LocalSandbox, target: string, io: ChatCommand
 }
 /** Whether the sandbox protects this file: it refuses the edit whatever anyone answers, so there is nothing to ask. */
 async function isRefused(sandbox: LocalSandbox, target: string): Promise<boolean> {
-  return sandbox.readFile(target).then(() => false, (error: unknown) => String(error).includes("Sandbox anti-leak policy forbids"));
+  return sandbox.readFile(target).then(() => false, (error: unknown) => error instanceof Error && error.message.startsWith("Sandbox anti-leak policy forbids read of protected path: ")); // not a path that holds these words
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { approvalTextWithCount } from "./external-text.js";
