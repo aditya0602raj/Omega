@@ -1437,7 +1437,8 @@ import { LOCAL_SERVER_VENDORS } from "../connect/vendor-argument.js";
 /**
  * What a folder, a pipe or anything else that is no file means in place of the settings file. Put there by an
  * administrator (root, on POSIX) it locks down like a file that cannot be read: the settings were meant to be there.
- * Anyone else's is no managed settings, so that nobody can lock another person out with it.
+ * Anyone else's is no managed settings, so that nobody can lock another person out with it. The null device in its
+ * place (a link to it, or a container mount over the file) is the usual way to say that there is no file.
  */
 function inPlaceOfTheFile(
   filePath: string,
@@ -1448,6 +1449,7 @@ function inPlaceOfTheFile(
   const owner = named ? 0 : administratorUid;
   if (
     options.platform === "win32" ||
+    (st.isCharacterDevice() && st.rdev === statSync("/dev/null").rdev) ||
     st.uid !== owner ||
     lstatSync(filePath).uid !== owner ||
     (named && (st.mode & 0o022) !== 0)
@@ -1457,7 +1459,7 @@ function inPlaceOfTheFile(
   const what = st.isDirectory() ? "it is a folder" : st.isFIFO() ? "it is a pipe" : "it is no file";
   return {
     kind: "fail_closed",
-    error: `Failed to load managed settings at "${filePath}": ${what}, where the settings file belongs; an administrator must put the file in its place, or remove it if no managed settings are wanted`,
+    error: `Failed to load managed settings at "${filePath}": ${what}, where the settings file belongs; an administrator must put the file in its place, or remove it if no managed settings are wanted${named ? "; or correct or unset the environment variable that names this path" : ""}`,
   };
 }
 
