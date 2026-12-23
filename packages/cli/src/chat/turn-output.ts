@@ -33,7 +33,7 @@ import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; imp
 import { chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { ownField } from "../own-fields.js";
 import { memoryWriteFailureReason } from "./save-failure.js";
-import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
+import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js"; import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
 
 const CHAT_INTERRUPTED_TURN_RECOVERY_COMMANDS = [
@@ -79,6 +79,10 @@ export interface RenderFailedTurnOutputInput {
   readonly initiator?: ChatInitiator;
   readonly attempt?: number;
   readonly maxAttempts?: number;
+  /** Set when the model gave no final answer: the failure says why instead of withholding it. */
+  readonly noAnswer?: TurnWithoutAnswer;
+  /** False when a script writes stdin: chat ends with the script, so nobody can type /retry. Default: true. */
+  readonly canRetry?: boolean;
   /**
    * Set when the prompt was given as an argument: that launch is one turn, so the failure names the fix and the
    * shell commands that work (one-shot-turn-failure.ts) instead of the session's /retry recovery.
@@ -218,7 +222,7 @@ export function buildTurnFailureRecovery(input: {
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
-    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message, ...(input.answerCut === true ? { answerCut: true } : {}) });
+    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message, ...(input.noAnswer !== undefined ? { noAnswer: input.noAnswer } : {}), ...(input.answerCut === true ? { answerCut: true } : {}) });
     writeOut(input.io, input.json
       ? `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
@@ -237,15 +241,19 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   }
   const style = chatStyleFor(input.io);
   const columns = chatOutputColumns(input.io) ?? 80;
-  const full = isContextWindowFullError(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
-    ...(full ? [] : ["  Details withheld."]),
+  // A turn without an answer says why. A full chat is named, with what to do; every other cause stays withheld.
+  const noAnswer = input.noAnswer; const full = noAnswer === undefined && isContextWindowFullError(input.message);
+  const headline = noAnswer === undefined ? ["  Turn failed."] : [`  Turn failed: ${noAnswer.detail}.`, `  ${noAnswer.fix}`];
+  const secondary = [
+    ...(full || noAnswer !== undefined ? [] : ["  Details withheld."]),
     `  State: ${formatFailureState(recovery.failure)}`
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
-    "  Turn failed.",
+    ...headline.flatMap((line) => wrapReceiptLine(line, columns)),
     ...(full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`]
-      : [input.answerCut === true ? `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`])
+      : input.answerCut === true ? [`  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}`]
+        : input.canRetry === false ? [] : [`  Use ${recovery.commands.previewRetry} to preview the last request.`])
       .flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
@@ -338,7 +346,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       content: input.content,
       ...(input.completionFileCheck !== undefined ? { completionFileCheck: input.completionFileCheck } : {}),
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
-      ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
+      ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}), ...(input.run.metadata?.contractVerification !== undefined ? { contractVerification: input.run.metadata.contractVerification } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(afterEdit !== undefined ? { commandsAfterLastEdit: afterEdit } : {}),
       runId: input.run.id,

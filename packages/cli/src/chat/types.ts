@@ -342,6 +342,8 @@ export interface ChatTurnRecord {
   readonly verifyGate?: RunOutput["verifyGate"];
   /** The shell commands run after the turn's last file-tool edit, from the tool log (chat/commands-after-edit.ts); absent when no file was edited. */
   readonly commandsAfterLastEdit?: ChatCommandsAfterEdit;
+  /** What the last deep verification check of a one-shot run said (`verdict`, and what failed): present only when one ran. */
+  readonly contractVerification?: JsonObject[string];
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured on a headless run. */
   readonly fusion?: ClthFusionTelemetry;
   /** Set when remote TrajectDB span ingest for this turn failed after retries. */

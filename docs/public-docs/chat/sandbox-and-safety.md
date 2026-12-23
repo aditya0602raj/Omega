@@ -128,7 +128,7 @@ A society checks them before each member call.
 
 Past a budget, it starts no further member and returns its members' finished work with the budget named (`session token budget`).
 
-`/cost` and `/usage` report spend so far, with society, task-tree, lane and delegated calls included.
+`/cost` and `/usage` report spend so far, with society, task-tree, lane, delegated and answer-check calls included.
 
 See [Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat).
 

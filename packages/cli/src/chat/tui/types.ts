@@ -657,7 +657,7 @@ export interface ChatTuiController {
   showDiff?(argv: readonly string[]): void;
   /** UI-G1 — `/undo`: reverse-apply the last turn's file edits (git apply -R). */
   undoEdits?(force?: boolean): void;
-  /** UI-G1 — `/redo`: re-apply the last undone turn's file edits. */
+  /** UI-G1 — `/redo`: re-apply the last undone turn's file edits, or put back the files the last `/rewind` restored. */
   redoEdits?(force?: boolean): void;
   /**
    * Phase V — schedule a prompt to run later/recurring (persisted, fires through onScheduledFire). A

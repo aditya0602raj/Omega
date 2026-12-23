@@ -876,7 +876,7 @@ Per-route budgeting and the error a router does not fall back past (`packages/co
 - the task-tree planner and direct nodes of `run_task_tree`;
 - each model response of a background or task-tree lane, a retried or cancelled run included;
 - `delegate_to_society`, `plan_task_tree` and `wide_research`;
-- the check after a file edit, `/btw`, `/plan`, `/compact` and agents started by a slash command.
+- the built-in answer check, `/btw`, `/plan`, `/compact` and agents started by a slash command.
 
 Stopped, failed and resent requests count what was reported: Anthropic reports the prompt first, others at the end.
 
