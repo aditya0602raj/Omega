@@ -20,6 +20,7 @@ import {
   type SwarmPressure,
 } from "@omega/core";
 import { swarmHubTarget } from "./omega-server-client.js";
+import { pathSegment } from "./path-segment.js";
 
 const USAGE =
   "Usage: omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]\n";
@@ -84,7 +85,7 @@ export async function swarmCommand(
       pools,
       demand: async (): Promise<SwarmPressure> => {
         const response = await fetchImpl(
-          `${swarmUrl}/swarm/v1/swarms/${encodeURIComponent(swarmId)}/demand`,
+          `${swarmUrl}/swarm/v1/swarms/${pathSegment(swarmId)}/demand`,
           {
             headers: { authorization: `Bearer ${token}` },
           },

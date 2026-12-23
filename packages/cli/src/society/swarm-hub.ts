@@ -13,6 +13,7 @@ import {
   type SwarmHubResult,
 } from "@omega/core";
 import { maskServerPostBody, OmegaServerHttpError } from "../omega-server-client.js";
+import { pathSegment } from "../path-segment.js";
 import { SseDecoder } from "../permission-watch.js";
 
 export interface SwarmPlannerTarget {
@@ -45,7 +46,7 @@ export async function connectSwarmHub(
   { fetchImpl = fetch, retryMs = 1_000 }: { fetchImpl?: typeof fetch; retryMs?: number } = {},
 ): Promise<SwarmDispatchHubClient> {
   const swarms = "/swarm/v1/swarms";
-  const swarm = `${swarms}/${encodeURIComponent(target.swarmId)}`;
+  const swarm = `${swarms}/${pathSegment(target.swarmId)}`;
   const lanes: Promise<unknown>[] = Array.from({ length: CALLS_AT_ONCE }, () => Promise.resolve());
   let calls = 0;
 
@@ -127,7 +128,7 @@ export async function connectSwarmHub(
         persist(
           () =>
             call(
-              `${swarm}/members/${encodeURIComponent(idempotencyKey)}/stop`,
+              `${swarm}/members/${pathSegment(idempotencyKey)}/stop`,
               target.operatorToken,
               {
                 reason: "the planner stopped waiting",
