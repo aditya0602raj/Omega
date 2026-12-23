@@ -26,7 +26,7 @@ import { ORCHESTRATION_OUTCOME_TOOL_NAME, orchestrationScriptGateRefusal } from 
 import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
 import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
 import { safeTuiDetailText, safeTuiErrorDetail } from "./error-safety.js";
-import { isGatewayInsufficientCreditsError } from "../gateway-billed-cost.js";
+import { isGatewayInsufficientCreditsError } from "../gateway-billed-cost.js"; import { hardBudgetTurnFailureLines } from "../hard-budget.js";
 
 export const UNKNOWN_MODEL_TURN_HEADLINE = "Message failed: that model isn't available.";
 export const SANDBOX_TURN_HEADLINE = "Message failed: the sandbox blocked this action.";
@@ -90,6 +90,8 @@ export function formatTuiTurnError(error: unknown): string {
       "[TUI-CREDITS-402]"
     ].join("\n");
   }
+  const capped = hardBudgetTurnFailureLines(error);
+  if (capped !== undefined) return [...capped, `[${TUI_TURN_CODE}]`].join("\n");
   const cause = causeText(error);
   const diagnostic = providerTurnDiagnostic(error);
   const addDiagnostic = (text: string): string => {

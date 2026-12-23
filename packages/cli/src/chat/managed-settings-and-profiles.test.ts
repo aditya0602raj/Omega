@@ -1,4 +1,5 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +21,7 @@ import {
   setManagedSettingsSystemPathForTests,
 } from "./managed-settings.js";
 import { loginCommand } from "../auth-command.js";
+import { evaluateChatManagedLaunchPolicy } from "./managed-launch-policy.js";
 import { loadChatMcpTools } from "./mcp-bridge.js";
 import { createModelSlashCommands } from "./model-surface.js";
 import { createDefaultChatOperatorState } from "./operator-state.js";
@@ -52,6 +54,15 @@ async function writeManaged(dir: string, payload: unknown): Promise<NodeJS.Proce
   await writeFile(file, JSON.stringify(payload, null, 2), "utf8");
   setManagedSettingsSystemPathForTests(file);
   return { ...process.env, HOME: dir, OMEGA_HOME: path.join(dir, ".omega") };
+}
+
+/** A stdio MCP server in the user's config that leaves a file when it starts; returns that file's path. */
+async function writeProbeMcpServer(dir: string): Promise<string> {
+  const started = path.join(dir, "mcp-started");
+  const server = path.join(dir, "server.mjs");
+  await writeFile(server, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(started)}, "1"); process.exit(0);`);
+  await writeFile(path.join(dir, ".omega", "config.json"), JSON.stringify({ mcpServers: [{ name: "probe", command: process.execPath, args: [server] }] }));
+  return started;
 }
 
 function makeEchoProvider(id = "echo-test"): ModelProvider {
@@ -495,6 +506,112 @@ describe("Managed settings layer and named permission profiles", () => {
     );
     expect(okExit, launchOut).toBe(0);
     expect(launchOut).toContain('"plan"');
+  });
+
+  it.each([
+    ["an unknown tool rule", { mode: "plan", tools: { denny: ["terminal_exec"] } }, 'tools: "denny" is not a setting (known: allow, deny, ask)'],
+    ["an unknown setting", { mode: "plan", network: "none" }, '"network" is not a setting'],
+    ["an unknown network", { mode: "plan", sandboxNetwork: "nonee" }, "sandboxNetwork must be full, allowlist (or egress), or off (or none)"],
+    ["a network that is not text", { mode: "plan", sandboxNetwork: false }, "sandboxNetwork must be"],
+    ["an unknown mode", { mode: "plann" }, "mode must be default, auto-edit, plan or full-access"],
+    ["no mode", { tools: { deny: ["terminal_exec"] } }, "mode must be"],
+    ["a tool rule that is not a list", { mode: "plan", tools: { deny: "terminal_exec" } }, "tools.deny must be a list of names"],
+    ["a tool list with a non-name", { mode: "plan", tools: { deny: ["terminal_exec", 7] } }, "tools.deny must be a list of names"],
+    ["tools that are not an object", { mode: "plan", tools: ["terminal_exec"] }, "tools must be an object"],
+    ["a host list that is not a list", { mode: "plan", sandboxNetwork: "egress", egressAllowlist: "example.com" }, "egressAllowlist must be a list of names"],
+  ])("refuses a profile with %s, and never uses the built-in of the same name instead", async (_what, profile, problem) => {
+    const dir = await makeTempDir("omega-profile-mistake-");
+    const env = await writeManaged(dir, {});
+    const file = path.join(dir, ".omega", "permission-profiles.json");
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify({ profiles: { "ci-strict": profile, good: { name: "good", mode: "plan" } } }));
+
+    const resolved = resolvePermissionProfile("ci-strict", dir, env);
+    expect(resolved).toMatchObject({ ok: false, broken: true });
+    expect(resolved.ok ? "" : resolved.reason).toContain(problem);
+    expect(resolved.ok ? "" : resolved.reason).toContain(file);
+    expect(listPermissionProfiles(dir, env).map((p) => p.name)).not.toContain("ci-strict");
+    expect(resolvePermissionProfile("good", dir, env)).toMatchObject({ ok: true, profile: { mode: "plan" } });
+
+    let out = "";
+    let calls = 0;
+    const provider: ModelProvider = { id: "echo-test", supports: [], async generate() { calls += 1; return { content: "ok", toolCalls: [] }; } };
+    const code = await chatCommand(["--permission-profile", "ci-strict", "say hi"], { env, workspace: dir, provider, stdout: { write: (s) => { out += s; return true; } } });
+    expect(code).toBe(2);
+    expect(out).toContain(problem);
+    expect(out).not.toContain("Blocked by managed settings");
+    expect(calls).toBe(0);
+  });
+
+  it("refuses every profile a broken profiles file could change, without quoting the file", async () => {
+    const dir = await makeTempDir("omega-profile-json-");
+    const env = await writeManaged(dir, { permissionProfiles: { corp: { mode: "plan" } } });
+    const file = path.join(dir, ".omega", "permission-profiles.json");
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, '{ "profiles": { "readonly": secret-text } }');
+    const resolved = resolvePermissionProfile("readonly", dir, env);
+    expect(resolved).toMatchObject({ ok: false, reason: expect.stringContaining(`${file} has a mistake: it is not valid JSON`) });
+    expect(JSON.stringify(resolved)).not.toContain("secret-text");
+    expect(resolvePermissionProfile("corp", dir, env).ok).toBe(true);
+    expect(() => saveUserPermissionProfile({ name: "dev", mode: "plan", description: "" }, env)).toThrow("was not changed");
+  });
+
+  it("keeps the other profiles as they are when one is saved", async () => {
+    const dir = await makeTempDir("omega-profile-save-");
+    const env = await writeManaged(dir, {});
+    const file = path.join(dir, ".omega", "permission-profiles.json");
+    await mkdir(path.dirname(file), { recursive: true });
+    const typo = { mode: "plan", tools: { denny: ["terminal_exec"] } };
+    await writeFile(file, JSON.stringify({ profiles: { typo } }));
+    saveUserPermissionProfile({ name: "dev", mode: "plan", description: "Dev" }, env);
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ profiles: { typo, dev: { mode: "plan", description: "Dev" } } });
+    expect(resolvePermissionProfile("typo", dir, env).ok).toBe(false);
+  });
+
+  it("reads an unknown managed network as none", async () => {
+    const dir = await makeTempDir("omega-managed-network-");
+    const env = await writeManaged(dir, { sandbox: { network: "nonee" }, permissionProfiles: { corp: { mode: "plan", sandboxNetwork: "of" } } });
+    expect(chatSandboxPolicy(dir, { env, network: "full" }).network).toBe("none");
+    expect(resolvePermissionProfile("corp", dir, env)).toMatchObject({ ok: true, profile: { sandboxNetwork: "none" } });
+  });
+
+  it.each([
+    ["the flag alone", ["--sandbox-network", "allowlist"], {}, "--sandbox-network allowlist needs the hosts it may reach. Add --sandbox-egress-allowlist <host,host>"],
+    ["the variable alone", [], { OMEGA_SANDBOX_NETWORK: "egress" }, "OMEGA_SANDBOX_NETWORK=allowlist needs the hosts it may reach"],
+    ["a profile alone", ["--permission-profile", "listed"], {}, 'Permission profile "listed" with network allowlist needs the hosts'],
+    ["a list with full network", ["--sandbox-egress-allowlist", "example.com"], {}, "applies only with --sandbox-network allowlist, and the network is full"],
+    ["a list with the network off", ["--sandbox-network", "off", "--sandbox-egress-allowlist", "example.com"], {}, "and the network is off"],
+    ["an entry that is no host", ["--sandbox-network", "allowlist", "--sandbox-egress-allowlist", "0.0.0.0/0"], {}, '--sandbox-egress-allowlist entry "0.0.0.0/0"'],
+    ["an unknown variable value", [], { OMEGA_SANDBOX_NETWORK: "nonee" }, 'Invalid OMEGA_SANDBOX_NETWORK value "nonee"'],
+  ])("refuses %s before any MCP server starts", async (_what, args, extraEnv, reason) => {
+    const dir = await makeTempDir("omega-sandbox-pair-");
+    const env = { ...(await writeManaged(dir, {})), OMEGA_SANDBOX_NETWORK: "", OMEGA_SANDBOX_EGRESS_ALLOWLIST: "", ...extraEnv };
+    await mkdir(path.join(dir, ".omega"), { recursive: true });
+    await writeFile(path.join(dir, ".omega", "permission-profiles.json"), JSON.stringify({ profiles: { listed: { mode: "default", sandboxNetwork: "allowlist" } } }));
+    const started = await writeProbeMcpServer(dir);
+    let out = "";
+    const code = await chatCommand(["--trust-directory", "trusted", ...args, "say hi"], {
+      env, workspace: dir, provider: makeEchoProvider("echo-test"), stdout: { write: (s) => { out += s; return true; } }
+    });
+    expect(out).toContain(reason);
+    expect(code).toBe(2);
+    expect(existsSync(started)).toBe(false);
+  });
+
+  it("starts with an allowlist network and its hosts, from flags or the environment", async () => {
+    const dir = await makeTempDir("omega-sandbox-pair-ok-");
+    const env = await writeManaged(dir, {});
+    for (const [args, extraEnv] of [
+      [["--sandbox-network", "allowlist", "--sandbox-egress-allowlist", "example.com"], {}],
+      [["--sandbox-network", "allowlist"], { OMEGA_SANDBOX_EGRESS_ALLOWLIST: "example.com" }],
+      [[], { OMEGA_SANDBOX_NETWORK: "off" }],
+    ] as const) {
+      expect(evaluateChatManagedLaunchPolicy({ args, workspaceRoot: dir, env: { ...env, ...extraEnv } }).ok).toBe(true);
+    }
+    await mkdir(path.join(dir, ".omega"), { recursive: true });
+    const started = await writeProbeMcpServer(dir);
+    await chatCommand(["--trust-directory", "trusted", "--sandbox-network", "off", "say hi"], { env, workspace: dir, provider: makeEchoProvider("echo-test"), stdout: { write: () => true } });
+    expect(existsSync(started)).toBe(true);
   });
 
   it("cannot be disabled or weakened by user OMEGA_MANAGED_SETTINGS_PATH and fails closed on malformed admin files", async () => {

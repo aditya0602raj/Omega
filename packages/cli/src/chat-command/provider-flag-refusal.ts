@@ -69,7 +69,8 @@ export function writeChatUnknownFlagRefusal(io: ChatCommandIo, unknown: readonly
  * word after `omega chat`), never by any of their text, then the flags the chat takes.
  */
 function chatOtherUnknownFlagsText(others: readonly string[], args: readonly string[]): string {
-  const positions = others.map((flag) => args.findIndex((token) => token === flag || token.startsWith(`${flag}=`)) + 1).filter((position) => position > 0);
+  const positions = others.map((flag) => args.findIndex((token, index) => token === flag || token.startsWith(`${flag}=`) || `${token} ${args[index + 1]}` === flag) + 1).filter((position) => position > 0);
+  if (positions.length === 0) return ""; // only a prompt that starts with a dash, which the next start names
   const supported = formatUnknownChatTuiFlagError(others).split("\n").find((line) => line.startsWith("Supported flags: ")) ?? "";
   return `omega chat did not start: it also does not take ${positions.map(codeWorkerUnrecognisedOption).join(", ")}.\n${supported}\n`;
 }

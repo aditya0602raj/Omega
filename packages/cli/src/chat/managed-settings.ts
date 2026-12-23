@@ -391,7 +391,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       rawConfine === "auto" || rawConfine === "required" || rawConfine === "off"
         ? rawConfine
         : undefined;
-    const network = normalizeSandboxNetworkPolicy(readString(rawSandbox, "network"));
+    const network = managedSandboxNetwork(ownField(rawSandbox, "network"));
     const egressAllowlist = readStringArray(rawSandbox, "egressAllowlist");
     sandbox = {
       ...(confineShell !== undefined ? { confineShell } : {}),
@@ -427,7 +427,7 @@ export function parseManagedSettingsObject(raw: unknown): {
         continue;
       }
       const description = readString(entry, "description");
-      const sandboxNetwork = normalizeSandboxNetworkPolicy(readString(entry, "sandboxNetwork"));
+      const sandboxNetwork = managedSandboxNetwork(ownField(entry, "sandboxNetwork"));
       const egressAllowlist = readStringArray(entry, "egressAllowlist");
       const profileTools = normalizeToolPolicy(ownField(entry, "tools"));
       map[key] = {
@@ -1259,6 +1259,12 @@ export function checkManagedModePolicy(
     };
   }
   return { allowed: true };
+}
+
+/** An administrator's network setting. A value that is none of the known names is `none`, never no policy at all. */
+function managedSandboxNetwork(raw: unknown): SandboxNetworkPolicy | undefined {
+  if (raw === undefined) return undefined;
+  return (typeof raw === "string" ? normalizeSandboxNetworkPolicy(raw) : undefined) ?? "none";
 }
 
 /**

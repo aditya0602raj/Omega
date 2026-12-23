@@ -170,7 +170,7 @@ export async function warnOnly(maxRunUsd: number) {
 1. No output limit is sent, and `usage` carries no `costUsd`.
 2. One event per call over the cap, with `limit`, `projected` and `reason` in its `data`.
 
-**In the terminal chat.** `--cost-budget-usd <n>` warns only ([details](../../production/cost-and-budgets.md#costs-in-the-terminal-chat)); `--max-budget-usd <n>` enforces a hard USD cap across lead, delegates, verifiers and retries (exit 3; refuses unpriced routes).
+**In the terminal chat.** `--cost-budget-usd <n>` warns only ([details](../../production/cost-and-budgets.md#costs-in-the-terminal-chat)); `--max-budget-usd <n>` enforces a hard USD cap across lead, delegates, verifiers and retries (line mode exits 3, the full-screen terminal stays open and makes no more calls; refuses unpriced routes).
 
 <details><summary>Source</summary>
 

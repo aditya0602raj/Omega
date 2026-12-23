@@ -14,7 +14,7 @@ export function customProviderOptions(
     return {
       vendor: p.id,
       label: p.label,
-      defaultModel: p.defaultModel,
+      defaultModel: p.defaultModel ?? "",
       configured,
       via,
     } satisfies TuiModelOption;

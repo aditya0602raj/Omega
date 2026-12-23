@@ -13,7 +13,7 @@ import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, autoCompactionThresholdsFor, chatAutoCompactEnabled, compactionKeepRecentTurnsFor, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
   formatAutoCompactConsentPrompt, formatAutoCompactFailedNote, formatAutoCompactForecastIntro
 } from "./chat/auto-compaction.js";
-import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { overlaySessionVendor } from "./connect/model-registry-overlay.js";
+import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { overlaySessionVendor } from "./connect/model-registry-overlay.js"; import { oneShotOutputCeiling } from "./max-output-tokens.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
 import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner, runWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine } from "./chat/scheduler.js";
@@ -911,13 +911,13 @@ async function runChatCommand(
       writeOut(io, "⚠ FULL-ACCESS mode: every tool call is auto-approved (from chat config). Use only for trusted, sandboxed, or supervised runs.\n");
     }
   }
-  let hardBudget: ChatHardBudgetController | undefined;
+  let hardBudget: ChatHardBudgetController | undefined; const overlayVendor = overlaySessionVendor(chatVendor ?? chatProviderBackendId(valueAfter(cfgArgs, "--backend"))); // the provider this session's models.json entries (price, window, limits) are filed under
   if (hardBudgetFlag.budgetUsd !== undefined) {
     const pricingCheck = checkHardBudgetRoutePricing({
       budgetUsd: hardBudgetFlag.budgetUsd,
       providerId: activeProviderId,
       model,
-      route: startupProvider.route
+      route: startupProvider.route, overlayVendor
     });
     if (!pricingCheck.ok) {
       if (json) {
@@ -930,7 +930,7 @@ async function runChatCommand(
     }
     hardBudget = createChatHardBudgetController({
       budgetUsd: hardBudgetFlag.budgetUsd,
-      getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route })
+      getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route, overlayVendor })
     });
   }
   const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = {
@@ -956,7 +956,7 @@ async function runChatCommand(
   // same records; a call sent outside every turn and side task still reaches the session.
   let countUnownedCall: ((call: ModelCallRecord) => void) | undefined;
   const modelCalls = createModelCallMeter({
-    getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route }),
+    getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route, overlayVendor }),
     beforeCall: (pricing) => hardBudget?.beforeCall(pricing),
     onCall: (call, pricing) => hardBudget?.recordCall(call, pricing),
     onUnowned: (call) => countUnownedCall?.(call),
@@ -967,7 +967,7 @@ async function runChatCommand(
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
-      getProviderId: () => activeProviderId,
+      getProviderId: () => activeProviderId, maxOutputTokens: launchMaxOutputTokens,
       forwardLimits: chatAutoCompactEnabled(args, io.env ?? process.env)
     });
   };
@@ -1533,7 +1533,7 @@ async function runChatCommand(
           const priced = priceChatTurn({
             providerId: activeProviderId,
             usage,
-            model: targetModel,
+            model: targetModel, overlayVendor,
             ...(activeProvider.route !== undefined ? { route: activeProvider.route } : {})
           });
           if (priced?.usd !== undefined) return { usd: priced.usd };
@@ -1931,7 +1931,8 @@ async function runChatCommand(
       providerId: attribution?.providerId ?? activeProviderId,
       usage,
       model: attribution?.model ?? model,
-      route: attribution?.route ?? activeProvider.route
+      route: attribution?.route ?? activeProvider.route,
+      overlayVendor: attribution === undefined || attribution.providerId === activeProviderId ? overlayVendor : attribution.overlayVendor
     }),
     billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals (thinking tokens included)
     ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
@@ -2396,7 +2397,7 @@ async function runChatCommand(
       writeOut(io, `\n  ${budgetErr.message}\n`);
     }
   };
-  const overlayVendor = overlaySessionVendor(chatVendor ?? chatProviderBackendId(valueAfter(cfgArgs, "--backend"))); const compactionMonitor = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor)), () => autoCompactionThresholdsFor(model, overlayVendor)); // thresholds and kept turns: the model registry overlay for this session's provider (line mode never changes it), else 70/90
+  const compactionMonitor = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor)), () => autoCompactionThresholdsFor(model, overlayVendor)); // thresholds and kept turns: the model registry overlay for this session's provider (line mode never changes it), else 70/90
   let pendingLaunchAttachments: readonly ChatAttachmentRef[] = launchAttachments;
   for await (const { rawLine, origin } of chatTurnLines) {
     // Buffered stdin may still yield lines while the interrupted terminal write is draining.
@@ -2810,7 +2811,7 @@ async function runChatCommand(
     const oneShotPidController = oneShot
       ? new PidBudgetController(
           resolvePidBudgetControllerOptionsFromEnv(io.env ?? process.env, {
-            headlessAutonomous: true,
+            ...oneShotOutputCeiling(io.env ?? process.env, lineInnerProvider), headlessAutonomous: true,
             autonomousExecutionAdvisory: operatorState.permissionMode === "full-access",
             ...(verifyGateSetting === "off" ? { maxFinalVerificationChecks: 0 } : {})
           })

@@ -95,7 +95,7 @@ export async function providersCommand(
     io.registry ??
     (await catalogBackedRegistry({ env, ...(io.cacheDir !== undefined ? { cacheDir: io.cacheDir } : {}) }))
       .registry;
-  const sub = args[0] ?? "list"; const custom = await customProviderCommand(args, io); if (custom !== undefined) return custom; // add --openai-compatible · discover · remove <custom id>
+  const sub = args[0] ?? "list"; const custom = await customProviderCommand(args, io, registry); if (custom !== undefined) return custom; // add --openai-compatible · discover · remove <custom id>
 
   // `--help` is a help request, not an unknown subcommand: render the inventory and exit 0.
   if (sub === undefined || sub === "help" || sub === "--help" || sub === "-h") {
@@ -107,7 +107,7 @@ export async function providersCommand(
     case "list":
       return await listAccounts({ args, store, env, write, json: args.includes("--json") });
     case "catalog":
-      return catalog({ args, registry, write, json: args.includes("--json") });
+      return catalog({ args, registry, env, write, json: args.includes("--json") });
     case "add":
       return await addAccount({ args, store, registry, write, warn, io });
     case "edit":
@@ -193,7 +193,7 @@ async function listAccounts(input: {
 
 function catalog(input: {
   readonly args: readonly string[];
-  readonly registry: ModelRegistry;
+  readonly registry: ModelRegistry; readonly env: NodeJS.ProcessEnv;
   readonly write: (line: string) => void;
   readonly json: boolean;
 }): number {
@@ -203,14 +203,14 @@ function catalog(input: {
   }
   // The filter is the first POSITIONAL after `catalog`: taking args[1] blindly made `catalog --json`
   // filter on a provider named "--json" and print [] (MZ-08).
-  const only = input.args.slice(1).find((arg) => !arg.startsWith("-"));
+  const only = input.args.slice(1).find((arg) => !arg.startsWith("-")); const custom = only === undefined ? customCatalog(input.env) : { entries: [], lines: [] };
   const providers = input.registry
     .listProviders()
     .filter((provider) => only === undefined || provider.id === input.registry.providerId(only));
   if (input.json) {
     input.write(
       JSON.stringify(
-        providers.map((provider) => ({
+        [...providers.map((provider) => ({
           id: provider.id,
           label: provider.label,
           aliases: provider.aliases,
@@ -225,7 +225,7 @@ function catalog(input: {
             modelAllowlist: endpoint.modelAllowlist
           })),
           models: input.registry.listModelIds(provider.id)
-        })),
+        })), ...custom.entries],
         null,
         2
       )
@@ -244,7 +244,7 @@ function catalog(input: {
       if (models.length > 0) input.write(`        models: ${shown}${more}`);
     }
   }
-  return 0;
+  for (const line of custom.lines) input.write(line); return 0;
 }
 
 async function addAccount(input: {
@@ -503,7 +503,7 @@ function capabilities(input: {
 }): number {
   const raw = input.args[1];
   if (raw === undefined) {
-    input.warn("Usage: omega provider capabilities <provider>/<endpoint>/<model>");
+    input.warn("Usage: omega provider capabilities <provider>/<model> (or <provider>/<endpoint>/<model>) [--json]");
     return 1;
   }
   const parsed = parseModelRef(raw, {
@@ -578,7 +578,7 @@ async function check(input: {
   const raw = input.args.slice(1).find((arg) => !arg.startsWith("--"));
   const live = input.args.includes("--live");
   if (raw === undefined) {
-    input.warn("Usage: omega provider check <provider>/<endpoint>/<model> [--live]");
+    input.warn("Usage: omega provider check <provider>/<model> (or <provider>/<endpoint>/<model>) [--live]");
     return 1;
   }
   const parsed = parseModelRef(raw, {
@@ -586,7 +586,7 @@ async function check(input: {
     endpointIds: (providerId) => input.registry.endpointIds(providerId)
   });
   if (parsed.kind !== "ref") {
-    input.warn(`"${maskEchoedSpan(raw)}" is not a qualified model reference.`);
+    input.warn(parsed.kind === "error" ? parsed.message : `"${maskEchoedSpan(raw)}" is a bare model id. Qualify it: <provider>/<model> or <provider>/<endpoint>/<model>.`);
     return 1;
   }
   const resolution = await resolveModelSelection({
@@ -662,12 +662,13 @@ async function check(input: {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
+import { customCatalog, customProviderRefCommand } from "./custom-provider-refs.js";
 import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";
 
-/** `omega providers add --openai-compatible …`, `discover <id>` and `remove <custom id>`: the model registry overlay's providers. */
-async function customProviderCommand(args: readonly string[], io: ProvidersCommandIo): Promise<number | undefined> {
+/** The commands on a provider the person added: `add --openai-compatible …`, `discover`, `remove`, and `check`, `capabilities`, `catalog` of one. */
+async function customProviderCommand(args: readonly string[], io: ProvidersCommandIo, registry: ModelRegistry): Promise<number | undefined> {
   const registryIo = { stdout: io.stdout, ...(io.stderr !== undefined ? { stderr: io.stderr } : {}), ...(io.env !== undefined ? { env: io.env } : {}), ...(io.store !== undefined ? { store: io.store } : {}), ...(io.readStdin !== undefined ? { readStdin: io.readStdin } : {}) };
-  return isProvidersRegistryInvocation(args, registryIo) ? await providersRegistryCommand(args, registryIo) : undefined;
+  return isProvidersRegistryInvocation(args, registryIo) ? await providersRegistryCommand(args, registryIo) : await customProviderRefCommand(args, { ...registryIo, registry });
 }
 
 /** `{ custom: [...] }` for `omega providers list --json` when models.json defines providers; `{}` otherwise (the shape is unchanged). */

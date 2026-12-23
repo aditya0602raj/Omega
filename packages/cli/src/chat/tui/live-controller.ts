@@ -510,11 +510,11 @@ import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionMode
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
 import { checkManagedModePolicy, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js";
-import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
+import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js"; import { resolvePositiveIntLaunchOption } from "../atif-trajectory.js"; import { holdToMaxOutputTokens } from "../../max-output-tokens.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { createChatReasoningEffortProvider } from "../reasoning-effort-provider.js";
-import { checkHardBudgetRoutePricing, createChatHardBudgetController, parseMaxBudgetUsdFlag, type ChatHardBudgetController } from "../hard-budget.js";
+import { checkHardBudgetRoutePricing, createChatHardBudgetController, createSchedulesPausedAtCap, parseMaxBudgetUsdFlag, type ChatHardBudgetController } from "../hard-budget.js";
 import {
   chatEffortRouteFor,
   chatEffortStartNotice,
@@ -5194,7 +5194,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // The repo's `.omega` stores are read only in a trusted folder (`workspaceOmegaStoresTrusted`, read fresh). In any
   // other folder the scheduler holds this session's own schedules only, and it is rebuilt when the answer changes.
   const omegaStoresTrusted = (): boolean => workspaceOmegaStoresTrusted({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env });
-  let schedulerBuiltTrusted = false;
+  let schedulerBuiltTrusted = false; const schedulesPausedAtCap = createSchedulesPausedAtCap(() => tuiHardBudget, () => getScheduler().list(), () => handlers);
   const getScheduler = (): SchedulerService => {
     const trustedNow = omegaStoresTrusted();
     if (schedulerService === undefined || trustedNow !== schedulerBuiltTrusted) {
@@ -5756,7 +5756,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     return chooseLocalServerModel(probe, modelId, "pick it again");
   };
   let tuiHardBudget: ChatHardBudgetController | undefined;
-  const tuiHardBudgetFlag = parseMaxBudgetUsdFlag(options.args);
+  const tuiHardBudgetFlag = parseMaxBudgetUsdFlag(options.args); const launchMaxOutputTokens = resolvePositiveIntLaunchOption(options.args, "--max-output-tokens", controllerEnv, ["OMEGA_MAX_OUTPUT_TOKENS"]);
   // Every model call this session makes is counted here, once. `/cost`, the session budgets and the hard cap read the
   // same records; a call sent outside every turn and side task still reaches the session.
   const meterCallsOn = (getContext: ModelCallMeterOptions["getContext"]) => createModelCallMeter({
@@ -5765,7 +5765,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     onCall: (call, pricing) => tuiHardBudget?.recordCall(call, pricing),
     onUnowned: (call) => sessionSpendFn()?.add(call.usage, "side", modelCallChild(call.agentId, call)),
   });
-  const modelCalls = meterCallsOn(() => ({ providerId: activeProviderId, model, route: liveProvider?.route }));
+  const modelCalls = meterCallsOn(() => ({ providerId: activeProviderId, model, route: liveProvider?.route, overlayVendor: overlayVendor() }));
   const decorateReasoningProvider = (provider: ModelProvider): ModelProvider =>
     createChatReasoningEffortProvider(modelCalls.wrapProvider(provider), {
       getEffort: () => effortFn(),
@@ -5819,8 +5819,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     return prepared;
   };
   /**
-   * The held-secret admission gate, transport retry and operation deadline every physical model call of the session
-   * takes. `fresh` must be a wrapper this session owns: the gate is installed on it in place, so its existing
+   * The held-secret admission gate, `--max-output-tokens`, transport retry and operation deadline every physical model
+   * call of the session takes. `fresh` must be a wrapper this session owns: the gate is installed on it in place, so its existing
    * metadata/capability projection is unchanged.
    */
   const guardLiveProvider = (fresh: ModelProvider): ModelProvider => {
@@ -5828,13 +5828,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const generate = fresh.generate;
     fresh.generate = async (request) => {
       assertControllerHeldAdmission();
-      return heldAdmissionApply(generate, fresh, [request]);
+      return heldAdmissionApply(generate, fresh, [holdToMaxOutputTokens(request, launchMaxOutputTokens)]);
     };
     const stream = fresh.stream;
     if (stream !== undefined) {
       fresh.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
         assertControllerHeldAdmission();
-        yield* heldAdmissionApply(stream, fresh, [request]) as AsyncIterable<ModelStreamEvent>;
+        yield* heldAdmissionApply(stream, fresh, [holdToMaxOutputTokens(request, launchMaxOutputTokens)]) as AsyncIterable<ModelStreamEvent>;
       };
     }
     const retrying =
@@ -6366,14 +6366,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             budgetUsd: tuiHardBudgetFlag.budgetUsd,
             providerId: activeProviderId,
             model,
-            route: rt.provider.route
+            route: rt.provider.route, overlayVendor: overlayVendor()
           });
           if (!check.ok) {
             throw new Error(check.message);
           }
           tuiHardBudget = createChatHardBudgetController({
             budgetUsd: tuiHardBudgetFlag.budgetUsd,
-            getContext: () => ({ providerId: activeProviderId, model, route: liveProvider?.route })
+            getContext: () => ({ providerId: activeProviderId, model, route: liveProvider?.route, overlayVendor: overlayVendor() })
           });
         }
         const startupProvider = prepareLiveProvider(rt.provider);
@@ -7848,7 +7848,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // MA-N6-b: priced by how the route is billed (a subscription login unpriced, `--backend gateway` at the cost
           // the gateway reported), and an unpriced turn is counted with the reason it has none, so `/cost` prints
           // "(N turns unpriced)" beside the dollars and its record carries `unpricedTurns` and `reason`.
-          const turnCost: ModelCallsCost | undefined = cost ?? priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route });
+          const turnCost: ModelCallsCost | undefined = cost ?? priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route, overlayVendor: overlayVendor() });
           if (turnCost !== undefined) addModelCallsCost(sessionCost, turnCost);
           recordChatCacheUsage(sessionCost, usage, {
             model,
@@ -7971,7 +7971,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             providerId: attribution?.providerId ?? activeProviderId,
             usage,
             model: attribution?.model ?? model,
-            route: attribution?.route ?? liveProvider?.route
+            route: attribution?.route ?? liveProvider?.route,
+            overlayVendor: attribution === undefined || attribution.providerId === activeProviderId ? overlayVendor() : attribution.overlayVendor
           }),
           billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals and price
           ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
@@ -8014,7 +8015,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           //
           // GATE-CMP-018 residual — the pricing lives in ONE place (`chat/turn-cost.ts`); F-L03-04 made it read the
           // provider id (a regional Vertex AI rate) and its declared route (that vendor's own price, never another's).
-          const turnCost: ModelCallsCost | undefined = cost ?? priceChatTurn({ providerId: activeProviderId, usage: runUsage, model, route: liveProvider?.route });
+          const turnCost: ModelCallsCost | undefined = cost ?? priceChatTurn({ providerId: activeProviderId, usage: runUsage, model, route: liveProvider?.route, overlayVendor: overlayVendor() });
           const turnCostUsd = turnCost?.usd !== undefined || sidePrice.usd !== undefined ? (turnCost?.usd ?? 0) + (sidePrice.usd ?? 0) : undefined;
           const unpricedReason = turnCost?.unpricedReason ?? sidePrice.unpricedReason;
           const turnTokens = usageTokenCount(usage);
@@ -8484,11 +8485,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // models.json (a user's or a trusted project's) names this model, so the managed policy decides as for /model.
             const refused = managedModelRefusal(options.io.env ?? process.env, resolved.rebind.model, resolved.rebind.vendor);
             if (refused !== undefined) return { refused };
-            // A fresh provider for this summary only: gated and retried like every live call, but never the session's
+            // A fresh provider for this summary only: gated, capped and retried like every live call, but never the session's
             // route (no /effort or /fast bookkeeping, and no reasoning level chosen for the active model). Its calls are
             // counted like every other, at this model's price.
-            const { model: fastModel, provider: fast, providerId } = resolved.rebind;
-            const fastCalls = meterCallsOn(() => ({ providerId, model: fastModel, route: fast.route }));
+            const { model: fastModel, provider: fast, providerId, vendor } = resolved.rebind;
+            const fastCalls = meterCallsOn(() => ({ providerId, model: fastModel, route: fast.route, overlayVendor: overlaySessionVendor(vendor) }));
             return { model: fastModel, provider: guardLiveProvider(fastCalls.wrapProvider(fast)) };
           },
           // /status, /config and /doctor read the route a live /model switch committed, not the startup --backend.
@@ -9623,7 +9624,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const markScheduleSurfaceAlive = createScheduleSurfaceBeaconWriter({ workspaceRoot: options.workspaceRoot, surface: "tui" });
           schedulerTimer = setInterval(() => {
             markScheduleSurfaceAlive(Date.now());
-            try { getScheduler().tick(); } catch { /* a bad task must not crash chat */ }
+            if (schedulesPausedAtCap()) return; try { getScheduler().tick(); } catch { /* a bad task must not crash chat */ }
             void getScheduler().tickMonitors().catch(() => undefined); // monitor probes are async + best-effort
           }, 2_000);
           if (typeof schedulerTimer.unref === "function") schedulerTimer.unref(); // don't keep the process alive
@@ -15548,7 +15549,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     fireSchedulerEvent(name: string) {
-      return getScheduler().fireEvent(name);
+      return schedulesPausedAtCap() ? [] : getScheduler().fireEvent(name);
     },
     // Phase MCP 3b — persist an MCP server secret (keyed by env var) to the governed 0600 store. The value is
     // never echoed/logged here; it's injected into the matching server's spawn env on the next start.

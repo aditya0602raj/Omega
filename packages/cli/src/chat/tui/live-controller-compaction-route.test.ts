@@ -1,6 +1,6 @@
 /**
  * A compaction fast tier (`compaction.fastModel` in models.json) sends the summary to a second model. That call is a
- * live model call like any other: it takes the session's held-secret admission gate.
+ * live model call like any other: it takes the session's held-secret admission gate and its `--max-output-tokens`.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
@@ -49,6 +49,7 @@ async function createController(
     model: "route-local-model",
     fast: "route-local-fast",
   },
+  launchArgs: readonly string[] = [],
 ) {
   const root = await mkdtemp(path.join(tmpdir(), "omega-tui-compaction-route-"));
   const workspaceRoot = path.join(root, "ws");
@@ -82,6 +83,8 @@ async function createController(
   const models: string[] = [];
   /** The models asked to write a summary, and what the next calls do. */
   const summaries: string[] = [];
+  /** The output limit each call carried, by model. */
+  const outputLimits: { readonly model: string; readonly limit: number | undefined }[] = [];
   const billed: { readonly model: string; readonly input: number }[] = [];
   const route = {
     promptTokens: 12,
@@ -91,8 +94,14 @@ async function createController(
   };
   const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
     const body = String(init?.body ?? "{}");
-    const model = String((JSON.parse(body) as { model?: unknown }).model);
+    const sent = JSON.parse(body) as {
+      readonly model?: unknown;
+      readonly max_tokens?: number;
+      readonly max_completion_tokens?: number;
+    };
+    const model = String(sent.model);
     models.push(model);
+    outputLimits.push({ model, limit: sent.max_tokens ?? sent.max_completion_tokens });
     const summary = body.includes("Summarize the conversation so far");
     if (summary) summaries.push(model);
     const content =
@@ -131,7 +140,15 @@ async function createController(
         OPENROUTER_API_KEY: "test-key",
       } as NodeJS.ProcessEnv,
     },
-    args: ["--backend", chat.backend, "--model", chat.model, "--no-society-auto", "--lean"],
+    args: [
+      "--backend",
+      chat.backend,
+      "--model",
+      chat.model,
+      "--no-society-auto",
+      "--lean",
+      ...launchArgs,
+    ],
     workspaceRoot,
   });
   started.push({ controller, root });
@@ -148,7 +165,7 @@ async function createController(
       ).toBe(true),
     { timeout: 20_000 },
   );
-  return { controller, c, models, summaries, billed, route, root };
+  return { controller, c, models, summaries, outputLimits, billed, route, root };
 }
 
 async function compact(
@@ -275,6 +292,16 @@ describe("/compact on a configured fast tier", () => {
       how === "/compact"
         ? await compact(session.controller, session.c)
         : await foldAutomatically(session);
+
+    it("holds the fast model's summary to --max-output-tokens, like every other call", async () => {
+      const session = await createController([], undefined, ["--max-output-tokens", "200"]);
+      const out = await fold(session);
+      expect(session.summaries, out).toEqual(["route-local-fast"]);
+      expect(session.outputLimits.filter((call) => call.model === "route-local-fast")).toEqual([
+        { model: "route-local-fast", limit: 200 },
+      ]);
+      for (const { limit } of session.outputLimits) expect(limit).toBeLessThanOrEqual(200);
+    }, 120_000);
 
     it("asks the fast model when the managed policy allows it", async () => {
       const session = await createController();

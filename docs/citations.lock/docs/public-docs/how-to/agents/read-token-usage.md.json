@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/agents/read-token-usage.md": {
       "packages/cli/src/chat/turn-cost.ts:154-220": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
-      "packages/cli/src/chat/turn-cost.ts:235-282": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "3128540507d9" }],
+      "packages/cli/src/chat/turn-cost.ts:238-302": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "d519bc241d54" }],
       "packages/core/src/bedrock-converse-answer.ts:192-218": [{ "text": "/**", "sha": "03839dd64d7f" }],
       "packages/core/src/model-list-prices.ts:105-260": [{ "text": "/**", "sha": "d5f0d66ebee6" }],
       "packages/core/src/models.ts:8790-8857": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "4c488d3d502f" }],

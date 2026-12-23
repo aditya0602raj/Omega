@@ -58,14 +58,7 @@ export function withProviderId(provider: ModelProvider, id: string | undefined):
   return { id, provider: wrapProvider(provider, id, (request) => request) };
 }
 
-/** `--max-output-tokens`: a whole number from 1 up, or the reason it is not one. */
-export function parseMaxOutputTokens(value: string | undefined): { readonly ok: true; readonly tokens?: number } | { readonly ok: false; readonly message: string } {
-  if (value === undefined) return { ok: true };
-  if (!/^[1-9][0-9]{0,8}$/u.test(value.trim())) {
-    return { ok: false, message: `--max-output-tokens needs a whole number of tokens from 1 up, not ${JSON.stringify(value)}.` };
-  }
-  return { ok: true, tokens: Number(value.trim()) };
-}
+export { parseMaxOutputTokens } from "./max-output-tokens.js";
 
 /**
  * The provider with every call's `maxOutputTokens` held at or below `cap`. A free-tier vendor limits

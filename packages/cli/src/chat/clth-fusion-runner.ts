@@ -42,7 +42,7 @@ import {
 } from "@omega/core";
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { gatewayCostRecordingFetch, resolveGatewayDefaultMaxOutputTokens } from "./gateway-billed-cost.js";
-import { OFFLINE_ECHO_PROVIDER_ID } from "./omega-runtime.js";
+import { OFFLINE_ECHO_PROVIDER_ID } from "./omega-runtime.js"; import { oneShotOutputCeiling } from "../max-output-tokens.js";
 
 export interface RunClthFusionPhase2Input {
   readonly oneShot: boolean;
@@ -270,6 +270,7 @@ export async function executeClthFusionPhase2(
 
     fusionPid = new PidBudgetController(
       resolvePidBudgetControllerOptionsFromEnv(input.env, {
+        ...oneShotOutputCeiling(input.env, baseProvider),
         headlessAutonomous: true,
         autonomousExecutionAdvisory: input.fullAccess,
         ...(decision.allocatedBudgetMs !== undefined

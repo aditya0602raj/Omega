@@ -35,12 +35,12 @@ export function chatUnknownBackendText(args: readonly string[], io: ChatCommandI
     // An unreadable config names no backend; the chat's own start reports it.
   }
   const cfgArgs = augmentArgsWithConfig(args, config);
-  const backend = valueAfter(cfgArgs, "--backend");
+  const backend = valueAfter(cfgArgs, "--backend"); const shadowed = shadowedProviderRefusal(backend, valueAfter(cfgArgs, "--model"), env); if (shadowed !== undefined) return `omega chat did not start: ${shadowed}\n`;
   if (backend === undefined || backend.trim() === "" || backend.startsWith("-") || isChatBackendName(backend, env)) return undefined;
   const model = valueAfter(cfgArgs, "--model");
   if (model !== undefined && model.toLowerCase().startsWith(`${chatProviderBackendId(backend)}/`)) return undefined;
   const saved = valueAfter(args, "--backend") === undefined;
-  return `${unknownBackendMessage({ lead: LEAD, typed: backend, env, ...(saved ? { source: SAVED_SOURCE, notShown: SAVED_NOT_SHOWN } : {}), hint: HINT })}\n`;
+  return `${unknownBackendMessage({ lead: LEAD, typed: backend, env, projectRoot: workspaceRoot, ...(saved ? { source: SAVED_SOURCE, notShown: SAVED_NOT_SHOWN } : {}), hint: HINT })}\n`;
 }
 
 /** Writes {@link chatUnknownBackendText} and returns exit code 2 when it applies, else `undefined` (the start goes on). */
@@ -58,3 +58,4 @@ export function refuseUnknownChatBackend(args: readonly string[], io: ChatComman
   }
   return UNKNOWN_PROVIDER_EXIT_CODE;
 }
+import { shadowedProviderRefusal } from "../connect/model-registry-problem.js"; // last, so no line the docs cite moves

@@ -11,6 +11,7 @@ import {
   canonicalChatEffortMode,
   type ChatNativeReasoningEffort
 } from "./operator-effort.js";
+import { holdToMaxOutputTokens } from "../max-output-tokens.js";
 import { chatModelEffortProfile, fitEffortToProfile, openAiAuthModeFromProvider, type ChatEffortRoute } from "./model-effort-profile.js";
 
 export interface ChatReasoningEffortProviderOptions {
@@ -43,6 +44,8 @@ export interface ChatReasoningEffortProviderOptions {
    * limits and context fitting matches a chat started with folds off.
    */
   readonly forwardLimits?: boolean;
+  /** The session's `--max-output-tokens`: every call is held at or below it, and a call that asks for less keeps its ask. */
+  readonly maxOutputTokens?: number | undefined;
 }
 
 export function createChatReasoningEffortProvider(
@@ -72,7 +75,7 @@ export function createChatReasoningEffortProvider(
   };
   const withEffort = (request: ModelRequest): ModelRequest => {
     const current = route();
-    const sped = withSpeed(request, current);
+    const sped = withSpeed(holdToMaxOutputTokens(request, options.maxOutputTokens), current);
     if (sped.reasoningEffort !== undefined && options.overrideExplicitRequestEffort !== true) {
       return sped;
     }

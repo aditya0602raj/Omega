@@ -5,7 +5,7 @@ import { formatWorkspaceLaunchRefusal, launchFlagValue, workspaceLaunchFlagProbl
 import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatRefusal } from "../chat/chat-user-id.js";
 import { CHAT_INITIATOR_FLAGS, chatInitiatorLaunchRefusal } from "../chat/run-initiator.js";
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
-import { hasEmptyChatPromptArgument } from "./launch-args.js";
+import { hasEmptyChatPromptArgument } from "./launch-args.js"; import { parseMaxOutputTokens } from "../max-output-tokens.js";
 import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
 import { workspaceRootLaunchError } from "../chat/workspace-root.js";
 
@@ -101,22 +101,57 @@ const REJECTED_SPEND_FLAGS: ReadonlySet<string> = new Set([
 /** Flags that chat actually honors (excludes rejected `--spend-*` flags routed to spend-cap-guard). */
 const CHAT_TUI_SUPPORTED_FLAGS: readonly string[] = CHAT_TUI_KNOWN_FLAGS.filter((f) => !REJECTED_SPEND_FLAGS.has(f));
 
-function valuedOrchestrationToggle(token: string): string | undefined {
-  const equals = token.indexOf("=");
-  if (equals < 0) return undefined;
-  const flag = token.slice(0, equals);
-  return ORCHESTRATION_TOGGLE_FLAGS.includes(flag) ? flag : undefined;
+/**
+ * The on/off flag that `token` gives a value to, or `undefined`. `token` is one {@link unknownChatTuiFlags}
+ * reports: `--plain=true`, or `--plain false` for a flag followed by the word. Chat reads an on/off flag only
+ * bare, so a value would be dropped (or join the prompt) and the setting would not be what was typed.
+ */
+function valuedOnOffFlag(token: string): string | undefined {
+  const flag = /^(--[^=\s]+)(?:=| (?:true|false)$)/iu.exec(token)?.[1];
+  return flag !== undefined && CHAT_TUI_BOOL_FLAGS.includes(flag) ? flag : undefined;
 }
 
-/** `--flag` tokens in argv that the chat launch does not honor (values of known value-flags skipped); `env` admits harness flags. */
+/** Short names other tools use, and the chat flag each one means. */
+const CHAT_TUI_SHORT_FLAG_FOR: Readonly<Record<string, string>> = {
+  "-m": "--model", "-b": "--backend", "-c": "--continue", "-s": "--session",
+};
+
+/** Text shown for a refused argument that starts with one dash and holds spaces: it is a prompt, not a flag. */
+const DASHED_PROMPT = "-<text>";
+
+/**
+ * A one-dash argument chat does not read, as {@link unknownChatTuiFlags} reports it, or `undefined`. Chat takes
+ * `-p <prompt>` and `-h`; a lone `-` keeps its place. Anything else was dropped and its value joined the prompt.
+ */
+function unknownShortFlag(token: string): string | undefined {
+  if (!/^-[^-]/u.test(token) || token === "-p" || token === "-h") return undefined;
+  return /\s/u.test(token) ? DASHED_PROMPT : token.replace(/=.*$/su, "");
+}
+
+/** What to type instead of a refused one-dash argument, or `undefined` for a `--flag`. */
+function shortFlagAdvice(token: string): string | undefined {
+  if (!/^-[^-]/u.test(token)) return undefined;
+  const meant = token === "-p" ? "-p \"<prompt>\"" : token === DASHED_PROMPT ? undefined : CHAT_TUI_SHORT_FLAG_FOR[token] ?? suggestChatTuiFlag(token);
+  return `${meant === undefined ? "" : `did you mean ${meant}? `}A prompt that starts with - goes after --, as in omega chat -- "- milk".`;
+}
+
+/**
+ * `--flag` tokens in argv that the chat launch does not honor (values of known value-flags skipped); `env` admits
+ * harness flags. An on/off flag with a value ({@link valuedOnOffFlag}) and a one-dash argument ({@link unknownShortFlag}) are
+ * among them.
+ */
 export function unknownChatTuiFlags(args: readonly string[], env?: NodeJS.ProcessEnv): string[] {
   const found: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i]!;
     if (token === "--") break;
+    const short = unknownShortFlag(token);
+    if (short !== undefined && !found.includes(short)) found.push(short);
     if (!token.startsWith("--")) continue;
-    if (valuedOrchestrationToggle(token) !== undefined) {
-      if (!found.includes(token)) found.push(token);
+    const next = args[i + 1];
+    const valued = token.includes("=") || next === undefined ? token : `${token} ${next}`;
+    if (valuedOnOffFlag(valued) !== undefined) {
+      if (!found.includes(valued)) found.push(valued);
       continue;
     }
     const flag = token.includes("=") ? token.slice(0, token.indexOf("=")) : token;
@@ -175,13 +210,21 @@ export function suggestChatTuiFlag(flag: string): string | undefined {
 /** The exact copy printed when chat refuses to launch on an unknown flag. Pure + tested. */
 export function formatUnknownChatTuiFlagError(unknown: readonly string[]): string {
   const displayFlags = unknown.map((token) => {
-    const flag = valuedOrchestrationToggle(token);
-    return flag === undefined ? token : `${flag}=<value>`;
+    const flag = valuedOnOffFlag(token);
+    return flag === undefined ? token : `${flag}${token.charAt(flag.length)}<value>`;
   });
   const suggestions = unknown
     .map((flag) => {
-      const toggle = valuedOrchestrationToggle(flag);
-      if (toggle !== undefined) return `${toggle} does not take a value. Use --orchestration-scripts to enable scripts or --no-orchestration-scripts to disable them.`;
+      const short = shortFlagAdvice(flag);
+      if (short !== undefined) return short;
+      const toggle = valuedOnOffFlag(flag);
+      if (toggle !== undefined) {
+        const use = ORCHESTRATION_TOGGLE_FLAGS.includes(toggle)
+          ? "Use --orchestration-scripts to enable scripts or --no-orchestration-scripts to disable them."
+          : `Give ${toggle} on its own, or leave it out.`;
+        const prompt = flag.startsWith(`${toggle} `) ? " A prompt that starts with true or false goes after --." : "";
+        return `${toggle} does not take a value. ${use}${prompt}`;
+      }
       const suggestion = chatLaunchFlagRedirect(flag) === undefined ? suggestChatTuiFlag(flag) : undefined;
       return chatLaunchFlagRedirect(flag) ?? (suggestion === undefined ? undefined : `did you mean ${suggestion}?`);
     })
@@ -266,8 +309,9 @@ export function chatLaunchError(
     }
     return { message: workspaceError, exitCode: 2 };
   }
-  if (hasEmptyChatPromptArgument(args)) {
-    const msg = "omega chat did not start: prompt must not be empty.";
+  const cap = parseMaxOutputTokens(launchFlagValue(args, "--max-output-tokens").value);
+  if (!cap.ok || hasEmptyChatPromptArgument(args)) {
+    const msg = `omega chat did not start: ${cap.ok ? "prompt must not be empty." : cap.message}`;
     if (json) {
       return { message: `${JSON.stringify({ ok: false, error: msg })}\n`, exitCode: 2, stdout: true };
     }

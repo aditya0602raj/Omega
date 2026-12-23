@@ -2711,14 +2711,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
     setTrustCeremonyOpen(true);
   };
-  const completeOnboardingModel = async (vendor: string): Promise<boolean> => {
+  const completeOnboardingModel = async (vendor: string, sayModel = false): Promise<boolean> => {
     const completed = await completeTuiOnboardingSelection(controller, vendor);
     if (!completed.ok) {
       // Not a failure — the user just doesn't have a connected model yet (e.g. they skipped login).
       // Shown inside the wizard as a transient note, cleared on the next step, never in scrollback.
       setOnboardingNotice(signInFailureText(completed.reason, "No model connected yet — you can /login later."));
       return false;
-    }
+    } if (sayModel) dispatch({ type: "system", text: safeTuiText(`chat now uses ${completed.vendor}/${completed.model ?? "its default model"}${completed.persisted ? " (saved for this project)" : ""} — /model changes it.`) });
     return true;
   };
   const switchModelFromPicker = (vendor: string, modelId?: string, requestedName?: string): void => {
@@ -3658,7 +3658,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // switch; anything else opens the picker with a note saying why (model-query.ts). A typed id used to reopen
         // the picker every time, so the picker's own "type a custom model id" row was a loop.
         const target = resolveTypedModelTarget(query, state.modelOptions, undefined, state.status.vendor, (vendor) => overlayBackendUnavailable(vendor, env));
-        if (target.kind === "switch") {
+        const shadowed = shadowedSwitchRefusal(query ?? "", env ?? process.env, target.kind === "switch" ? target.modelId : undefined); if (shadowed !== undefined) { dispatch({ type: "localEcho", text: line }); dispatch({ type: "system", text: safeTuiText(shadowed) }); return; } if (target.kind === "switch") { // refused before the key field, which would ask for the built-in provider's key
           dispatch({ type: "localEcho", text: line });
           pickModelOrAskForKey(target.vendor, target.modelId, typedModelName(query, target.modelId));
           return;
@@ -5364,7 +5364,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               dispatch({ type: "system", text: "no AI model is connected yet — press L to log in (about a minute)." });
               return;
             }
-            void completeOnboardingModel(pick.vendor).then((ok) => {
+            void completeOnboardingModel(pick.vendor, true).then((ok) => {
               if (ok) {
                 setOnboardingNotice(undefined);
                 dispatch({ type: "onboarding", show: false });
@@ -6388,3 +6388,4 @@ function runModelListRefresh(dispatch: (event: TuiEvent) => void, afterRefresh?:
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry-slash.js";
+import { shadowedSwitchRefusal } from "../../connect/model-registry-problem.js"; // last, for the same reason

@@ -5,6 +5,7 @@
  * permission mode locks, `--permission-profile`, and `--sandbox-network` flags are enforced identically
  * across both surfaces before a session starts.
  */
+import { parseSandboxEgressAllowlist } from "@omega/core";
 import type { ModelProvider } from "@omega/core";
 import {
   checkManagedLoginPolicy,
@@ -20,7 +21,13 @@ import { launchRequestsFullAccess, type ChatPermissionMode } from "./operator-st
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
-import type { ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { ownField } from "../own-fields.js";
+import {
+  CHAT_SANDBOX_NETWORK_ENV_VAR,
+  resolveChatSandboxEgressAllowlist,
+  resolveChatSandboxNetworkPolicy,
+  type ChatSandboxPolicyOptions,
+} from "./sandbox-policy.js";
 
 export interface ManagedLaunchEvaluationInput {
   readonly args: readonly string[];
@@ -195,7 +202,7 @@ export function evaluateChatManagedLaunchPolicy(
       input.env,
     );
     if (!resolvedProfile.ok) {
-      return { ok: false, blockedByManagedSettings: true, reason: resolvedProfile.reason };
+      return { ok: false, blockedByManagedSettings: resolvedProfile.broken !== true, reason: resolvedProfile.reason };
     }
     profile = resolvedProfile.profile;
   }
@@ -227,6 +234,21 @@ export function evaluateChatManagedLaunchPolicy(
     ...(profile?.confineShell !== undefined ? { confineShell: profile.confineShell } : {}),
   };
 
+  const networkProblem = sandboxNetworkProblem(
+    sandboxPolicyOptions,
+    input.env,
+    managed.settings.sandbox !== undefined && ownField(managed.settings.sandbox, "network") !== undefined
+      ? "the managed network allowlist"
+      : parsedSandboxNetwork !== undefined
+        ? `--sandbox-network ${rawSandboxNetworkFlag}`
+        : profile?.sandboxNetwork !== undefined
+          ? `permission profile "${profile.name}" with network allowlist`
+          : `${CHAT_SANDBOX_NETWORK_ENV_VAR}=allowlist`,
+  );
+  if (networkProblem !== undefined) {
+    return { ok: false, blockedByManagedSettings: false, reason: networkProblem };
+  }
+
   return {
     ok: true,
     managed,
@@ -234,4 +256,32 @@ export function evaluateChatManagedLaunchPolicy(
     sandboxPolicyOptions,
     ...(requestedMode !== undefined ? { requestedMode } : {}),
   };
+}
+
+/**
+ * Why the session's sandbox network and host list cannot work together, or `undefined`. The sandbox refuses the same
+ * things when it is built, but by then the session's MCP servers have started, and its text names core's own fields.
+ * `source` names what asked for the network, for the refusal of an allowlist network with no hosts.
+ */
+function sandboxNetworkProblem(options: ChatSandboxPolicyOptions, env: NodeJS.ProcessEnv, source: string): string | undefined {
+  const network = resolveChatSandboxNetworkPolicy(env, ownField(options, "network"));
+  const typedInEnv = env[CHAT_SANDBOX_NETWORK_ENV_VAR]?.trim() ?? "";
+  if (network === undefined && typedInEnv.length > 0) {
+    return `Invalid ${CHAT_SANDBOX_NETWORK_ENV_VAR} value "${typedInEnv}". Expected: full, allowlist (or egress), or off (or none).`;
+  }
+  const hosts = resolveChatSandboxEgressAllowlist(env, options.egressAllowlist) ?? [];
+  if (network !== "egress") {
+    return hosts.length === 0
+      ? undefined
+      : `The sandbox host list (--sandbox-egress-allowlist, its environment variable or a permission profile) applies only with --sandbox-network allowlist, and the network is ${network === "none" ? "off" : "full"}. Add --sandbox-network allowlist, or leave the list out.`;
+  }
+  if (hosts.length === 0) {
+    return `${source.charAt(0).toUpperCase()}${source.slice(1)} needs the hosts it may reach. Add --sandbox-egress-allowlist <host,host>, or use --sandbox-network off or full.`;
+  }
+  try {
+    parseSandboxEgressAllowlist(hosts);
+    return undefined;
+  } catch (error) {
+    return (error as Error).message.replace(/^Sandbox egressAllowlist entry/u, "--sandbox-egress-allowlist entry");
+  }
 }

@@ -323,7 +323,7 @@ function unknownModelParts(detail: string, fallback: { readonly model: string; r
  *  - a missing credential names the vendor's own sign-in and key, then the restart.
  */
 export function buildChatStartupActionableFailure(input: {
-  readonly backend: string;
+  readonly backend: string; readonly problem?: string | undefined; // why a listed custom provider does not work
   readonly model: string;
   readonly detail: string;
 }, profile?: ChatProfileSelection): ChatStartupActionableFailure {
@@ -337,7 +337,7 @@ export function buildChatStartupActionableFailure(input: {
           ? { label: "next", text: `start again with --backend ${suggestion}   (closest match)` }
           : { label: "next", text: "start again with --backend <name>, one of:" },
         { label: "backends", text: backendChoicesLine(72) },
-        { label: "custom", text: "declare any other name in OMEGA_PROVIDERS_FILE" }
+        { label: "custom", text: input.problem ?? "declare any other name in OMEGA_PROVIDERS_FILE" }
       ]
     };
   }
@@ -347,7 +347,7 @@ export function buildChatStartupActionableFailure(input: {
   if (/^endpoint_not_configured: /u.test(detail)) return { summary: `${input.backend} could not start — ${leadingSentence(detail.replace(/^endpoint_not_configured: /u, ""))}`, fixes: [{ label: "next", text: "set the address in this shell, then start omega chat again" }] };
   // The resolved backend is the echo placeholder here, so "echo could not start" would name a backend
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
-  const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);
+  const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail); const shadowed = shadowedProviderCard(detail) ?? noDefaultModelCard(detail); if (shadowed !== undefined) return shadowed;
   if (modelWithoutBackend !== null) {
     const model = modelWithoutBackend[1]!;
     return {
@@ -497,7 +497,7 @@ export async function resolveChatStartupRuntime(
       reason: startupFailureKind
     });
     const actionable = buildChatStartupActionableFailure({
-      backend: setupBackend,
+      backend: setupBackend, problem: customProviderProblem(setupBackend, { env: io.env ?? process.env, projectRoot: workspaceRoot }),
       model: setupModel,
       detail: withProjectProfile(backend.message, sessionIo.profile)
     }, sessionIo.profile);
@@ -775,9 +775,24 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
   return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
+import { customProviderProblem } from "../connect/model-registry-problem.js"; // appended for the same reason
 
 /** What puts a project's models.json provider in use, for a start refused because it waits for the person's answer. */
 export const CONFIRM_PROVIDER_FIX = "omega permissions trust-directory trusted   (run it in this folder, at a terminal; it shows the address and asks)";
+
+/** The card for a custom provider whose name a built-in backend also has (shadowedProviderRefusal, connect/model-registry-problem.ts). */
+function shadowedProviderCard(detail: string): ChatStartupActionableFailure | undefined {
+  const match = /^("[^"]+" is a custom provider in .+ and also another name of the built-in backend "[^"]+"), so nothing was sent\. To use yours, (.+); to use the built-in one, pass (--backend \S+)\.$/u.exec(detail);
+  if (match === null) return undefined;
+  return { summary: match[1]!, fixes: [{ label: "next", text: match[2]! }, { label: "or", text: `${match[3]!}   (the built-in one)` }] };
+}
+
+/** The card for a custom provider with no default model (noDefaultModelReason, custom-providers/resolve.ts). */
+function noDefaultModelCard(detail: string): ChatStartupActionableFailure | undefined {
+  const match = /^((\S+) has no default model, and none listed for it looks like a chat model)\. Name one .+ or set it: (.+)\.$/u.exec(detail);
+  if (match === null) return undefined;
+  return { summary: match[1]!, fixes: [{ label: "next", text: `start again with --backend ${match[2]!} --model <id>` }, { label: "or set it", text: match[3]! }] };
+}
 import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js"; // appended so no line above moves
 
 /**

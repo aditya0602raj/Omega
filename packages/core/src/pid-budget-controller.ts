@@ -186,7 +186,7 @@ export function resolvePidBudgetControllerOptionsFromEnv(
       const parsed = parsePositiveIntEnv(rawMaxOut);
       if (parsed !== undefined) {
         envBaseMax = parsed;
-        envMinMax = Math.max(2_048, Math.round(parsed * 0.75));
+        envMinMax = Math.round(parsed * 0.75);
       }
     }
   }
@@ -283,9 +283,9 @@ export class PidBudgetController {
   private checkpointAdvisoriesSent = 0;
 
   constructor(options: PidBudgetControllerOptions = {}) {
-    this.baseCap = Math.max(2_048, Math.floor(options.baseMaxOutputTokens ?? DEFAULT_BASE_MAX_OUTPUT_TOKENS));
-    const defaultMinCap = Math.max(2_048, Math.round(this.baseCap * 0.75));
-    this.minCap = Math.min(this.baseCap, Math.max(2_048, Math.floor(options.minMaxOutputTokens ?? defaultMinCap)));
+    // A caller's cap is a ceiling it chose: a small one is never raised.
+    this.baseCap = Math.max(1, Math.floor(options.baseMaxOutputTokens ?? DEFAULT_BASE_MAX_OUTPUT_TOKENS));
+    this.minCap = Math.min(this.baseCap, Math.max(1, Math.floor(options.minMaxOutputTokens ?? this.baseCap * 0.75)));
     this.disableOutputTokenCap = options.disableOutputTokenCap === true;
     this.outputCapChosen = options.baseMaxOutputTokens !== undefined;
     this.spikeThreshold = Math.max(REASONING_SPIKE_THRESHOLD, Math.round(this.baseCap * 0.85));

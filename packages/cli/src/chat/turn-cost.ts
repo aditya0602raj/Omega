@@ -8,8 +8,8 @@
  * Opus 4.8, which lists at $5 / $25). Neither priced cached input or thinking tokens. A 100,000-in /
  * 2,000-out Gemini turn showed $0.0162 for a call Google bills $0.168.
  *
- * NOT A RATE TABLE. This module owns no prices: every rate is a vendor list price from
- * `@omega/core`'s `OMEGA_MODEL_LIST_PRICES`, each with the vendor page and the date it was read, and a
+ * NOT A RATE TABLE. This module owns no prices: every rate is the person's own `models.json` price or a vendor list
+ * price from `@omega/core`'s `OMEGA_MODEL_LIST_PRICES`, each with the vendor page and the date it was read, and a
  * turn is priced with core's own `accrueSpend`, so cached input, cache writes and thinking tokens are
  * charged as a spend budget charges them. A provider the list does not name stays unpriced and returns
  * `undefined`: only the token budget can warn there, and no dollar figure is invented.
@@ -226,8 +226,11 @@ export function estimateChatCacheSavingsUsd(
   model?: string,
   vendor?: string
 ): number | undefined {
+  return cacheSavingsAt(chatTurnPrice(providerId, model, vendor), usage);
+}
+
+function cacheSavingsAt(price: OmegaModelPrice | undefined, usage: TurnUsageTokens | undefined): number | undefined {
   const read = finiteTokenCount(usage?.cacheReadInputTokens);
-  const price = chatTurnPrice(providerId, model, vendor);
   if (read === 0 || price?.cacheReadPerMillionUsd === undefined) return undefined;
   return read / 1_000_000 * Math.max(0, price.inputPerMillionUsd - price.cacheReadPerMillionUsd);
 }
@@ -252,6 +255,7 @@ export function chatRouteListPriced(providerId: string, route?: ModelProvider["r
  *   OAuth credential) is unpriced with {@link CHAT_PLAN_BILLED_REASON}, even for a model the list prices;
  * - the gateway route (`gateway`) costs what the gateway billed for the run's calls, else is unpriced with
  *   {@link CHAT_GATEWAY_NO_COST_REASON} (`gateway-billed-cost.ts`); never a list price by name;
+ * - a model with a price in `models.json` under this turn's provider costs that ({@link overlayTurnPrice});
  * - any other route is priced at its vendor's list price ({@link estimateChatTurnCostUsd}), else unpriced with
  *   {@link CHAT_NO_LIST_PRICE_REASON}.
  *
@@ -266,6 +270,8 @@ export function priceChatTurn(input: {
   readonly model?: string;
   /** The route the active provider declares (`provider.route`), forwarded by every wrapper. */
   readonly route?: ModelProvider["route"];
+  /** The provider name the session's `models.json` entries are filed under (`overlaySessionVendor`). Absent: the route's. */
+  readonly overlayVendor?: string | undefined;
 }): ChatTurnCost | undefined {
   if (input.usage === undefined) {
     return undefined;
@@ -276,6 +282,14 @@ export function priceChatTurn(input: {
   }
   if (billing === "gateway") {
     return gatewayTurnCost(input.usage);
+  }
+  const own = overlayTurnPrice(input.overlayVendor ?? input.route?.providerId, [input.model, input.route?.modelId ?? input.providerId]);
+  if (own !== undefined) {
+    const cacheSavingsUsd = cacheSavingsAt(own, input.usage);
+    return {
+      usd: accrueSpend(ZERO_SPEND, input.usage, input.providerId, { [input.providerId]: own }).usd,
+      ...(cacheSavingsUsd !== undefined ? { cacheSavingsUsd } : {})
+    };
   }
   if (LOCAL_ROUTE.test(input.route?.providerId ?? input.providerId)) {
     return { unpricedReason: "local usage · unpriced" };
@@ -359,6 +373,8 @@ export interface ChatSpendChildInput {
 export interface ChatSpendChild extends Pick<ChatSpendChildInput, "id" | "model"> {
   readonly providerId?: string;
   readonly route?: ModelProvider["route"];
+  /** The name its `models.json` price is filed under, when that is not the route's. */
+  readonly overlayVendor?: string | undefined;
 }
 
 export interface ChatSessionCost {
@@ -504,7 +520,7 @@ export function addUnsettledTurn(spend: Pick<ChatSessionSpend, "add"> | undefine
 
 /** The cost child of one metered call: `id`, on the model and route that served it. */
 export function modelCallChild(id: string, call: ModelCallRecord): ChatSpendChild {
-  return { id, model: call.model, providerId: call.providerId, ...(call.route !== undefined ? { route: call.route } : {}) };
+  return { id, model: call.model, providerId: call.providerId, ...(call.route !== undefined ? { route: call.route } : {}), ...(call.overlayVendor !== undefined ? { overlayVendor: call.overlayVendor } : {}) };
 }
 
 /**
@@ -533,6 +549,8 @@ export interface ChatSpendAttribution {
   readonly providerId: string;
   readonly model?: string;
   readonly route?: ModelProvider["route"];
+  /** The name its `models.json` price is filed under, when that is not the route's. */
+  readonly overlayVendor?: string | undefined;
 }
 
 export interface ChatSessionSpend {
@@ -670,14 +688,16 @@ export function createChatSessionSpend(input: {
         providerId: attribution?.providerId ?? input.getModel(),
         usage,
         ...(attribution?.model !== undefined ? { model: attribution.model } : {}),
-        ...(attribution?.route !== undefined ? { route: attribution.route } : {})
+        ...(attribution?.route !== undefined ? { route: attribution.route } : {}),
+        overlayVendor: attribution?.overlayVendor
       });
   const addToCost = (usage: TurnUsageTokens, child?: ChatSpendChild, metered?: ModelCallsCost): ModelCallsCost | undefined => {
     // A child that names its provider is priced on its own route; otherwise the session's model prices it.
     const billed: ModelCallsCost | undefined = metered ?? price(usage, child?.providerId === undefined ? undefined : {
       providerId: child.providerId,
       model: child.model,
-      ...(child.route !== undefined ? { route: child.route } : {})
+      ...(child.route !== undefined ? { route: child.route } : {}),
+      ...(child.overlayVendor !== undefined ? { overlayVendor: child.overlayVendor } : {})
     });
     cost.inputTokens += tokens(usage.inputTokens);
     cost.outputTokens += tokens(usage.outputTokens);
@@ -865,6 +885,7 @@ function tokens(value: number | undefined): number {
 
 // Imports for the session accumulator above, kept at the end so the lines the docs cite keep their numbers.
 import { sentinelBudgetExceeded } from "../chat-sentinel.js";
+import { findOverlayModel } from "../connect/model-registry-overlay.js";
 import type { SocietySpendAttribution, SocietySpendSession } from "../society/society-usage-ledger.js";
 
 /**
@@ -877,4 +898,18 @@ export function formatSessionUsd(usd: number): string {
   if (!(usd > 0) || usd >= 0.01) return `$${usd.toFixed(2)}`;
   const decimals = 1 - Math.floor(Math.log10(usd));
   return `$${decimals <= 100 ? usd.toFixed(decimals).replace(/0+$/, "") : usd.toPrecision(2)}`;
+}
+
+/**
+ * The price the person set for a model in `models.json` (`omega models`), filed under the provider the turn ran on, or
+ * `undefined`. It is their own figure for that route, so it comes before the vendor's list price, and it is the only
+ * price a custom provider has. It has an input and an output rate; cached input is charged at the input rate.
+ */
+function overlayTurnPrice(vendor: string | undefined, ids: readonly (string | undefined)[]): OmegaModelPrice | undefined {
+  if (vendor === undefined) return undefined;
+  for (const id of ids) {
+    const pricing = id === undefined ? undefined : findOverlayModel(id, vendor)?.pricing;
+    if (pricing !== undefined) return { inputPerMillionUsd: pricing.input, outputPerMillionUsd: pricing.output };
+  }
+  return undefined;
 }

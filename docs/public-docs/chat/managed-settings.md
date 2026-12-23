@@ -123,6 +123,8 @@ Resolution precedence (highest first):
 3. User profiles in `~/.omega/permission-profiles.json`
 4. Built-in profiles: `readonly`, `safe-dev`, `auto-edit`, `ci-strict`, `full-access`
 
+A profile in a profiles file is checked before it is used. A setting name Omega does not know (such as `denny` for `deny`), a value of the wrong kind or a file that is not valid JSON refuses the profile: the chat does not start, or keeps the profile it has, and names the file and the setting. A built-in or lower profile of the same name is not used in its place. In `managed-settings.json`, a `sandbox.network` or profile `sandboxNetwork` value that is not one of the known names means `none`.
+
 Select a profile at launch or switch mid-session:
 
 <!-- verified-by: packages/cli/src/chat/managed-settings-and-profiles.test.ts -->

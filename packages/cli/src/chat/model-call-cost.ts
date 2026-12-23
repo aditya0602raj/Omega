@@ -14,6 +14,7 @@ export function priceModelCalls(calls: readonly ModelCallRecord[]): ModelCallsCo
       call.route?.providerId,
       call.route?.endpointId,
       call.route?.accountId,
+      call.overlayVendor,
     ]);
     const group = routes.get(key);
     if (group === undefined) routes.set(key, [call]);
@@ -23,12 +24,13 @@ export function priceModelCalls(calls: readonly ModelCallRecord[]): ModelCallsCo
   let cacheSavingsUsd: number | undefined;
   let unpricedReason: string | undefined;
   for (const group of routes.values()) {
-    const { providerId, model, route } = group[0]!;
+    const { providerId, model, route, overlayVendor } = group[0]!;
     const cost = priceChatTurn({
       providerId,
       model,
       usage: sumCallUsage(group),
       ...(route !== undefined ? { route } : {}),
+      overlayVendor,
     });
     if (cost?.usd !== undefined) usd = (usd ?? 0) + cost.usd;
     if (cost?.cacheSavingsUsd !== undefined)

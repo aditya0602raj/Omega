@@ -466,6 +466,6 @@ describe("discovery redirects", () => {
     expect(code).toBe(1);
     expect(stderr).toContain("Discover failed");
     expect(seen).toEqual(["https://llm.example.com/v1/models"]);
-    expect(readFileSync(globalFile(), "utf8")).not.toContain("served-locally");
+    expect(existsSync(globalFile())).toBe(false);
   });
 });

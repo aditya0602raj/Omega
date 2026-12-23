@@ -15,6 +15,8 @@ export interface ModelCallRecord {
   readonly providerId: string;
   readonly model: string;
   readonly route?: ModelProvider["route"];
+  /** The name its `models.json` price is filed under, for a call of the chat's own provider. Absent: the route's. */
+  readonly overlayVendor?: string | undefined;
   /** The model the provider says answered, when it says so. Shown, never priced by. */
   readonly servedModel?: string;
   /** True when another provider than the chat's active one served the call (a failover, a delegate, a verifier). */

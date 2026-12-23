@@ -393,7 +393,7 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
 export interface TuiModelOption {
   readonly vendor: string;
   readonly label: string;
-  readonly defaultModel: string;
+  readonly defaultModel: string; // "" when it has none: the person names a model
   readonly configured: boolean;
   readonly via?: "env" | "connect" | "local" | "none";
   /** OpenAI OAuth selects the Codex backend and its narrower model catalog. */

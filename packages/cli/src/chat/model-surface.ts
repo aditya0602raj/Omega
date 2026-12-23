@@ -208,7 +208,7 @@ export function createModelSlashCommands<Ctx>(
           }), input.json || parsed.json, "model"));
           return;
         }
-        const managed = loadManagedSettings(input.io.env ?? process.env);
+        const shadowed = shadowedLineSwitchRefusal(parsed.target, input.getBackend(), input.io.env ?? process.env); if (shadowed !== undefined) { writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", { requestedModel: parsed.target, reason: shadowed }), input.json || parsed.json, "model")); return; } const managed = loadManagedSettings(input.io.env ?? process.env);
         const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
         const managedModelCheck = checkLoadedModelPolicy(managed, canonicalTarget.model, canonicalTarget.provider);
         if (!managedModelCheck.allowed) {
@@ -259,7 +259,7 @@ export function defaultChatModelCatalog(env?: NodeJS.ProcessEnv): readonly ChatM
     custom.push({
       backend: def.id,
       label: def.label,
-      defaultModel: def.defaultModel,
+      defaultModel: def.defaultModel ?? "",
       kind: "custom",
       aliases: [],
       credential: "omega-connect",
@@ -607,3 +607,6 @@ async function writeModelListRefresh(input: ModelSlashCommandInput, line: string
   writeOut(input.io, input.json || args.includes("--json") ? `${JSON.stringify(result, null, 2)}\n` : `${formatModelListRefresh(result)}\n`);
   return true;
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
+import { shadowedLineSwitchRefusal } from "../connect/model-registry-problem.js";

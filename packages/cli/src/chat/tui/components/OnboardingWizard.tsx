@@ -425,11 +425,11 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
   // user's cursor. Non-local credentials (stored/env) always update immediately; local servers only
   // drive Option 1 if they were already detected before the chooser mounted.
   const initialLocalConfiguredRef = useRef(options.some((o) => o.configured && o.via === "local"));
-  const nonLocalConfigured = options.filter((o) => o.configured && o.vendor !== "echo" && o.via !== "local");
+  const nonLocalConfigured = options.filter((o) => isQuickStartOption(o) && o.via !== "local");
   const chooseConfiguredOption = nonLocalConfigured.length > 0
     ? recommendedModelVendor(nonLocalConfigured)
     : initialLocalConfiguredRef.current
-      ? recommendedModelVendor(options.filter((o) => o.configured && o.vendor !== "echo"))
+      ? recommendedModelVendor(options.filter(isQuickStartOption))
       : undefined;
   const asyncLocalDetected = nonLocalConfigured.length === 0 && !initialLocalConfiguredRef.current
     ? options.find((o) => o.configured && o.via === "local")
@@ -604,11 +604,13 @@ function RemoteManagedOnboardingNotice({ theme, origin }: WithTheme & { readonly
 function ChooseModeScreen({ theme, sel, configured, asyncLocalDetected, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly configured: TuiModelOption | undefined; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly barrier?: string }) {
   // QA #19 / BUG-019 — Option 2 ("▸ 2. complete setup  — full tour: ... index your project") is 92
   // chars wide inside a 6-col padded border (98 cols total); below 98 cols (including 80x24), stack
-  // the description cleanly on its own indented line so columns never wrap and collide.
-  const narrow = columns < 98;
+  // the description cleanly on its own indented line so columns never wrap and collide. The quick row names the
+  // model it saves for this project, so it can be the longer one: 2 for the arrow, 14 + 4 for its title, 6 of border.
+  const quickDesc = configured !== undefined ? `use ${configured.label} and jump straight into chat · ${configured.defaultModel}` : "";
+  const narrow = columns < Math.max(98, quickDesc.length + 26);
   const paths: ReadonlyArray<{ readonly key: string; readonly title: string; readonly desc: string }> = configured !== undefined
     ? [
-        { key: "quick", title: "quick setup", desc: `use ${configured.label} and jump straight into chat` },
+        { key: "quick", title: "quick setup", desc: quickDesc },
         { key: "guided", title: "complete setup", desc: "full tour: log in · pick a model · connect tools · index your project" }
       ]
     : [
@@ -850,3 +852,6 @@ function ReadyStep({ theme, options }: WithTheme & { readonly options: readonly 
     </Box>
   );
 }
+
+// Last, so the lines the docs cite above stay where they are.
+import { isQuickStartOption } from "../onboarding-completion.js";

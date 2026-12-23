@@ -104,6 +104,7 @@ export function checkHardBudgetRoutePricing(input: {
   readonly providerId: string;
   readonly model: string;
   readonly route?: ModelProvider["route"];
+  readonly overlayVendor?: string | undefined;
 }):
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: string; readonly message: string } {
@@ -111,6 +112,7 @@ export function checkHardBudgetRoutePricing(input: {
     providerId: input.providerId,
     model: input.model,
     ...(input.route !== undefined ? { route: input.route } : {}),
+    overlayVendor: input.overlayVendor,
     usage: { inputTokens: 1, outputTokens: 0 },
   });
   if (probe !== undefined && probe.usd !== undefined && Number.isFinite(probe.usd)) {
@@ -225,6 +227,7 @@ export function createChatHardBudgetController(input: {
       providerId: ctx.providerId,
       model: ctx.model,
       ...(route !== undefined ? { route } : {}),
+      overlayVendor: ctx.overlayVendor,
       usage,
     });
     if (priced?.usd !== undefined && Number.isFinite(priced.usd)) addSpend(priced.usd);
@@ -242,4 +245,46 @@ export function createChatHardBudgetController(input: {
     recordCall,
     wrapProvider: createModelCallMeter({ getContext: input.getContext, beforeCall, onCall: recordCall }).wrapProvider,
   };
+}
+
+/** The full-screen terminal's first lines for a turn `--max-budget-usd` stopped (`turn-failure-headlines.ts`). */
+export const HARD_BUDGET_STOPPED_HEADLINE = "Message stopped: this session's spending limit is reached.";
+export const HARD_BUDGET_UNPRICED_HEADLINE = "Message stopped: this session's spending limit cannot price this model.";
+
+/** What the full-screen terminal says once, when the cap stops a session that has scheduled tasks. */
+export const HARD_BUDGET_SCHEDULES_PAUSED =
+  "⏰ scheduled tasks are paused: the --max-budget-usd limit has stopped this session, so none of them runs in it. /schedule list shows them.";
+
+/**
+ * Whether the full-screen terminal's due schedules must wait: once the cap stops the session no turn can run, so due
+ * tasks stay as they are instead of failing one by one. It says so once, when a task is waiting and `handlers` can show it.
+ */
+export function createSchedulesPausedAtCap(
+  budget: () => Pick<ChatHardBudgetController, "isExceeded"> | undefined,
+  tasks: () => readonly { readonly status: string }[],
+  handlers: () => { onMessage(message: { id: string; role: "system"; text: string }): void } | undefined
+): () => boolean {
+  let noted = false;
+  return () => {
+    if (budget()?.isExceeded() !== true) return false;
+    const shown = handlers();
+    if (!noted && shown !== undefined && tasks().some((task) => task.status !== "fired" && task.status !== "cancelled")) {
+      noted = true;
+      shown.onMessage({ id: "sched-paused-at-cap", role: "system", text: HARD_BUDGET_SCHEDULES_PAUSED });
+    }
+    return true;
+  };
+}
+
+/**
+ * The full-screen terminal's lines for a turn the cap stopped, or `undefined` for any other failure. Line mode exits at
+ * this point; the terminal stays open, so the lines say that the session makes no more model calls and what does.
+ */
+export function hardBudgetTurnFailureLines(error: unknown): readonly string[] | undefined {
+  const stopped = findChatHardBudgetExceededError(error);
+  if (stopped === undefined) return undefined;
+  // One call refused on a model with no price leaves the session open; every other stop is for good.
+  return stopped.message.includes("without further billable model calls")
+    ? [HARD_BUDGET_STOPPED_HEADLINE, stopped.message, "Fix: /exit, then start omega chat again with a higher --max-budget-usd. Another model does not lift the limit."]
+    : [HARD_BUDGET_UNPRICED_HEADLINE, stopped.message, "Fix: type /model to pick a model with a price."];
 }

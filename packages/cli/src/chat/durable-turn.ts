@@ -332,6 +332,7 @@ export function pickFailoverProvider(
   const tried = new Set([...input.tried].map((vendor) => vendor.trim().toLowerCase()));
   return input.options.find(
     (option) => failoverCandidateAllowed(input, option)
+      && option.defaultModel.trim() !== "" // only a person can name a model for a provider with no default
       && !tried.has(option.vendor.trim().toLowerCase())
       && canHoldCurrentContext(option.defaultModel, option.vendor, input.currentContextTokens)
   );

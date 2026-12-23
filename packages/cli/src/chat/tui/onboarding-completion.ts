@@ -1,4 +1,5 @@
 import { modelRecommendationRank } from "../onboarding-model-picker.js";
+import { looksLikeNonChatModel } from "../../connect/default-chat-model.js";
 import type {
   ChatTuiController,
   TuiModelOption,
@@ -31,7 +32,8 @@ export interface TuiOnboardingAuthProviderResult {
 /**
  * The best quick-start model: the highest-RANKED CONFIGURED option (native > compatible > local), NOT
  * merely the first configured vendor in table order (the prior behavior, which contradicted its own
- * "best" contract). Stable: ties keep the caller's order. Returns undefined when nothing is configured.
+ * "best" contract). Stable: ties keep the caller's order. Returns undefined when nothing is configured, or nothing
+ * configured starts on a chat model.
  */
 export function pickQuickStartModelOption(
   options: readonly TuiModelOption[],
@@ -39,7 +41,7 @@ export function pickQuickStartModelOption(
   let best: TuiModelOption | undefined;
   let bestRank = Number.POSITIVE_INFINITY;
   for (const option of options) {
-    if (!option.configured || option.vendor === "echo") {
+    if (!isQuickStartOption(option)) {
       continue;
     }
     const rank = modelRecommendationRank(option.vendor);
@@ -93,4 +95,10 @@ export function completeTuiOnboardingAfterProviderAuth(
     return Promise.resolve(undefined);
   }
   return completeTuiOnboardingSelection(controller, auth.vendor);
+}
+
+/** Whether quick setup may start on this option: a connected provider whose default model is one to chat with. */
+export function isQuickStartOption(option: TuiModelOption): boolean {
+  const { configured, vendor, defaultModel } = option;
+  return configured && vendor !== "echo" && defaultModel !== "" && !looksLikeNonChatModel(defaultModel);
 }

@@ -249,7 +249,7 @@ export async function resolveChatBackend(
   const backend = valueAfter(args, "--backend");
   const rawRequestedModel = valueAfter(args, "--model");
   const autoModelRequested = rawRequestedModel?.trim().toLowerCase() === "auto";
-  const requestedModel = autoModelRequested ? undefined : rawRequestedModel;
+  const requestedModel = autoModelRequested ? undefined : rawRequestedModel; const shadowed = shadowedProviderRefusal(backend, requestedModel, io.env ?? process.env); if (shadowed !== undefined) return { ok: false, message: shadowed };
 
   // Explicit `futureagi:<catalogue-id>` model spec routes through the Future AGI one-key gateway.
   if (backend === undefined && requestedModel !== undefined && /^futureagi:/iu.test(requestedModel.trim())) {
@@ -670,3 +670,4 @@ import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js";
 import { coreRouteProvider } from "../run-spec-file.js";
 import { overlayBackendUnavailable } from "../connect/model-registry-providers.js";
+import { shadowedProviderRefusal } from "../connect/model-registry-problem.js"; // last, so no line above moves

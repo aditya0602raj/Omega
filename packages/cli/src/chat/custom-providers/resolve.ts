@@ -35,6 +35,11 @@ export interface ResolveCustomProviderBackendOptions {
   readonly read?: (path: string) => string;
 }
 
+/** Kept under the length at which a failed switch cuts its cause. startup-runtime.ts reads it for the startup card. */
+function noDefaultModelReason(id: string): string {
+  return `${id} has no default model, and none listed for it looks like a chat model. Name one with --model <id> (in a chat: /model ${id} <id>), or set it: omega providers discover ${id} --default-model <id>.`;
+}
+
 export async function resolveCustomProviderBackend(
   options: ResolveCustomProviderBackendOptions,
 ): Promise<CustomProviderBackendResolution> {
@@ -44,6 +49,8 @@ export async function resolveCustomProviderBackend(
   if (definition === undefined) {
     return { ok: false, reason: (options.read === undefined ? overlayBackendUnavailable(options.vendor, env) : undefined) ?? `unknown custom provider: ${options.vendor}` };
   }
+  const model = options.model?.trim() ? options.model : definition.defaultModel;
+  if (model === undefined) return { ok: false, reason: noDefaultModelReason(definition.id) };
   // A model registry overlay provider's key: its stored account, or none (keyless); an env-var key is read below. Never logged.
   const overlayKey = definition.source === "models.json" && (definition.keyless === true || definition.credentialRef !== undefined) ? await overlayProviderKey(definition, env) : undefined;
   if (overlayKey !== undefined && !overlayKey.ok) {
@@ -56,8 +63,7 @@ export async function resolveCustomProviderBackend(
   const defaultHeaders = overlayProviderHeaders(definition, env);
   // The overlay entry for this model: its window and output limit become the route's limits (so budgets and
   // /compact size against them), and its default effort is sent when a request names none.
-  const route = definition.source === "models.json" ? overlayModelRoute(definition.id, options.model ?? definition.defaultModel) : undefined;
-  const model = options.model ?? definition.defaultModel;
+  const route = definition.source === "models.json" ? overlayModelRoute(definition.id, model) : undefined;
   const capabilities = { ...definition.capabilities, ...route?.capabilities };
   const apiMode = resolveOpenAIApiMode(env);
   const useAdaptiveResponses =

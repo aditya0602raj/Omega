@@ -37,6 +37,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  rmdirSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -48,6 +49,7 @@ import { regExpTest } from "../own-fields.js";
 import { isEnvironmentVariableName } from "../environment-variable-name.js";
 import { isCredentialKeyName, looksLikeSecretValue } from "../chat/credential-value.js";
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
+import { FileLockTimeoutError, withFileLock } from "../chat/directory-trust-lock.js";
 
 /** The overlay format version a file may declare. */
 export const MODEL_REGISTRY_OVERLAY_VERSION = 1;
@@ -843,6 +845,8 @@ export interface OverlayFileState {
   /** Validation or read errors; a file with any is not applied. */
   readonly errors: readonly string[];
   readonly doc?: ModelRegistryOverlayDocument;
+  /** The provider ids the file lists, also when it has errors (absent when it is missing or cannot be parsed). */
+  readonly providerIds?: readonly string[];
   /**
    * A project file in a folder that is not trusted (`/trust`): its models, hidden models and compaction are not
    * applied, and its providers are listed but stay inactive. Set by {@link loadModelRegistry}.
@@ -988,16 +992,18 @@ export function readOverlayFile(
   const parsed = parseOverlayText(text, format);
   if (!parsed.ok) return { layer, path: file, format, exists: true, errors: [parsed.error] };
   const validation = validateModelRegistryOverlay(parsed.value);
+  const listed = isPlainObject(parsed.value) ? own(parsed.value, "providers") : undefined;
+  const providerIds = isPlainObject(listed) ? Object.keys(listed) : [];
   const refused = Object.entries(
     (layer === "project" && validation.ok && validation.doc.providers) || {},
   ).flatMap(([id, provider]) => {
     const problem = baseUrlCharacterProblem(provider.baseUrl);
     return problem !== undefined ? [`providers.${id}.baseUrl: ${problem}`] : [];
   });
-  if (refused.length > 0) return { layer, path: file, format, exists: true, errors: refused };
+  if (refused.length > 0) return { layer, path: file, format, exists: true, errors: refused, providerIds };
   return validation.ok
-    ? { layer, path: file, format, exists: true, errors: [], doc: validation.doc }
-    : { layer, path: file, format, exists: true, errors: validation.errors };
+    ? { layer, path: file, format, exists: true, errors: [], doc: validation.doc, providerIds }
+    : { layer, path: file, format, exists: true, errors: validation.errors, providerIds };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1432,7 +1438,49 @@ export function formatContextUsage(used: number, max: number): string {
 // Writes (the CLI and TUI commands)
 // ---------------------------------------------------------------------------------------------------------------
 
-/** A mutable copy of one layer's document, for a command to edit and write back. */
+/** Another process kept a layer's lock for the whole wait: nothing was read or written. */
+export class OverlayBusyError extends Error {}
+
+/**
+ * Run one open, edit and write of a layer while no other `omega` process does the same, so neither writes back a copy
+ * that lacks what the other added. Open the layer inside `fn`, and wait for input or the network before it: the lock
+ * is held for the few milliseconds of a file edit only.
+ */
+export function withOverlayLock<T>(
+  layer: OverlayLayer,
+  options: OverlayLocationOptions,
+  fn: () => T,
+): T {
+  const dir = overlayDirectory(layer, options);
+  let entered = false;
+  let made: string | undefined;
+  try {
+    made = mkdirSync(dir, { recursive: true, ...(layer === "global" ? { mode: 0o700 } : {}) });
+    return withFileLock(path.join(dir, "models.json.lock"), () => {
+      entered = true;
+      return fn();
+    });
+  } catch (error) {
+    if (entered) throw error;
+    if (error instanceof FileLockTimeoutError)
+      throw new OverlayBusyError(
+        `Another omega command is changing ${path.join(dir, "models.json")}, so nothing was changed. Run this again.`,
+      );
+    // No lock file can be made here (a read-only directory): the write below reports it in its own words.
+    return fn();
+  } finally {
+    // A command that wrote nothing leaves no new empty directory behind.
+    if (made !== undefined) {
+      try {
+        rmdirSync(dir);
+      } catch {
+        /* not empty: the file is in it */
+      }
+    }
+  }
+}
+
+/** A mutable copy of one layer's document, for a command to edit and write back. Use it in {@link withOverlayLock}. */
 export interface EditableOverlay {
   readonly layer: OverlayLayer;
   readonly path: string;

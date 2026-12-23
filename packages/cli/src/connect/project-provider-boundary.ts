@@ -24,6 +24,7 @@ import {
   resolveDirectoryKey,
 } from "../chat/directory-trust.js";
 import { withFileLock } from "../chat/directory-trust-lock.js";
+import { takenProviderNameReason } from "./custom-provider-name.js";
 import {
   connectedAddress,
   keepsConnection,
@@ -82,6 +83,9 @@ export function projectProviderConflict(
     fromFile.some((entry) => entry.id.toLowerCase() === id)
   )
     return `"${id}" is your own provider, and a project cannot change where it connects or how it signs in; give the project's provider another id`;
+  const taken = takenProviderNameReason(id);
+  if (taken !== undefined)
+    return `${taken}, so chat never reaches this one; remove it and add it again under another id (omega providers remove ${id})`;
   if (provider.auth !== undefined && "credential" in provider.auth)
     return 'it names a stored key, and a stored key is used only by a provider in your own models.json; give it "auth": {"env": "NAME"} with a variable of its own, or add the provider without --project';
   const yours = new Map<string, string>();

@@ -21,13 +21,18 @@ import {
 } from "./model-call-account.js";
 
 /** What prices one physical call. */
-export type ModelCallPricing = Pick<ModelCallRecord, "providerId" | "model" | "route">;
+export type ModelCallPricing = Pick<
+  ModelCallRecord,
+  "providerId" | "model" | "route" | "overlayVendor"
+>;
 
 /** The chat's active provider id, `--model` and route. */
 export interface ModelCallContext {
   readonly providerId: string;
   readonly model: string;
   readonly route?: ModelProvider["route"];
+  /** The provider name the session's `models.json` entries are filed under (`overlaySessionVendor`). */
+  readonly overlayVendor?: string | undefined;
 }
 
 /**
@@ -42,6 +47,7 @@ export function modelCallPricing(leaf: ModelProvider, context: ModelCallContext)
       providerId: context.providerId,
       model: context.model,
       ...(route !== undefined ? { route } : {}),
+      ...(context.overlayVendor !== undefined ? { overlayVendor: context.overlayVendor } : {}),
     };
   }
   return {

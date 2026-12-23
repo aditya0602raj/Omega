@@ -1,3 +1,7 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import type { ModelRequest } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { chooseAssistantContent } from "./assistant-content.js";
 import {
@@ -5,7 +9,8 @@ import {
   CHAT_COMMAND_STOP_COMMANDS,
   isHomeControlCenterCommand,
 } from "./commands.js";
-import { shouldRouteToChatTui, maybeRunChatTui, unknownChatTuiFlags, formatUnknownChatTuiFlagError } from "./tui-routing.js";
+import { chatCommand } from "../chat-command.js";
+import { CHAT_TUI_BOOL_FLAGS, shouldRouteToChatTui, maybeRunChatTui, unknownChatTuiFlags, formatUnknownChatTuiFlagError } from "./tui-routing.js";
 
 describe("chat-command components", () => {
   const stdout = { write: () => true };
@@ -93,6 +98,82 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
 
   it("a value flag followed by another flag does NOT swallow that flag's validation", () => {
     expect(unknownChatTuiFlags(["--model", "--bogus"])).toEqual(["--bogus"]);
+  });
+
+  it.each(CHAT_TUI_BOOL_FLAGS)("refuses %s with a value, joined or as the next word", (flag) => {
+    for (const args of [[`${flag}=true`], [`${flag}=false`], [`${flag}=`], [flag, "true"], [flag, "FALSE", "say hi"]]) {
+      const unknown = unknownChatTuiFlags(args);
+      expect(unknown, args.join(" ")).toHaveLength(1);
+      expect(formatUnknownChatTuiFlagError(unknown)).toContain(`${flag} does not take a value.`);
+    }
+    expect(unknownChatTuiFlags([flag])).toEqual([]);
+    expect(unknownChatTuiFlags([flag, "true story, please check it"])).toEqual([]);
+    expect(unknownChatTuiFlags([flag, "--", "true"])).toEqual([]);
+  });
+
+  it("says what to type instead of a value on an on/off flag, without repeating the value", () => {
+    const joined = formatUnknownChatTuiFlagError(["--preaction-deny=secret-value"]);
+    expect(joined).toContain("--preaction-deny=<value>");
+    expect(joined).toContain("Give --preaction-deny on its own, or leave it out.");
+    expect(joined).not.toContain("secret-value");
+    const spaced = formatUnknownChatTuiFlagError(["--preaction-deny false"]);
+    expect(spaced).toContain("--preaction-deny <value>");
+    expect(spaced).toContain("A prompt that starts with true or false goes after --.");
+  });
+
+  it.each([
+    [["-m", "gpt-5", "say hi"], ["-m"], "did you mean --model?"],
+    [["-m=gpt-5"], ["-m"], "did you mean --model?"],
+    [["-b", "openai"], ["-b"], "did you mean --backend?"],
+    [["-model", "gpt-5"], ["-model"], "did you mean --model?"],
+    [["-p=say hi"], ["-<text>"], "goes after --"],
+    [["-p=hi"], ["-p"], "did you mean -p \"<prompt>\"?"],
+    [["-x"], ["-x"], "goes after --"],
+    [["- first item"], ["-<text>"], "goes after --"],
+  ])("refuses the one-dash argument in %j", (args, unknown, advice) => {
+    expect(unknownChatTuiFlags(args)).toEqual(unknown);
+    const copy = formatUnknownChatTuiFlagError(unknown);
+    expect(copy).toContain(advice);
+    expect(copy).not.toContain("first item");
+  });
+
+  it("keeps -p, -h, a lone dash, a flag's dashed value and everything after --", () => {
+    for (const args of [["-p", "say hi"], ["-h"], ["-"], ["--max-output-tokens", "-5"], ["--", "-m", "- first item"]]) {
+      expect(unknownChatTuiFlags(args), args.join(" ")).toEqual([]);
+    }
+  });
+
+  it("starts no model turn for -m, and runs a dashed prompt given after --", async () => {
+    const prompts: string[] = [];
+    const provider = { id: "echo", supports: ["text"] as const, async generate(request: ModelRequest) { prompts.push(JSON.stringify(request.messages.at(-1)?.content)); return { content: "ok", toolCalls: [] }; } };
+    const home = await mkdtemp(path.join(os.tmpdir(), "omega-short-flag-"));
+    try {
+      const run = async (args: string[]) => {
+        let out = "";
+        const code = await chatCommand(["--workspace", home, ...args], { provider, env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_TELEMETRY: "0" }, stdout: { write(chunk) { out += chunk; return true; } } });
+        return { code, out };
+      };
+      const refused = await run(["-m", "gpt-5", "say hi"]);
+      expect(refused.code).toBe(1);
+      expect(refused.out).toContain("unknown flag -m.");
+      expect(prompts).toEqual([]);
+      expect((await run(["--", "- first item"])).code).toBe(0);
+      expect(prompts.some((prompt) => prompt.includes("- first item"))).toBe(true);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it("starts no model turn for an on/off flag with a value", async () => {
+    let calls = 0;
+    const provider = { id: "echo", supports: ["text"] as const, async generate() { calls += 1; return { content: "ok", toolCalls: [] }; } };
+    for (const args of [["--preaction-deny=true", "say hi"], ["--preaction-deny", "false", "say hi"]]) {
+      let out = "";
+      const code = await chatCommand(args, { provider, env: { OMEGA_TELEMETRY: "0" }, stdout: { write(chunk) { out += chunk; return true; } } });
+      expect(code).toBe(1);
+      expect(out).toContain("--preaction-deny does not take a value");
+    }
+    expect(calls).toBe(0);
   });
 
   it("excludes rejected --spend-* flags from Supported flags while retaining --cost-budget-usd", () => {

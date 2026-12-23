@@ -51,6 +51,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 | AI connection | ▲ no stored vendor or recognized non-empty API-key environment variable is found; an environment-only key counts and is shown as not stored | `omega login` |
 | chat default model | ▲ project chat is pinned to the offline `echo` model | `omega doctor --fix` or `omega login` |
 | backend vendor | ▲ the project chat backend is not a vendor the CLI knows | `omega login` |
+| model registry | ✗ a [`models.json`](../../reference/configuration.md#model-registry-modelsjson) has an error, so nothing in that file applies; ▲ the same for a project file in a folder you have not trusted. The row appears only then | correct the file, then `omega models validate` |
 | MCP config | ✗ a server in `~/.omega/config.json` has no name, or no command or URL; ▲ servers are declared in the project file, which does not load them | |
 | MCP commands | ✗ a stdio server's command is not on `PATH` | |
 | MCP placeholders | ✗ an entry still holds a `<placeholder>` | |
@@ -201,7 +202,7 @@ $ GEMINI_API_KEY=placeholder-not-a-key omega provider check google/gemini-3.5-fl
 key found  google/api/gemini-3.5-flash  transport=chat-completions  credential=env  (not checked with google)
 ```
 
-It runs the same resolver as `omega chat --model <provider>/<model>`, without sending a request. `credential=` names the source: `account`, `env`, `key-file` or `keyless`. A found key is not checked with the vendor. `--live` checks an Anthropic or OpenAI key: one `GET /v1/models` to `api.anthropic.com` or `api.openai.com` with the key, through the same transport as a run. It prints `active` and exits 0, or exits 1 with `refused` (the vendor's status and reason, the key masked), `unreachable` (the `Could not reach <host>` line) or `not checked` (any other answer). `--live` checks only routes that use the vendor's own host. For a route whose `baseUrl` names another host, or no readable host, it prints `not checked` and the reason, sends nothing and exits 1. Without `--live`, nothing is sent.
+It runs the same resolver as `omega chat --model <provider>/<model>`, without sending a request. `credential=` names the source: `account`, `env`, `key-file` or `keyless`. `--live` checks an Anthropic or OpenAI key: one `GET /v1/models` to `api.anthropic.com` or `api.openai.com` with the key, through the same transport as a run. It prints `active` and exits 0, or exits 1 with `refused` (the vendor's status and reason, the key masked), `unreachable` (the `Could not reach <host>` line) or `not checked` (any other answer). `--live` checks only routes that use the vendor's own host. For a route whose `baseUrl` names another host, or no readable host, it prints `not checked` and the reason, sends nothing and exits 1. Without `--live`, nothing is sent. For a [custom provider](../../components/models-and-providers.md#edit-the-model-and-provider-list), `--live` asks its own server for its models.
 
 **Related:** [Register from the CLI](../../components/models-and-providers.md#register-from-the-cli)
 

@@ -19,7 +19,8 @@ export interface CustomProviderDef {
   readonly baseUrl?: string;
   /** The environment variable holding the key; `""` when the key is stored ({@link credentialRef}) or the endpoint is keyless. */
   readonly apiKeyEnv: string;
-  readonly defaultModel: string;
+  /** Absent when models.json sets none and no model it lists for the provider looks like a chat model. */
+  readonly defaultModel?: string;
   readonly models: readonly string[];
   readonly capabilities?: CustomProviderCapabilities;
   /** A provider from the model registry overlay (~/.omega/models.json) whose key is a stored account in the secret store. */

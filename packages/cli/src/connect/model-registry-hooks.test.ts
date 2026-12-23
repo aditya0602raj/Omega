@@ -241,12 +241,12 @@ describe("custom-provider hook (picker, --backend, /model)", () => {
 
   it("sends no key for a keyless local server", async () => {
     writeGlobal({
-      providers: { local: { baseUrl: "http://127.0.0.1:8000/v1", auth: "none" } },
-      models: [{ id: "qwen3:8b", provider: "local" }],
+      providers: { "local-llm": { baseUrl: "http://127.0.0.1:8000/v1", auth: "none" } },
+      models: [{ id: "qwen3:8b", provider: "local-llm" }],
     });
-    const option = detectAllProviderOptions(process.env).find((o) => o.vendor === "local");
+    const option = detectAllProviderOptions(process.env).find((o) => o.vendor === "local-llm");
     expect(option).toMatchObject({ configured: true, via: "local" });
-    const resolved = await resolveCustomProviderBackend({ vendor: "local", env: process.env });
+    const resolved = await resolveCustomProviderBackend({ vendor: "local-llm", env: process.env });
     expect(resolved.ok).toBe(true);
   });
 });

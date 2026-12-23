@@ -14,6 +14,8 @@ import type { CustomProviderCapabilities, CustomProviderDef } from "../chat/cust
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import type { ModelLimits } from "@omega/core";
+import { takenProviderNameReason } from "./custom-provider-name.js";
+import { firstChatModel } from "./default-chat-model.js";
 import {
   findOverlayModel,
   loadModelRegistry,
@@ -29,11 +31,15 @@ import {
   projectProviderDigest,
 } from "./project-provider-boundary.js";
 
-/** Why no request may go to an overlay provider, or undefined when one may. Everything that sends to one asks this. */
+/**
+ * Why no request may go to an overlay provider, or undefined when one may. Everything that sends to one asks this.
+ * `confirmed`: the person confirms the provider with the command that asks (`omega providers add --project`).
+ */
 export function overlayProviderRefusal(
   provider: MergedOverlayProvider,
   registry: MergedModelRegistry,
   env: NodeJS.ProcessEnv = process.env,
+  confirmed = false,
 ): string | undefined {
   if (provider.layer !== "project") return undefined;
   if (!directoryTrustAllowsRelaxations({ workspaceRoot: registry.projectRoot, env }))
@@ -41,7 +47,7 @@ export function overlayProviderRefusal(
   const digest = projectProviderDigest(provider.id, provider);
   const why =
     projectProviderConflict(provider.id, provider, registry, env) ??
-    (isProjectProviderConfirmed(registry.projectRoot, provider.id, digest, env)
+    (confirmed || isProjectProviderConfirmed(registry.projectRoot, provider.id, digest, env)
       ? undefined
       : PROJECT_PROVIDER_UNCONFIRMED);
   return why !== undefined ? `defined in this project's .omega/models.json: ${why}` : undefined;
@@ -55,6 +61,9 @@ export function overlayProviderInactiveReason(
 ): string | undefined {
   const refusal = overlayProviderRefusal(provider, registry, env);
   if (refusal !== undefined) return refusal;
+  const taken = takenProviderNameReason(provider.id);
+  if (taken !== undefined)
+    return `${taken}, so chat never reaches this one; remove it and add it again under another id (omega providers remove ${provider.id})`;
   if (
     provider.defaultModel === undefined &&
     overlayModelsForVendor(provider.id, registry).length === 0
@@ -96,7 +105,10 @@ export function waitingOverlayProviders(
     )
     .map(({ id, defaultModel }) => ({
       id,
-      defaultModel: defaultModel ?? overlayModelsForVendor(id, registry)[0]?.id ?? "",
+      defaultModel:
+        defaultModel ??
+        firstChatModel(overlayModelsForVendor(id, registry).map((model) => model.id)) ??
+        "",
     }));
 }
 
@@ -121,8 +133,8 @@ export function overlayCustomProviders(
   for (const provider of registry.providers) {
     if (overlayProviderInactiveReason(provider, registry, env) !== undefined) continue;
     const models = overlayModelsForVendor(provider.id, registry).map((model) => model.id);
-    const defaultModel = provider.defaultModel ?? models[0];
-    if (defaultModel === undefined) continue;
+    // None when no listed model looks like a chat model: the person names one, and until then nothing is sent.
+    const defaultModel = provider.defaultModel ?? firstChatModel(models);
     const auth = provider.auth;
     const capabilities = customProviderCapabilities(provider.capabilities);
     out.push({
@@ -131,8 +143,8 @@ export function overlayCustomProviders(
       kind: "openai-compatible",
       baseUrl: provider.baseUrl,
       apiKeyEnv: auth !== undefined && "env" in auth ? auth.env : "",
-      defaultModel,
-      models: models.length > 0 ? models : [defaultModel],
+      ...(defaultModel !== undefined ? { defaultModel } : {}),
+      models: models.length > 0 || defaultModel === undefined ? models : [defaultModel],
       ...(auth !== undefined && "credential" in auth ? { credentialRef: auth.credential } : {}),
       ...(auth === undefined || "none" in auth ? { keyless: true as const } : {}),
       ...(provider.headers !== undefined ? { headers: provider.headers } : {}),

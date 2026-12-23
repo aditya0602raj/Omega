@@ -71,7 +71,11 @@ export function modelArgChoices(
     }
   }
   for (const option of options) {
-    const state = option.configured ? `default ${option.defaultModel}` : option.waiting === true ? "waiting for your answer: /trust" : "needs sign-in or a key";
+    const state = option.configured
+      ? defaultModelNote(option)
+      : option.waiting === true
+        ? "waiting for your answer: /trust"
+        : "needs sign-in or a key";
     push(option.vendor, `${option.label} · ${state}`);
   }
   return choices;
@@ -118,4 +122,8 @@ export function modelArgSource(
   };
   lastModelSource = { options, vendor: active.vendor, model: active.model, source };
   return source;
+}
+
+function defaultModelNote({ defaultModel }: TuiModelOption): string {
+  return defaultModel === "" ? "no default model" : `default ${defaultModel}`;
 }

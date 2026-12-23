@@ -1,4 +1,5 @@
 import { CLASSIFIED_TURN_FAILURE_HEADLINES } from "./auth-error-hint.js";
+import { HARD_BUDGET_STOPPED_HEADLINE, HARD_BUDGET_UNPRICED_HEADLINE } from "./hard-budget.js";
 import { HOST_REJECTED_ANSWER_HEADLINE, SCRIPT_DECLINED_ANSWER_HEADLINE } from "./tui/turn-failure-disposition.js";
 import { PROVIDER_RECOVERY_FAILURE_HEADLINE } from "./tui/provider-recovery-copy.js";
 import {
@@ -20,6 +21,8 @@ export const TURN_FAILURE_HEADLINES = Object.freeze({
   scriptDeclined: SCRIPT_DECLINED_ANSWER_HEADLINE,
   unknownModel: UNKNOWN_MODEL_TURN_HEADLINE,
   sandbox: SANDBOX_TURN_HEADLINE,
+  hardBudgetStopped: HARD_BUDGET_STOPPED_HEADLINE,
+  hardBudgetUnpriced: HARD_BUDGET_UNPRICED_HEADLINE,
   providerRecovery: PROVIDER_RECOVERY_FAILURE_HEADLINE,
   verificationExhausted: VERIFICATION_EXHAUSTED_HEADLINE_RE,
 } as const);

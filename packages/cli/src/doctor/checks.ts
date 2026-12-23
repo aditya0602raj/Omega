@@ -681,3 +681,26 @@ export function checkBrowser(probe: DoctorBrowserProbe | undefined): DoctorCheck
   }
   return { ...base, status: "ok", measured: `ready: playwright ${probe.playwrightVersion} · ${executable}` };
 }
+
+// ── the model registry files (models.json) ───────────────────────────────────────────────────────
+
+/**
+ * A registry file with an error, which none of the file's providers, models or settings survive; undefined when every
+ * file is valid. A project file in a folder that is not trusted does not apply anyway, so alone it is a warning.
+ */
+export function checkModelRegistry(files: readonly OverlayFileState[]): DoctorCheckResult | undefined {
+  const broken = files.filter((file) => file.errors.length > 0);
+  if (broken.length === 0) return undefined;
+  return {
+    id: "model-registry",
+    group: "model",
+    label: "model registry",
+    status: broken.some((file) => file.untrusted !== true) ? "fail" : "warn",
+    measured: broken.map((file) => `nothing in ${file.path} applies: ${registryFileErrors(file)}`).join(" · "),
+    expected: "every models.json is valid",
+    fixHint: "correct the file, then check it with omega models validate"
+  };
+}
+
+import type { OverlayFileState } from "../connect/model-registry-overlay.js";
+import { registryFileErrors } from "../connect/model-registry-problem.js";

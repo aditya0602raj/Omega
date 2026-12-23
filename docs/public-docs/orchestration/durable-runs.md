@@ -374,7 +374,7 @@ The CLI worker builds one model provider, and a queued run whose `model` it cann
 
 <details><summary>Source</summary>
 
-`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1486`, `packages/cli/src/cli-main.ts:1578-1604`. `omega worker`: `packages/cli/src/cli-main.ts:5918-6005`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:7713-7791`, `packages/cli/src/cli-model-providers.ts:108-160`, `packages/core/src/project-capabilities.ts:7-23`.
+`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1486`, `packages/cli/src/cli-main.ts:1578-1604`. `omega worker`: `packages/cli/src/cli-main.ts:5918-6005`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:7713-7791`, `packages/cli/src/cli-model-providers.ts:101-153`, `packages/core/src/project-capabilities.ts:7-23`.
 
 </details>
 

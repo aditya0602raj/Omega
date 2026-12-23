@@ -410,6 +410,11 @@ describe("CLTH Pillar 5B: Closed-Loop PID Compute / Budget Controller", () => {
     expect(pidOff.planTurn(0, t0 + 1_000).maxOutputTokens).toBeUndefined();
     expect(pidOff.planTurn(100, t0 + 3_000_000).maxOutputTokens).toBeUndefined();
 
+    // A small cap the caller chose is a ceiling too, never raised.
+    const pidSmall = new PidBudgetController(resolvePidBudgetControllerOptionsFromEnv({ OMEGA_MAX_OUTPUT_TOKENS: "200" }, { startedAtMs: t0 }));
+    expect(pidSmall.planTurn(0, t0 + 1_000).maxOutputTokens).toBe(200);
+    expect(pidSmall.planTurn(100, t0 + 3_000_000).maxOutputTokens).toBeLessThanOrEqual(200);
+
     // 3. Default autonomous horizon does not wrap up productive runs at 9 min (540s)
     const pidDefault = new PidBudgetController({ startedAtMs: t0 });
     const d9m = pidDefault.planTurn(10, t0 + 559_000);
