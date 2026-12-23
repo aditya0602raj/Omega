@@ -8,8 +8,6 @@
  * the box; there the box ends with the command ({@link cutAfterFormCommand}).
  */
 
-import { redactSecretsInText } from "@omega/core";
-import { hasSecretShape } from "../../environment-variable-name.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { afterWaitingKeys, createReadingClock } from "./reading-clock.js";
 import { resolveTuiSlash, type TuiSlashAction } from "./slash.js";
@@ -152,9 +150,19 @@ function isRandom(run: string, least: number): boolean {
   return run.length >= 20 && changes(run, [/\d/u, /[a-z]/u, /[A-Z]/u]) / run.length >= 0.42;
 }
 
+/** The words that begin as a key does. That is all the first screen can see: it starts without @omega/core. */
+const maskKeyStarts = (text: string): string =>
+  text.replace(/\S{20,}/gu, (word) => (KEY_START.test(word) ? "" : word));
+let maskSecrets = maskKeyStarts;
+
+/** The App brings the rules of @omega/core for a secret in a text. All boxes use them from then on. */
+export function maskSecretsWith(mask: (text: string) => string): void {
+  maskSecrets = mask;
+}
+
 /** Has this word the shape of a key? A path, a link, a branch, a commit and a long word have not. */
 function isKey(word: string): boolean {
-  if (hasSecretShape(word)) return true;
+  if (maskSecrets(word) !== word) return true;
   if (word.includes("://")) return false;
   // A path has a slash as well; a key with one is 40 characters of base64.
   if (word.includes("/"))
@@ -180,7 +188,7 @@ export function keysIn(text: string): readonly Part[] {
   const words = wordsOf(text);
   if (ID.test(text.trim())) return words;
   const keys = words.filter(({ start, end }) => isKey(text.slice(start, end)));
-  const masked = redactSecretsInText(text);
+  const masked = maskSecrets(text);
   if (keys.length > 0 || masked === text) return keys;
   let from = 0;
   while (from < text.length && text[from] === masked[from]) from += 1;
