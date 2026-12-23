@@ -755,6 +755,8 @@ export interface ChatTuiController {
   permissionMode?(): ChatPermissionMode;
   /** Set the named permission mode (Phase Y) — drives the approval-gate policy + HUD tag. */
   setPermissionMode?(mode: ChatPermissionMode): void;
+  /** Why the managed settings forbid this mode, or undefined when it may be set. A forbidden one is not taken over. */
+  permissionModeRefusal?(mode: ChatPermissionMode): string | undefined;
   /**
    * Operator-only `/mode full-access --task`: full access until the current (or next) task ends,
    * then the session mode returns. Refused from plan mode, by managed settings, or by an untrusted

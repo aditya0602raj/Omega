@@ -178,6 +178,12 @@ interface AdoptedRevisionWork {
     readonly runId: string;
 }
 
+// @public
+export function becomeInstalledCommand(command: string, args: readonly string[], options: {
+    readonly env: NodeJS.ProcessEnv;
+    readonly cwd: string;
+}): number;
+
 // @public (undocumented)
 interface Bootstrap {
     // (undocumented)
@@ -442,6 +448,9 @@ type ImportModule = (url: string) => Promise<Readonly<Record<string, unknown>>>;
 
 // @public
 export function importUserModule(reference: string, cwd: string): Promise<Readonly<Record<string, unknown>>>;
+
+// @public
+export function installedCommandProblem(command: string): string | undefined;
 
 // @public
 interface InterruptDelivery {

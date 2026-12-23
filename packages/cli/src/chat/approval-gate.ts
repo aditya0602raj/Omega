@@ -57,12 +57,12 @@ import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import {
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
-import { chatShellUnconfined } from "./shell-confinement-posture.js"; import { omegaFolderQuestion, writesToOmegaFolder } from "./omega-folder.js";
+import { chatShellConfined, chatShellUnconfined, rateLineWhereItRuns } from "./shell-confinement-posture.js"; import { omegaFolderQuestion, writesToOmegaFolder } from "./omega-folder.js";
 import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWSER_AUTONOMY, PLAN_MODE_REFUSAL_PREFIX, type ChatBrowserAutonomy, type ChatPermissionMode } from "./operator-state.js";
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "./types.js"; import { backgroundShellField, backgroundShellLine } from "./background-shell-approval.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, startsWithoutQuestion, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
+import { evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { modeInForce } from "./managed-mode.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, startsWithoutQuestion, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
 import { managedAllowRuleForTool, managedAllowRulesForCommand, managedAllowRulesInForce, type ManagedAllowRules } from "./managed-tool-allowance.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
@@ -698,13 +698,13 @@ function makeChatApproveToolBase(
     const managedSettings = loadedManaged.settings;
     const toolTargetLine = commandLineFromArgs(request.arguments) ?? stringField(request.arguments, "path") ?? undefined;
     const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine);
-    if (managedToolDecision.decision === "deny") { // a rule refused this, not a person: the posture keeps its words and does not record the path as declined
+    if (managedToolDecision.decision === "deny") { // a rule refused this, not a person: the posture keeps its words, and the path stays closed for the turn under the rule's name
       return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}`, metadata: { posture: "managed-settings" } };
     }
-    const modeCheck = checkManagedModePolicy(managedSettings, requestedMode);
-    const mode: ChatPermissionMode = modeCheck.allowed
-      ? requestedMode
-      : (checkManagedModePolicy(managedSettings, "default").allowed ? "default" : "plan");
+    // A mode that the managed settings forbid is not in force, whoever chose it and whenever: a saved
+    // setting, a launch flag, a profile or a rule that came during the session. The screen asks the
+    // same rules before it takes a mode over.
+    const mode = modeInForce(managedSettings, requestedMode);
     const activeProfile = io.getPermissionProfile?.();
     const profileToolDecision = activeProfile?.tools !== undefined
       ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine)
@@ -1192,13 +1192,13 @@ async function approveTerminalCommand(
   const detail = [...whereTheCheckStopped(inspection), ...omegaFolder.lines, ...named, ...gitStarts, ...detailLines].join("\n");
   // `rm` under kernel confinement: asked EVERY time, named as itself on the card, once/deny only.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete"), unfinished = unfinishedLine(inspection), sayYes = unfinished === undefined || spawn === undefined ? undefined : yesToUnfinishedLine(sandbox, spawn, io);
-  const baseAssessment = classifyOmegaCommandRisk(command);
-  const hardenedAssessment = classifyHardenedCommandRisk({
+  const isConfined = chatShellConfined(sandbox), baseAssessment = rateLineWhereItRuns(isConfined, () => classifyOmegaCommandRisk(command));
+  const hardenedAssessment = rateLineWhereItRuns(isConfined, () => classifyHardenedCommandRisk({
     command,
     ...(stdin !== undefined ? { stdin } : {})
-  });
+  }));
   const argvLine = quotedCommandLineFromArgs(request.arguments);
-  const argvAssessment = argvLine === undefined ? undefined : classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) });
+  const argvAssessment = argvLine === undefined ? undefined : rateLineWhereItRuns(isConfined, () => classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) }));
   const assessment = {
     level: maxOmegaRisk(maxOmegaRisk(baseAssessment.level, hardenedAssessment.level), argvAssessment?.level ?? "low"),
     factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors, ...(argvAssessment?.factors ?? [])])]
@@ -1215,7 +1215,7 @@ async function approveTerminalCommand(
   // variable…) never auto-runs.
   const escalation = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : baseAssessment.level === "low"
     ? confinedDelete?.factor
-      ?? terminalCommandEscalation(command, { ...options, ...(stdin !== undefined ? { stdin } : {}), ...(cwd !== undefined ? { cwd } : {}) })
+      ?? rateLineWhereItRuns(isConfined, () => terminalCommandEscalation(command, { ...options, ...(stdin !== undefined ? { stdin } : {}), ...(cwd !== undefined ? { cwd } : {}) }))
       ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
       ?? unresolved?.factor
     : undefined;
@@ -1317,7 +1317,7 @@ async function approveTerminalCommand(
     reason: unfinished !== undefined && cause === "no_interactive_channel" ? sandboxPolicyRefusalReason(unfinished) : approvalDeclineReason(
       `this ${level}-risk command${factor !== undefined ? ` (${factor})` : ""}`,
       cause,
-      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`
+      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0
     ),
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)

@@ -8,7 +8,7 @@ import {
   type Message,
   type RuntimeMiddleware
 } from "@omega/core";
-import { credentialEnvironmentValues } from "../connect/credential-environment-values.js";
+import { startCache } from "../compile-cache-folder.js"; import { credentialEnvironmentValues } from "../connect/credential-environment-values.js";
 import { ownField, regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
 import { HOOK_REFUSAL_PREFIX, MANAGED_HOOK_REFUSAL_PREFIX } from "./approval-decline-copy.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
@@ -1221,7 +1221,7 @@ function executeHookProcess(
       argv = ["-c", hook.command as string];
     }
 
-    let child;
+    let child; let ended: ((couldWrite: boolean) => void) | undefined;
     try {
       child = spawn(file, argv, {
         cwd: options.cwd,
@@ -1229,7 +1229,7 @@ function executeHookProcess(
         stdio: ["pipe", "pipe", "pipe"],
         detached,
         shell: false
-      });
+      }); ended = startCache()?.started(); // a hook runs without a sandbox
     } catch (error) {
       resolve({
         event: hook.event,
@@ -1262,7 +1262,7 @@ function executeHookProcess(
 
     const finish = (result: LifecycleHookExecutionOutcome): void => {
       if (settled) return;
-      settled = true;
+      settled = true; ended?.(true);
       clearTimeout(timer);
       resolve(result);
     };

@@ -255,7 +255,9 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-    stdin.write("fix the testsXY");
+    stdin.write("fix the testsXYZW");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› fix the testsXYZW · kept for your message"));
+    stdin.write("\x7f\x7f"); // two presses in one read
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("› fix the testsXY · kept for your message"));
     stdin.write("\x7f");
     await sleep(20);

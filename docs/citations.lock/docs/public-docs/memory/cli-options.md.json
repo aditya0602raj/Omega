@@ -17,7 +17,7 @@
       "packages/cli/src/memory-command.ts:3847-3850": [{ "text": "return { args: [...flags.map((token) => MEMORY_READ_SELECTOR_ALIASES.get(token) ?? token), ...rest] };", "sha": "4433bd8cf57a" }],
       "packages/cli/src/memory-command.ts:493-561": [{ "text": "async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "6ffd4c7111d6" }],
       "packages/cli/src/memory-command.ts:524": [{ "text": "if (kind !== undefined) input.kind = kind;", "sha": "992a64d6270e" }],
-      "packages/cli/src/memory-command.ts:558-592": [{ "text": "? [`masked personal data in ${masked.fields.join(\", \")} (${masked.kinds.join(\", \")}). ${masked.optIn}`]", "sha": "38b50ab9808b" }],
+      "packages/cli/src/memory-command.ts:630-646": [{ "text": "const queryInput: Mutable<MemoryQuery> = {", "sha": "164360b415cd" }],
       "packages/cli/src/memory-command.ts:583-588": [{ "text": "const showProvenance = args.includes(\"--provenance\"), allTenants = [ownerId, orgId, workspaceId, agentId, sessionId].every((id) => id === undefined); // no tenant flag: the operator view, which says so (memory-list-tenants.ts)", "sha": "0ad45bab73f4" }],
       "packages/cli/src/memory-command.ts:702-710": [{ "text": "const reachability = results.length === 0", "sha": "8afcef97cf79" }],
       "packages/cli/src/memory-list-tenants.ts:11-13": [{ "text": "/** The first line of a `memory list` that names no tenant. */", "sha": "bdfc9fa500aa" }],

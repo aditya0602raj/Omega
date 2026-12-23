@@ -4,14 +4,13 @@ import {
   createRetryingModelProvider,
   isRetryingModelProvider,
   markModelTransportFinal,
+  namedModelRetries,
   type ModelProvider,
   type ModelRequest,
   type ModelRetryOptions,
   type ModelStreamEvent,
   withRefusedRetry,
 } from "@omega/core";
-import { ownField } from "../own-fields.js";
-import { isAnswerCutError } from "./cut-answer.js";
 import { readWithin } from "./model-call-account.js";
 import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, retryDelayMs } from "./retry-policy.js";
 import { contentToText } from "./utils.js";
@@ -71,7 +70,7 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
     } catch (error) {
       const spent = call !== undefined && call.sends > call.most;
       if (call !== undefined && begun && !whole && !spent)
-        call.cut = isTransientChatError(error) || isAnswerCutError(error) ? { error } : undefined;
+        call.cut = isTransientChatError(error) ? { error } : undefined;
       throw begun || spent ? markModelTransportFinal(error, (call?.sends ?? 1) > 1) : error;
     }
   };
@@ -120,9 +119,12 @@ function resendCutAnswers(
         );
         return;
       } catch (error) {
-        const mayAskAgain =
-          request.signal?.aborted !== true && ownField(request.metadata ?? {}, "idempotent") !== false;
-        if (call.cut === undefined || !mayAskAgain) throw error;
+        const { metadata } = request;
+        const onlyOnce =
+          metadata !== undefined &&
+          Object.hasOwn(metadata, "idempotent") &&
+          metadata.idempotent === false;
+        if (call.cut === undefined || onlyOnce || request.signal?.aborted === true) throw error;
         const retry = call.sends;
         const delayMs = retryDelayMs(retry);
         options.onRetry?.({ attempt: retry, delayMs, error: call.cut.error, request });
@@ -158,13 +160,16 @@ const STREAM_CUT_AFTER_OUTPUT_REASON = "stream_cut_after_output";
  * What the retry around a chat's provider sends again, in full screen, line mode and `--json`, on every provider: a
  * refused request, a 5xx, a dropped connection, a timeout, and an answer that ended before any of it arrived. The
  * wrapper asks this only while nothing of the answer was shown.
+ *
+ * A connection the server closed or reset is waited out longer than the rest: those tries are spread over 6 to 9 s, so
+ * that they outlast a server that restarts. A caller that asks for waits without a random part keeps its own.
  */
 export function chatModelRetryOptions(options: ModelRetryOptions): ModelRetryOptions {
   return withRefusedRetry({
     ...options,
     resendStreamCutBeforeOutput: true,
     resendGatewayErrorStatus: true,
-    connectionBackoff: {},
+    connectionBackoff: { includeCallerRule: options.jitter !== "none" },
     isAdditionalReplaySafe: isTransientChatError,
   });
 }
@@ -204,7 +209,7 @@ export function withLineModelRetry(
       ...(resendsCut ? countedInScriptCall(options) : options),
       jitter: "none",
       random: () => 1 - Number.EPSILON,
-      maxRetries: most,
+      ...(maxRetries === undefined ? { maxRetries: most } : namedModelRetries(most)),
     }),
   );
   return resendsCut ? resendCutAnswers(retrying, most, options) : retrying;

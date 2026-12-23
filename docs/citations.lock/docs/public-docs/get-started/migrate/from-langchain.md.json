@@ -26,7 +26,7 @@
       "packages/core/src/model-retry.ts:377-383": [{ "text": "/** Returns the capped exponential backoff for a zero-based retry attempt. */", "sha": "2e07943c52a5" }],
       "packages/core/src/model-retry.ts:40-46": [{ "text": "/** Finite, bounded defaults shared by all model-provider transport wrappers. */", "sha": "cbf733ec90eb" }],
       "packages/core/src/models.ts:1633-1640": [{ "text": "const namedTool = namedToolChoiceName(request, this.id);", "sha": "a008301ccbe2" }],
-      "packages/core/src/models.ts:1675-1690": [{ "text": "this.options.toolResultImageBridge === \"user-message\",", "sha": "e08511cf0599" }],
+      "packages/core/src/models.ts:1675-1690": [{ "text": "this.options.toolResultImageBridge === \"user-message\",", "sha": "328e9d23e373" }],
       "packages/core/src/models.ts:1699": [{ "text": "...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}), ...chatCompletionsResponseFormatField(request, this.options),", "sha": "b7bc8092735a" }],
       "packages/core/src/models.ts:1700-1702": [{ "text": "...(request.parallelToolCalls !== undefined && hasTools", "sha": "db9767d350c0" }],
       "packages/core/src/models.ts:1703-1705": [{ "text": "...(request.temperature !== undefined && this.options.supportsTemperature !== false ? { temperature: request.temperature } : {}),", "sha": "bf209cb3e521" }],
@@ -104,7 +104,7 @@
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-pgvector.ts:474": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11765-11771": [{ "text": "export function admittedMemoryRecords(", "sha": "16e1cb367299" }],
+      "packages/memory/src/stores/memory.ts:11765-11771": [{ "text": "export function admittedMemoryRecords(", "sha": "7b9cdd0189c6" }],
       "packages/memory/src/stores/memory.ts:12908-12911": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
       "packages/memory/src/stores/memory.ts:12937-12979": [{ "text": "export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery): MemoryAdmissionVerdict {", "sha": "000f25ebd0c4" }],
       "packages/memory/src/stores/memory.ts:15345-15387": [{ "text": "/**", "sha": "4a5dba255880" }]

@@ -150,7 +150,7 @@ import { estimateContextTokens, estimatePromptOverheadTokens } from "./context-b
 import { ContextOverflowGuard, markStableMessage, resolveDefaultUndeclaredWindowBytes, restoredRunStart } from "./context-overflow-guard.js";
 import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, withToolRetryOneKeyRecord } from "./one-key-gateway-evidence.js";
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
-import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { alwaysRefusesOutputCap, mayRefuseOutputCap } from "./model-chain-output-cap.js";
+import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { alwaysRefusesOutputCap, markRunOutputCap, mayRefuseOutputCap } from "./model-chain-output-cap.js";
 import { modelErrorHttpStatus, withModelTransportRetryObserver } from "./model-retry.js";
 import {
   ZERO_SPEND,
@@ -4732,7 +4732,7 @@ export class OmegaRuntime {
           : undefined;
       const headlessAutonomousMode = pidBudgetController?.isHeadlessAutonomousMode() === true;
       const contractVerifier = ownField(options, "contractVerifier");
-      let contractVerifyCycles = 0; let contractFinding: ContractVerificationFinding | undefined; // what the last check that judged the work said
+      let contractVerifyCycles = 0; let contractVerifySkipped = false; let contractFinding: ContractVerificationFinding | undefined; // what the last check that judged the work said
       let bestContractCounterexampleCount: number | undefined;
       let lastContractPreRepairCheckpointId: string | undefined;
       let initialWorkspaceSnapshotSaved = false;
@@ -5125,7 +5125,7 @@ export class OmegaRuntime {
           pidBudgetController !== undefined &&
           resumedToolTurn === undefined &&
           !finalizationOnly
-            ? { ...pidBudgetController.planTurn(turn), ...((pidBudgetController["outputCapChosen"] === false ? mayRefuseOutputCap(registeredProvider) : alwaysRefusesOutputCap(registeredProvider)) ? { maxOutputTokens: undefined } : {}) } // a route here refuses capped requests: leave out the built-in cap; a chosen one only when every route here does
+            ? { ...pidBudgetController.planTurn(turn), ...((pidBudgetController["outputCapChosen"] === false ? mayRefuseOutputCap(registeredProvider) : alwaysRefusesOutputCap(registeredProvider)) ? { maxOutputTokens: undefined } : {}) } // a route here refuses capped requests: leave out the built-in cap; a chosen one only when every route here does (in a mixed chain, only at the member that refuses it)
             : undefined;
         const clthSuffixChars = (epistemicAdvisory?.message.length ?? 0) + (pidDecision?.advisory?.length ?? 0);
         // The provider prompt the model reads is instructions + tool schemas + messages +
@@ -5489,9 +5489,13 @@ export class OmegaRuntime {
             ...(providerMetadata !== undefined ? { metadata: providerMetadata } : {}),
             ...(runSignal !== undefined ? { signal: runSignal } : {})
           };
-          const modelRequest: ModelRequest = runOutputAllowance === undefined
+          const allowedRequest: ModelRequest = runOutputAllowance === undefined
             ? modelRequestFields
-            : withDefaultModelOutputAllowance(modelRequestFields, runOutputAllowance);
+            : withDefaultModelOutputAllowance(markCallerOutputLimit(modelRequestFields, modelSettings?.maxOutputTokens, pidBudgetController), runOutputAllowance);
+          // Only the controller's own cap may be left out at a chain member that takes none; one in `modelSettings` never is.
+          const modelRequest = runOutputAllowance !== undefined && modelSettings?.maxOutputTokens === undefined
+            ? markRunOutputCap(allowedRequest)
+            : allowedRequest;
           // ── Run call limit and beforeModel middleware (DEFAULT-OFF) ─────────
           // Every request this loop sends counts toward `maxModelCalls`; the one past it is refused
           // before middleware, telemetry or the provider see it. A resumed tool turn sends nothing.
@@ -6897,7 +6901,7 @@ export class OmegaRuntime {
             }
           }
           // Bounded one-shot CLTH v3.4 final end-to-end verification before STOP when unverified edits remain.
-          if (
+          if (contractVerifier !== undefined && !contractVerifyMaySendBack && contractVerifyCycles === 0 && !contractVerifySkipped && toolGuidance.nonReadOnlyActionCalls > 0 && contractRemainingWallMs !== undefined && contractRemainingWallMs < 25_000) { contractVerifySkipped = true; await this.trace.record(traceEvent(traceId, runId, "model.contract_verify.completed", { turn, cycle: 1, verdict: "abstain", modelCalls: 0, probeCalls: 0, counterexamplesCount: 0, abstainReason: "deadline" })); } if (
             !fromTool && pidFinalVerifyMaySendBack && pidBudgetController !== undefined &&
             runSignal?.aborted !== true &&
             response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined &&
@@ -7615,7 +7619,7 @@ export class OmegaRuntime {
             ? ` For a large text write, split the content into smaller file_write calls: send the first without mode (or with mode "overwrite"), then send each later chunk with mode "append".`
             : "";
           const preflightFailure: ToolResult | undefined = toolLimitRefusal
-            ? { id: call.id, name: call.name, ok: false, content: null, error: toolLimitMessage ?? "Tool call limit reached; this call was not run." }
+            ? { id: call.id, name: call.name, ok: false, content: null, error: toolLimitMessage ?? "Tool call limit reached; this call was not run.", metadata: { runtimeToolCallRefused: "beforeTool" } }
             : call.argumentsError !== undefined
             ? {
                 id: call.id,
@@ -14207,3 +14211,4 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { pairToolMessages } from "./tool-message-pairs.js";
+import { markCallerOutputLimit } from "./default-output-allowance.js";

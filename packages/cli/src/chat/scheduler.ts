@@ -82,6 +82,8 @@ export interface ScheduledTask {
   readonly fireCount: number;
   /** The full-screen window that fires it: the one that created it, or the last one that fired it in its place. */
   readonly window?: string;
+  /** The `--user` whose chat created it: only that user's chats see it and run it. Absent: every chat of the folder. */
+  readonly userId?: string;
 }
 
 export type ScheduleCommand =

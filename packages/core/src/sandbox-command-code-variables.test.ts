@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
-import { classifyHardenedCommandRisk } from "./sandbox-command-risk.js";
+import { classifyHardenedCommandRisk, rateConfinedLine } from "./sandbox-command-risk.js";
 
 const risk = (command: string) => classifyHardenedCommandRisk({ command });
 const isRaised = (command: string) => {
@@ -90,7 +90,6 @@ describe("PATH before a program that runs none of the folder's code by itself", 
     "PATH=/opt/homebrew/bin:/opt/homebrew/sbin:${PATH} git status",
     "PATH+=:/snap/bin; git status",
     "PATH=$PATH:/snap/bin; export PATH; git status",
-    "env PATH=/usr/local/sbin:$PATH git status",
     "export PATH=.; command -v git",
     "PATH=.:$PATH; echo done",
     "PATH=$HOME/.local/bin:$PATH npm test",
@@ -142,7 +141,6 @@ describe("another variable before a program that looks up in it what to start", 
 describe("a program that runs the folder's code anyway", () => {
   it.each([
     "PATH=node_modules/.bin:$PATH eslint .",
-    "export PATH=node_modules/.bin:$PATH; timeout 60 eslint .",
     "HOME=x npm test",
     "SHELL=./x npm test",
     "BROWSER=./x npm start",
@@ -153,9 +151,6 @@ describe("a program that runs the folder's code anyway", () => {
     "cd . && NODE_OPTIONS=--max-old-space-size=8192 npm run build",
     "HOME=x make",
     "HOME=x ./x",
-    "export PATH=node_modules/.bin:$PATH; tsc --noEmit && git diff --stat",
-    "export PATH=$PWD/node_modules/.bin:$PATH && eslint . && git status",
-    "export PATH=node_modules/.bin:$PATH; npm test 2>&1 | tail -20; git status",
     "PATH=./web/node_modules/.bin:$PATH npm test",
   ])("is rated as without this check: %s", isNotRaised);
 
@@ -177,6 +172,17 @@ describe("a program that runs the folder's code anyway", () => {
   ])("is raised when its own name may be a file of the project: %s", isRaised);
 });
 
+describe("PATH set by a command, with a folder in front", () => {
+  // classifyOmegaCommandRisk asks about these whatever the folder is: the setting stays for the rest of the line.
+  it.each([
+    "env PATH=/usr/local/sbin:$PATH git status",
+    "export PATH=node_modules/.bin:$PATH; timeout 60 eslint .",
+    "export PATH=node_modules/.bin:$PATH; tsc --noEmit && git diff --stat",
+    "export PATH=$PWD/node_modules/.bin:$PATH && eslint . && git status",
+    "export PATH=node_modules/.bin:$PATH; npm test 2>&1 | tail -20; git status",
+  ])("is raised by %s", isRaised);
+});
+
 describe("a sandbox that asks about risky commands", () => {
   let root: string;
   let sandbox: LocalSandbox;
@@ -189,12 +195,48 @@ describe("a sandbox that asks about risky commands", () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
   const run = (line: string) => sandbox.run({ command: "bash", args: ["-c", line] });
-  it.each(["HOME=x git --version", "cd . && HOME=. git --version", "PATH=. ls", "PATH=.:$PATH node app.js"])(
-    "does not start %s",
-    (line) => expect(run(line)).rejects.toThrow("requires_approval"),
-  );
+  it.each([
+    "HOME=x git --version",
+    "cd . && HOME=. git --version",
+    "PATH=. ls",
+    "PATH=.:$PATH node app.js",
+  ])("does not start %s", (line) => expect(run(line)).rejects.toThrow("requires_approval"));
   it("runs a line whose variables change nothing, and one whose program runs the folder's code", async () => {
     expect((await run("HOME=x NO_COLOR=1 ls")).stdout).toContain("x");
-    expect((await run("PATH=node_modules/.bin:$PATH HOME=. node app.js")).stdout).toContain("2");
+    expect((await run("HOME=. node app.js")).stdout).toContain("2");
+  });
+
+  const confine = (shell: object) =>
+    Object.defineProperty(sandbox, "describeConfinement", {
+      value: () => ({ shell }),
+      configurable: true,
+    });
+  const asked = ["HOME=x git --version", "PATH=.:$PATH ls", "export PATH=.:$PATH && ls"];
+  it.each(asked)("starts %s in a shell the kernel confines", async (line) => {
+    confine({ writeConfinement: "enforced", mountNamespace: { enforced: true } });
+    expect((await run(line)).exitCode).toBe(0);
+    const inspected = await sandbox.inspectCommand({ command: "bash", args: ["-c", line] });
+    expect(inspected.refusal).toBeUndefined();
+  });
+  it.each(asked)("does not start %s where the kernel confines only a part", async (line) => {
+    confine({ writeConfinement: "enforced", mountNamespace: { enforced: false } });
+    await expect(run(line)).rejects.toThrow("requires_approval");
+  });
+});
+
+describe("a line rated as one that runs in a kernel sandbox", () => {
+  const rated = (command: string) => rateConfinedLine(() => risk(command));
+  it("is not raised by a variable that decides what starts", () => {
+    for (const line of ["PATH=.:$PATH ls", "env PATH=./bin:$PATH make", "HOME=x git log"])
+      expect(rated(line), line).toEqual({ level: "low", factors: [] });
+  });
+  it("is raised by everything else, and the next line is rated as always", () => {
+    expect(rated("LD_PRELOAD=./x.so ls").factors).toContain("env_command_injection");
+    expect(() =>
+      rateConfinedLine(() => {
+        throw new Error("x");
+      }),
+    ).toThrow("x");
+    isRaised("PATH=.:$PATH ls");
   });
 });

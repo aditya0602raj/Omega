@@ -69,10 +69,10 @@ export interface ChatLineSourceOptions {
   /** Address each physical submission as it happens. Queued synthetic lines are not stamped. */
   readonly onPhysicalSubmission?: (result: IteratorYieldResult<string>) => void;
   /**
-   * Ctrl-C at the terminal. True: it stopped running work. False: the input ends, as on Ctrl-D. `"raise"`, and a
-   * source without this handler: the process gets its SIGINT (see {@link raiseInterrupt}).
+   * Ctrl-C at the terminal. True: it stopped running work. False, and a source without this handler: the input ends, as
+   * on Ctrl-D, so a script goes on after the chat.
    */
-  readonly onInterrupt?: () => boolean | "raise";
+  readonly onInterrupt?: () => boolean;
   /** Every line read here answers a question, so pasted lines are refused instead of being composed into a prompt. */
   readonly answersOnly?: boolean;
   /**
@@ -418,10 +418,7 @@ function interactiveLineSource(
     draftPastes = [];
     if (dropped && parkedDraft !== undefined) Object.assign(parkedDraft, { line: "", cursor: 0 });
     else if (dropped) clearReadlineBuffer(rl);
-    const handled = options.onInterrupt === undefined ? "raise" : options.onInterrupt();
-    if (handled === true || dropped) return;
-    if (handled === "raise") raiseInterrupt(rl);
-    else rl.close();
+    if (options.onInterrupt?.() !== true && !dropped) rl.close();
   });
   const edit = options.editInEditor ?? ((line: string) => editLineInEditor(line));
   const detachKeypress = bindEditorKeystroke(rl, submit, async (line) => {
@@ -510,22 +507,6 @@ function interactiveLineSource(
       };
     }
   };
-}
-
-/** The process surface a line-mode Ctrl-C is handed to. */
-export interface ReadlineInterruptTarget {
-  listenerCount(event: "SIGINT"): number;
-  emit(event: "SIGINT", signal: "SIGINT"): boolean;
-}
-
-/**
- * In raw mode readline reads Ctrl-C as a key and, with no `SIGINT` listener of its own, closes the
- * interface, so the chat's process SIGINT handlers never run. Raise the process SIGINT instead, the way
- * a cooked terminal would; with no process listener, keep readline's own close.
- */
-export function raiseInterrupt(rl: { close(): void }, proc: ReadlineInterruptTarget = process): void {
-  if (proc.listenerCount("SIGINT") > 0) proc.emit("SIGINT", "SIGINT");
-  else rl.close();
 }
 
 /**

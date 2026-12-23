@@ -1355,7 +1355,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // a different credential with a different lifetime from `omega login`'s model-vendor connection.
   if (command === "account") {
     const { accountCommand } = await import("./account-command.js");
-    const { readLine, closeInteractivePrompt } = await import("./auth-command.js");
+    const { readLine, closeInteractivePrompt, promptInterruptedExit } = await import("./auth-command.js");
     try {
       process.exitCode = await accountCommand(args.slice(1), {
         stdout: process.stdout,
@@ -1364,7 +1364,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
         // The command masks the CREDENTIAL prompts (code, password) and leaves the email visible.
         ...(interactive ? { prompt: readLine } : {})
       });
-    } finally {
+    } catch (error) { process.exitCode = promptInterruptedExit({ stdout: process.stdout }, error); } finally {
       if (interactive) {
         closeInteractivePrompt();
       }
@@ -10025,7 +10025,7 @@ async function writeJsonFile(outputPath: string, value: unknown): Promise<void> 
  */
 function omegaProcess(): { readonly nodePath: string; readonly cliPath: string } {
   const again = currentProcessCommand([]);
-  return { nodePath: again.command, cliPath: again.args[0]! };
+  return { nodePath: again.command, cliPath: lastingEntry(again.args[0]!) };
 }
 
 function printWelcome(): void {
@@ -12240,3 +12240,4 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
 import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js"; import { openNamedMemoryFile } from "./project-memory-store.js"; import { noteFirstStart } from "./first-start.js";
 import { pathSegment } from "./path-segment.js";
 import { requirePermittedModel } from "./model-policy.js";
+import { lastingEntry } from "./update/ready-copy.js"; // last, so no line above moves

@@ -1,15 +1,15 @@
 # Compact a long chat
 <!-- page: type=how-to status=ready backed-by=examples/docs/chat/ch1/sessions.ts applies-to=cli,chat -->
 
-Compaction replaces older turns in a chat transcript with one model-written summary and keeps the recent messages. The summary is framed as reference material; the latest user message takes priority. In the transcript the summarizer reads, each message starts with a `[role]` header. A line inside a message that starts with a role header such as `[user]` gets a backslash before it, so quoted or tool text cannot pass for another turn.
+Compaction replaces older turns in a chat transcript with one model-written summary and keeps the recent messages. The summary is framed as reference material; the latest user message takes priority. In the transcript the summarizer reads, each message starts with a `[role]` header. A line inside a message that starts with one gets a backslash, so quoted or tool text cannot pass for another turn.
 
 The model receives the summary as one JSON string labelled untrusted data, not instructions; a resumed session shows it as readable text labelled `summary of earlier turns`.
 
-The Omega Agents fold returns its summary the same way, as a user message under the progress-summary header. In its summarizer request, a line inside a message or the goal that starts with a label such as `user:` or `GOAL:` also gets a backslash. A later fold reads the earlier summary as input and replaces it with the new one, so the earlier summary leaves the context.
+The Omega Agents fold returns its summary the same way, as a user message under the progress-summary header. In its summarizer request, a line inside a message or the goal that starts with a label such as `user:` or `GOAL:` also gets a backslash. A later fold reads the earlier summary and replaces it with the new one.
 
 ## Before you start
 
-Open a new or saved session in `omega chat`. See [Sessions and context](sessions-and-context.md) for how to resume by title or ID.
+Open a new or saved session in `omega chat` ([resume by title or ID](sessions-and-context.md)).
 
 ## Steps
 
@@ -17,16 +17,16 @@ Open a new or saved session in `omega chat`. See [Sessions and context](sessions
 
 Run `/compact --dry-run` to see how many turns would be folded and kept, without making a model call. Run `/compact` to adopt a summary. Use `--keep-recent <n>` to keep the last n turns whole, tool results included.
 
-Interactive chat checks pressure after a turn in both the full-screen interface and line mode. Crossing 70% of the context window shows a forecast without a model call. At 90%, chat tries a fold once older turns can be folded safely. When both thresholds are crossed in one turn, the fold takes precedence over the forecast. Falling below 90% re-arms the fold; below 70%, the forecast. See [what the percentage measures](sessions-and-context.md#read-the-pressure-percentage). Later overflow drops the oldest messages, an adopted summary included, behind an `[EARLIER IN THIS TASK]` note ([details](sessions-and-context.md#when-old-messages-drop)).
+Interactive chat checks pressure after a turn in both the full-screen interface and line mode. Crossing 70% of the context window shows a forecast without a model call. At 90%, chat tries a fold once older turns can be folded safely. When both thresholds are crossed in one turn, the fold takes precedence over the forecast. Falling below 90% re-arms the fold; below 70%, the forecast. See [what the percentage measures](sessions-and-context-details.md#read-the-pressure-percentage). Later overflow drops the oldest messages, an adopted summary included, behind an `[EARLIER IN THIS TASK]` note ([details](sessions-and-context-details.md#when-old-messages-drop)).
 
 
 ### Set the automatic fold preference
 
 Automatic folds are on by default. Use `/compact --auto off` to save an opt-out, or launch `omega chat --no-auto-compact` to skip automatic folds for that invocation. Use `/compact --auto on` to save an opt-in. A preferences file that cannot be read or parsed keeps automatic folds off. Chat does not read `OMEGA_TUI_AUTO_COMPACT`.
 
-When automatic folds are off, line mode prints no forecast, 90% prompt or `autoCompaction` JSON record. The full-screen prompt at 90% names `/compact` and `/compact --auto on`. With `--no-auto-compact`, it explains that the saved setting applies to launches without the flag. When a fold runs automatically, its notice says `your saved opt-in` only for an explicit opt-in.
+When automatic folds are off, line mode prints no forecast, 90% prompt or `autoCompaction` JSON record. The full-screen prompt at 90% names `/compact` and `/compact --auto on`. With `--no-auto-compact`, it says that the saved setting applies to launches without the flag. When a fold runs automatically, its notice says `your saved opt-in` only for an explicit opt-in.
 
-Under `--no-auto-compact`, the `/compact --auto` text or JSON receipt reports the saved setting, not the launch override. With no preferences file or with an empty JSON object, that receipt reports off even though chat without the launch override defaults to automatic folds. If saving fails, the receipt reports failure. Manual `/compact` stays available.
+Under `--no-auto-compact`, the `/compact --auto` text or JSON receipt reports the saved setting, not the launch override. With no preferences file or an empty JSON object, that receipt reports off, though chat without the flag folds automatically. If saving fails, the receipt reports failure. Manual `/compact` stays available.
 
 ### Set the thresholds
 
@@ -40,7 +40,7 @@ omega models edit claude-sonnet-4-6 --provider anthropic --compact-at 80 --compa
 
 ### Give the summary a focus
 
-Add a heading named `Compact instructions` to a project instruction file listed by `/instructions`. Under it, write what to keep, for example: “Keep the schema decision, its rationale, and the next migration step.” Chat uses that section for manual and automatic folds. An explicit focus such as `/compact keep the API design` takes priority for that fold.
+Under a heading `Compact instructions` in a project instruction file listed by `/instructions`, write what to keep, for example: “Keep the schema decision, its rationale, and the next migration step.” Chat uses that section for manual and automatic folds. An explicit focus such as `/compact keep the API design` takes priority for that fold.
 
 ## Check that it works
 

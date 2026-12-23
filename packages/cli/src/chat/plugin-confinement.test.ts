@@ -117,7 +117,11 @@ async function install(
   );
   const out: string[] = [];
   expect(
-    await pluginCommand(["add", dir, "--yes"], { env, isTty: true, stdout: (text) => out.push(text) }),
+    await pluginCommand(["add", dir, "--yes"], {
+      env,
+      isTty: true,
+      stdout: (text) => out.push(text),
+    }),
     out.join(""),
   ).toBe(0);
 }
@@ -260,7 +264,9 @@ describe("a plugin server that would run without limits", () => {
       expect(updated).toHaveBeenCalledTimes(1);
       // The manifest stays the same and only the program it runs changes.
       writeFileSync(path.join(dir, "server.mjs"), `${SERVER}// changed\n`);
-      expect(await pluginCommand(["add", dir, "--yes"], { env, isTty: true, stdout: () => undefined })).toBe(0);
+      expect(
+        await pluginCommand(["add", dir, "--yes"], { env, isTty: true, stdout: () => undefined }),
+      ).toBe(0);
       const files = answering(false);
       expect((await start(files)).started).toEqual([]);
       expect(files).toHaveBeenCalledTimes(1);
@@ -386,7 +392,11 @@ describe("a plugin server that would run without limits", () => {
       const work = { ...env, OMEGA_PROFILE: "work" };
       const off = change === undefined ? ["--disabled"] : [];
       expect(
-        await pluginCommand(["add", dir, "--yes", ...off], { env: work, isTty: true, stdout: () => {} }),
+        await pluginCommand(["add", dir, "--yes", ...off], {
+          env: work,
+          isTty: true,
+          stdout: () => {},
+        }),
       ).toBe(0);
       change?.();
       const notes = async (source: "project" | "environment") => {
@@ -551,6 +561,41 @@ describe("a sandbox that does not start here", () => {
     vi.mocked(LocalSandbox.prototype.spawn).mockClear();
     expect((await start()).started).toHaveLength(2);
     expect(LocalSandbox.prototype.spawn).toHaveBeenCalledTimes(1);
+  });
+  /** Twelve installed plugins, each in a folder of its own. */
+  const installMany = async (): Promise<void> => {
+    for (let index = 0; index < 12; index += 1) {
+      dir = path.join(box, `plugin-${index}`);
+      mkdirSync(dir);
+      await install({ id: `acme.notes${index}` });
+    }
+    vi.mocked(LocalSandbox.prototype.spawn).mockClear();
+  };
+  it.each([
+    [true, 12],
+    [false, 0],
+  ])("makes one trial start for a chat with many plugins (a sandbox: %s)", async (works, runs) => {
+    hostSandbox(works);
+    await installMany();
+    const { started } = await start();
+    expect(started).toHaveLength(runs);
+    expect(started.every(({ withoutLimits }) => !withoutLimits)).toBe(true);
+    expect(LocalSandbox.prototype.spawn).toHaveBeenCalledTimes(1);
+  });
+  it("lets no plugin run without limits for what went wrong with another one", async () => {
+    hostSandbox(true);
+    await installMany();
+    for (let index = 0; index < 12; index += 1)
+      await run("enable", `acme.notes${index}`, "--unconfined");
+    let first = true;
+    trialStart(async () => {
+      const code = first ? 125 : 0;
+      first = false;
+      return spawn("/bin/sh", ["-c", `exit ${code}`]);
+    });
+    const { started } = await start();
+    expect(started).toHaveLength(12);
+    expect(started.filter(({ withoutLimits }) => withoutLimits)).toHaveLength(1);
   });
   it("says so when --unconfined changes nothing", async () => {
     hostSandbox(true);

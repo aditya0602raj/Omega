@@ -4487,6 +4487,7 @@ interface ModelCitation {
 // @public
 interface ModelConnectionBackoffOptions {
     readonly floorMs?: number;
+    readonly includeCallerRule?: boolean;
     readonly maxResends?: number;
 }
 
@@ -9205,6 +9206,11 @@ interface ToolMediaAdmissionBudget {
 interface ToolMediaAdmissionLimits {
     readonly maxEncodedBytes: number;
     readonly maxParts: number;
+}
+
+// @public (undocumented)
+interface ToolMediaAdmissionLimits {
+    readonly evictToParts?: number;
 }
 
 // @public (undocumented)

@@ -13,11 +13,11 @@ Four layers decide what `omega chat` may do without asking you: a permission mod
 
 ## Checking work before it finishes
 
-In local interactive `omega chat`, the default `flagship` profile arms the built-in skeptic on a TTY without `--json`. Answer text appears only after that check runs or abstains, instead of streaming provider tokens as they arrive. Watch the live activity line for progress; tool or approval views can replace it in full-screen mode.
+In local interactive `omega chat`, the default `flagship` profile arms the built-in skeptic on a TTY without `--json`. Answer text appears only after that check runs or abstains, not as tokens arrive. The live activity line shows progress; tool or approval views can replace it in full-screen mode.
 
 The skeptic reviews completion claims without guaranteeing correctness, and each check costs a model call. By default, an objection or failed check triggers one regular repair, while a refutation allows two more attempts if turns and calls remain (up to four checks). `OMEGA_CHAT_VERIFY_RETRIES` sets regular repairs (0–3); `0` checks once. A still-refuted answer carries a caveat.
 
-Not every answer costs that call. The skeptic abstains for offline `echo`, refusals and runs using only read-only tools or none; web-fetch cache writes are not effects. Conversational turns are skipped unless an effectful run recorded failing-then-passing test evidence, in which case the skeptic makes one pass without repair unless executed evidence deterministically contradicts a completion claim.
+The skeptic abstains, at no cost, for offline `echo`, refusals and runs using only read-only tools or none; web-fetch cache writes are not effects. Conversational turns are skipped unless an effectful run recorded failing-then-passing test evidence, in which case the skeptic makes one pass without repair unless executed evidence deterministically contradicts a completion claim.
 
 `--lean` or `--organs lean` builds no organs, skipping skeptic checks and repairs so a streaming provider with no other output check can display tokens as they arrive. Full-screen mode can still make extra model calls for separate completion checks; line mode (`--no-tui`) and `--json` skip them without an explicit `--tui` override. `--organs` takes precedence over `--lean`.
 
@@ -94,7 +94,7 @@ NOTES.md written: true
 build/ still there: true
 ```
 
-In the default mode the listing and the saved fact ran; the `chmod`, the write and the delete were declined, and the sandbox refused `cat .env` before any prompt. `auto-edit` let the write through, `plan` refused it, and `full-access` ran the `chmod` the others held but still refused `.env`. The files on disk agree.
+In the default mode the listing and the saved fact ran; the `chmod`, the write and the delete were declined, and the sandbox refused `cat .env` before any prompt. `auto-edit` let the write through, `plan` refused it, and `full-access` ran the `chmod` the others held but still refused `.env`.
 
 ## Options
 
@@ -161,7 +161,7 @@ A tool call that needs a decision reaches the gate before its code runs.
 
 A step that names a tool applies only to Omega's own tool: a call whose tool carries the identity Omega's own tool constructors set. That covers the `rm` check in step 1, the writers plan mode refuses, the reads it keeps such as `web_fetch`, and steps 2, 4, 5 and 7. Step 6 applies only to Omega's own `delegate_to_society` and task-tree tools, by that identity and their own provenance.
 
-Any other tool, whatever its name, is decided by the mode and where it comes from. Its own `readOnly` and risk count only when it is the embedder's own code: a tool defined in code (its own `provenance: { kind: "local" }`), or an operation Omega's OpenAPI importer imported, which sets `readOnly` from the HTTP method. Steps 3 and 8 then judge it by what it declares. `remember`, `forget`, `start_background_task` and `request_background_merge` carry only `local` provenance and declare `readOnly: false`.
+Any other tool is decided by the mode and where it comes from. Its own `readOnly` and risk count only when it is the embedder's own code: a tool defined in code (its own `provenance: { kind: "local" }`), or an operation Omega's OpenAPI importer imported, which sets `readOnly` from the HTTP method. Steps 3 and 8 then judge it by what it declares. `remember`, `forget`, `start_background_task` and `request_background_merge` carry only `local` provenance and declare `readOnly: false`.
 
 An MCP tool, a forged, team-written or composite tool, or a tool with no known source does not get a more permissive answer than Omega's own tool gets for the same call, whatever it declares. When its call reaches the gate (a trusted MCP server's read-only tools are not sent there outside plan mode):
 
@@ -178,7 +178,7 @@ A card for an edit or a write offers once, allow edits this session, or deny; an
 
 A card fits the terminal and keeps your scrollback. A very small window drops the frame and opens on deny; approving waits until the request fits, and the card says so. No terminal cuts its rows; hidden characters appear as codes such as `\u200b`. An edit card drops context before changes. When changed lines do not fit, it shows `+N changed lines hidden — v to view` and stays on deny until you page through them.
 
-The diff on a card is the gate's preview of the change, at most 80 lines. A longer change ends with `… +N more diff lines`; those N lines are never shown, and the card opens on deny.
+The diff on a card is the gate's preview of the change, at most 80 lines. A longer change ends with `… +N more diff lines`, never shows those lines, and opens on deny.
 
 `v` shows the command and the previewed diff inside the card: ↑ and ↓ scroll it, and `v`, `q` or Esc go back to the choice. Like the digits, `v` is a key only once the card has been on screen for a moment and nothing was typed at it.
 
@@ -239,7 +239,7 @@ Session prefixes and saved rules, and why a `shell` line never consults them: `p
 
 ## A release, end to end
 
-This script prepares a release in a small git project: it turns on `auto-edit`, teaches the project a convention, asks for the release, approves one held command, gets a read-only second opinion, and reads back what the session holds:
+This script prepares a release in a small git project:
 
 <!-- include: examples/docs/chat/ch1/release-session.ts#L12-L29 -->
 ```ts
@@ -305,7 +305,7 @@ What the model was sent:
   for the researcher: 28 tools (plus the read-only browser tools when a browser is installed), none that writes, runs a command or saves memory: true
 ```
 
-`auto-edit` let the changelog edit and the version bump through; the sandbox refused the `.env` read before any card. `git clean` is destructive local git, so the gate held it, then `/approve git clean` released it. The convention taught in step 2 reached the model in the release turn, the researcher was offered only tools that do not write, and memory kept the convention and the saved fact.
+`auto-edit` let the changelog edit and the version bump through; the sandbox refused the `.env` read before any card. `git clean` is destructive local git, so the gate held it until `/approve git clean`. The convention from step 2 reached the model, the researcher got only tools that do not write, and memory kept the convention and the saved fact.
 
 On Linux without unprivileged user namespaces (Ubuntu 23.10+ by default), every command asks first, so both `git` commands are declined there ([The sandbox](sandbox-and-safety.md#the-sandbox)).
 

@@ -95,7 +95,7 @@ import {
   type TaskTreeNodeArtifactInput,
   type TaskTreeNodeArtifactResult
 } from "./task-tree-node-artifacts.js";
-import { loadChatConfig } from "./config.js";
+import { loadChatConfig } from "./config.js"; import { guardCompileCacheFrom } from "./compile-cache-guard.js";
 import { createLaneEnvironment } from "./lane-environment.js";
 import {
   CHAT_SESSION_METADATA_KEY,
@@ -146,6 +146,7 @@ import { modelCallChild } from "./turn-cost.js";
 import { createSteerRegistry, formatSteerRegisteredReceipt, type SteerTarget } from "./steer-delivery.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundTaskStatus } from "./background-tasks.js";
+import { pendingChatRelaunch } from "./chat-relaunch.js";
 
 export interface ChatBackgroundRuntimeInput {
   readonly app: Pick<OmegaApp, "runtime">;
@@ -704,7 +705,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
 
   const releaseRegisteredWorktree = async (task: ChatBackgroundTask): Promise<void> => {
-    if (task.worktree === undefined || !ownCheckouts.has(task.id)) {
+    // `/restart` opens this chat again at once, so its finished tasks keep the worktrees `/merge-task` needs.
+    if (task.worktree === undefined || !ownCheckouts.has(task.id) || pendingChatRelaunch()?.restart !== undefined) {
       return;
     }
     try {
@@ -2356,7 +2358,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   const trifectaEgress = trifectaEgressGate(permissionMode ?? (() => "default"), untrustedTurnRead, laneNobodyCanAnswer === undefined ? undefined : input.io);
   const backgroundApp = createOmega({
     providers: [input.provider],
-    sandboxFactory: () => new LaneSandbox(input.sandboxRoot, { laneEnvironment: input.laneEnvironment }, asked),
+    sandboxFactory: () => guardCompileCacheFrom(new LaneSandbox(input.sandboxRoot, { laneEnvironment: input.laneEnvironment }, asked)),
     // A sandbox per run (each retry is a run), disposed when the run ends, so its private temp directory goes when the task settles.
     disposeSandboxAfterRun: true,
     middleware: [untrustedTurnRead.middleware],

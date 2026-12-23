@@ -220,8 +220,8 @@ export async function performBundleUpdate(input: {
   readonly currentVersion: string;
   readonly installDir: string;
   readonly confirmed: boolean;
-  /** Optional version to skip during automatic updates (e.g. a version the user explicitly rolled back from). */
-  readonly skipVersion?: string;
+  /** Automatic updates only: is this a version the user rolled back from? */
+  readonly isSkipped?: (version: string) => boolean;
   /** Asked right before the swap: false replaces nothing and keeps the verified download for the next run. */
   readonly mayReplace?: () => Promise<boolean>;
   readonly env?: NodeJS.ProcessEnv;
@@ -254,7 +254,7 @@ export async function performBundleUpdate(input: {
     return { kind: "node-too-old", remoteVersion: plan.remoteVersion, requiredNode: plan.requiredNode, haveNode: plan.haveNode };
   }
   // plan.kind === "update-available"
-  if (input.skipVersion !== undefined && plan.manifest.version === input.skipVersion) {
+  if (input.isSkipped?.(plan.manifest.version) === true) {
     return { kind: "up-to-date", currentVersion, remoteVersion: plan.manifest.version };
   }
   if (!input.confirmed) {

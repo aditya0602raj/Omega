@@ -107,7 +107,7 @@ import {
   createTrajectDbBridge,
   createTrajectDbSlashCommand,
   type TrajectDbBridge
-} from "./trajectdb-bridge.js";
+} from "./trajectdb-bridge.js"; import { eraseTurnRecords } from "./trajectory-erasure.js";
 import type { VerifyTreeController } from "./verify-tree.js";
 import { createTeamSlashCommands } from "./team-surface.js";
 import { createBackgroundLaneSlashCommands } from "./background-lane-surface.js";
@@ -130,7 +130,7 @@ import {
   resolveMemoryStorePath
 } from "./agent-runtime.js";
 import { withCaveatsForModel } from "./answer-caveat.js";
-import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistTranscriptForRestart, persistSessionTitle } from "./session-controls.js";
 import { resolveChatStateDirectory } from "./state-directory.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
@@ -188,6 +188,7 @@ import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
 import { createCdSlashCommand } from "./cd-surface.js";
+import { createRestartSlashCommand } from "./restart-surface.js";
 import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
@@ -277,7 +278,7 @@ export interface ChatSlashCompositionInput {
   readonly historyCharCount?: HistoryCharCount;
   readonly restoredInputHistoryEntries: number;
   readonly sessionCost: import("./turn-cost.js").ChatSessionCost;
-  readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
+  readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined; /** The hard spend cap of this chat (--max-budget-usd). */ readonly getHardBudget?: () => ChatHardBudgetController | undefined;
   readonly resetChatUsageAccounting?: (() => void) | undefined;
   readonly restoreChatUsageAccounting?: ((usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void) | undefined;
   readonly sentinel: ChatSentinel;
@@ -673,6 +674,19 @@ export function createChatSlashComposition(
     persistCurrent: () => persistTranscript(input.sessionStore, input.sessionRecord.id, input.history),
     ...(io.env !== undefined ? { env: io.env } : {}),
     ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {})
+  });
+  const restartSlashCommand = createRestartSlashCommand<ChatSlashContext>({
+    io,
+    json: input.json,
+    isTty: input.isTty,
+    workspaceRoot: input.workspaceRoot,
+    getSessionId: liveSessionId,
+    getMode: () => input.operatorState.permissionMode,
+    getProfile: () => input.operatorState.permissionProfile,
+    getRoute: () => { const route = input.getActiveRoute?.(); return route === undefined ? undefined : { backend: route.backend, model: input.getModel() }; },
+    runningTasks: () => input.backgroundRuntime.tasks.filter((task) => task.status === "running").length,
+    spentUsd: () => hardBudgetSpentUsd(input.getHardBudget?.()), persistCurrent: () => persistTranscriptForRestart(input.sessionStore, input.sessionRecord.id, input.history, input.getChatUsageAccounting?.()),
+    ...(io.env !== undefined ? { env: io.env } : {})
   });
   const shareSlashCommand = createShareSlashCommand<ChatSlashContext>({
     io,
@@ -1217,6 +1231,7 @@ export function createChatSlashComposition(
       input.setLastCognitionClass(undefined);
       input.setLastWorkflowReceipt(undefined);
       input.setTurn(0);
+      return eraseTurnRecords([liveSessionId()], { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env });
     },
     afterResume: async (turns) => {
       refreshPlanContext();
@@ -1322,7 +1337,7 @@ export function createChatSlashComposition(
     ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
   });
   const memoryDreamSlashCommand = createDreamSlashCommand<ChatSlashContext>({
-    memory: input.memory,
+    memory: input.memory, userId: ownField(input, "userId"),
     json: input.json,
     io: io,
     stateDir: path.join(input.workspaceRoot, ".omega"),
@@ -1611,7 +1626,7 @@ export function createChatSlashComposition(
       getLastWorkflowReceipt: input.getLastWorkflowReceipt,
       ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
-    scheduleWorkspaceRoot: input.workspaceRoot,
+    scheduleWorkspaceRoot: input.workspaceRoot, ...(ownField(input, "userId") !== undefined ? { scheduleUserId: ownField(input, "userId")! } : {}),
     isReservedWorkflowCommand: (command) => {
       if (runtime === undefined) return false;
       return savedWorkflowTokenReserved(runtime.registry, command);
@@ -2329,6 +2344,7 @@ export function createChatSlashComposition(
       createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState),
       createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }),
       cdSlashCommand,
+      restartSlashCommand,
       shareSlashCommand,
       {
         name: "/features",
@@ -2869,7 +2885,7 @@ import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySess
 import { modelRegistryConfigView } from "./model-registry-config.js"; import { compactSummaryFailure } from "./compact-summary-failure.js"; import { summaryOutputCap } from "./summary-output-cap.js";
 import { OmegaSpendBudgetExceededError } from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
-import { findChatHardBudgetExceededError } from "./hard-budget.js";
+import { findChatHardBudgetExceededError, hardBudgetSpentUsd, type ChatHardBudgetController } from "./hard-budget.js";
 import { permittedBackend } from "./managed-settings.js";
 import { pluginDirectoriesFromChatArgs } from "../chat-command/launch-args.js";
 import { cleanExternalText } from "./external-text.js";

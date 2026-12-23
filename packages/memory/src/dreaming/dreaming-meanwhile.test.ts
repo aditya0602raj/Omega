@@ -237,6 +237,18 @@ describe("a rollback of a finished dream", () => {
     expect(after).toEqual(before);
   });
 
+  it("leaves every memory the dream made, also one it wrote only once, when somebody has changed it", async () => {
+    const { store, before, engine, receipt } = await finished();
+    const { addedRecordIds: made, updatedRecordIds: again } = receipt.undo!;
+    expect(made.some((id) => !again.includes(id))).toBe(true);
+    for (const id of made) await store.update(id, { content: `Somebody wrote this in ${id}` });
+    const back = await engine.rollbackDreamCycle(receipt.dreamId);
+    expect([...(back.skippedRecordIds ?? [])].sort()).toEqual([...made].sort());
+    const after = new Map(await byId(store));
+    for (const id of made) expect(after.get(id)).toContain(`Somebody wrote this in ${id}`);
+    for (const id of made) after.delete(id);
+    expect(after).toEqual(before);
+  });
   it("keeps the notes and links that were written since", async () => {
     const { store, ids, before, engine, receipt } = await finished();
     const block = await store.createBlock({

@@ -1,6 +1,6 @@
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bindEditorKeystroke, createChatBufferedLineQueueController, editLineInEditor, lineSource, raiseInterrupt, splitEditorCommand } from "./input-source.js";
+import { bindEditorKeystroke, createChatBufferedLineQueueController, editLineInEditor, lineSource, splitEditorCommand } from "./input-source.js";
 import { EventEmitter } from "node:events";
 import { createChatInputCoordinator } from "./terminal-io.js";
 
@@ -186,23 +186,9 @@ describe("pasted input at the terminal", () => {
     expect(raised()).toBe(0); // `onInterrupt` raises it for the running work itself
   });
 
-  it.each([
-    ["the chat asks for it", (): "raise" => "raise"],
-    ["nobody handles Ctrl-C", undefined],
-  ])("raises the process SIGINT when %s, unless Ctrl-C dropped an unsent paste", async (_name, onInterrupt) => {
+  it.each([["nothing is running", { onInterrupt: () => false }], ["nobody handles it", {}]])("ends the input on Ctrl-C when %s, without a signal, but first drops an unsent paste", async (_name, options) => {
     const raised = sigints();
-    const { tty, composer } = live = start(onInterrupt === undefined ? {} : { onInterrupt });
-    const next = composer.next();
-    tty.write("\u001b[200~a\rb\u001b[201~\u0003");
-    tty.write("typed\r");
-    await expect(next).resolves.toEqual({ done: false, value: "typed" });
-    expect(raised()).toBe(0);
-    tty.write("\u0003");
-    await vi.waitFor(() => expect(raised()).toBe(1));
-  });
-
-  it("ends the input on Ctrl-C when nothing is running, but first drops an unsent paste", async () => {
-    const { tty, composer } = live = start({ onInterrupt: () => false });
+    const { tty, composer } = live = start(options);
     const next = composer.next();
     tty.write("\u001b[200~a\rb\u001b[201~\u0003");
     tty.write("typed\r");
@@ -210,6 +196,7 @@ describe("pasted input at the terminal", () => {
     const last = composer.next();
     tty.write("\u0003");
     await expect(last).resolves.toEqual({ done: true, value: undefined });
+    expect(raised()).toBe(0);
   });
 });
 
@@ -372,27 +359,5 @@ describe("bindEditorKeystroke (Ctrl-X Ctrl-E chord interception)", () => {
 
     expect(submit).not.toHaveBeenCalled();
     expect(rl.write).not.toHaveBeenCalled();
-  });
-});
-
-describe("raiseInterrupt (line-mode Ctrl-C)", () => {
-  const fakeRl = () => ({ close: vi.fn() });
-
-  it("raises the process SIGINT instead of closing input when the chat listens for it", () => {
-    const rl = fakeRl();
-    const proc = new EventEmitter();
-    const onSigint = vi.fn();
-    proc.on("SIGINT", onSigint);
-    raiseInterrupt(rl, proc as never);
-
-    expect(onSigint).toHaveBeenCalledWith("SIGINT");
-    expect(rl.close).not.toHaveBeenCalled();
-  });
-
-  it("keeps readline's own close when nothing listens for SIGINT", () => {
-    const rl = fakeRl();
-    raiseInterrupt(rl, new EventEmitter() as never);
-
-    expect(rl.close).toHaveBeenCalledTimes(1);
   });
 });

@@ -13,6 +13,7 @@ import {
   withModelFallback,
   withModelFallbacks,
 } from "./index.js";
+import { markRunOutputCap, withoutRefusedRunCap } from "./model-chain-output-cap.js";
 
 const agent = {
   id: "one-shot",
@@ -230,6 +231,102 @@ describe("the budget controller's output cap", () => {
       expect(bodies.map((body) => body.max_output_tokens)).toEqual([undefined]);
     },
   );
+
+  const mixedChains: [string, (members: readonly ModelProvider[]) => ModelProvider][] = [
+    ...chains,
+    ["withModelFallbacks", ([first, ...rest]) => withModelFallbacks(first!, rest)],
+    ["modelRouter", (members) => modelRouter({ id: "login-route", providers: members })],
+    [
+      "a chain inside withModelFallback",
+      (members) => withModelFallback([withModelFallback(members)]),
+    ],
+  ];
+
+  it.each(mixedChains)(
+    "a chosen cap is left out at a refusing first member of %s, which answers",
+    async (_name, chain) => {
+      const { bodies, runtime } = setup(false, (route) =>
+        chain([route, backup({ honorsMaxOutputTokens: true })]),
+      );
+      const pidBudgetController = new PidBudgetController({
+        baseMaxOutputTokens: 4000,
+        headlessAutonomous: true,
+      });
+
+      const result = await runtime.run(agent, { input: "Say hello." }, { pidBudgetController });
+
+      expect(result.content).toBe("Hello.");
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0]).not.toHaveProperty("max_output_tokens");
+    },
+  );
+
+  it.each(mixedChains)(
+    "a chosen cap is sent to the member of %s that takes it and left out at the refusing one behind it",
+    async (_name, chain) => {
+      const caps: (number | undefined)[] = [];
+      const { bodies, runtime } = setup(false, (route) =>
+        chain([
+          {
+            ...backup({ honorsMaxOutputTokens: true }),
+            id: "login-route",
+            async generate(request) {
+              caps.push(request.maxOutputTokens);
+              throw Object.assign(new Error("unavailable"), { status: 503 });
+            },
+          },
+          { ...route, id: "login", supports: route.supports, generate: (r) => route.generate(r) },
+        ]),
+      );
+      const pidBudgetController = new PidBudgetController({
+        baseMaxOutputTokens: 4000,
+        headlessAutonomous: true,
+      });
+
+      const result = await runtime.run(agent, { input: "Say hello." }, { pidBudgetController });
+
+      expect(result.content).toBe("Hello.");
+      expect(caps).toEqual([4000]);
+      expect(bodies.map((body) => body.max_output_tokens)).toEqual([undefined]);
+    },
+  );
+
+  it.each(mixedChains)(
+    "a refusing member of %s still refuses a cap in modelSettings",
+    async (_name, chain) => {
+      const { bodies, runtime } = setup(false, (route) =>
+        chain([route, backup({ honorsMaxOutputTokens: true })]),
+      );
+      const pidBudgetController = new PidBudgetController({
+        baseMaxOutputTokens: 4000,
+        headlessAutonomous: true,
+      });
+
+      await expect(
+        runtime.run(
+          agent,
+          { input: "Say hello." },
+          { pidBudgetController, modelSettings: { maxOutputTokens: 321 } },
+        ),
+      ).rejects.toThrow();
+      expect(bodies).toHaveLength(0);
+    },
+  );
+
+  it("a cap that a spend budget lowered is never left out", () => {
+    const login = backup({ honorsMaxOutputTokens: false });
+    const request = markRunOutputCap({
+      agent,
+      messages: [],
+      tools: [],
+      maxOutputTokens: 4000,
+    } as never);
+    expect(withoutRefusedRunCap(login, request)).not.toHaveProperty("maxOutputTokens");
+    expect(withoutRefusedRunCap(login, { ...request, maxOutputTokens: 495 }).maxOutputTokens).toBe(
+      495,
+    );
+    expect(withoutRefusedRunCap(backup({}), request).maxOutputTokens).toBe(4000);
+  });
 
   it.each(chains)("%s claims a cap only when every member enforces it", (_name, chain) => {
     const yes = backup({ honorsMaxOutputTokens: true });

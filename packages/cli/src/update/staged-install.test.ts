@@ -21,12 +21,12 @@ import { spawnSync } from "node:child_process";
 import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { writeNpmInstall } from "./npm-install.test-helper.js";
+import { npmPackageDir } from "./ready-copy.js";
 import {
   chatStartProblem,
   installStagedNpm,
   lowSpaceReason,
   npmCacheDir,
-  npmPackageDir,
   npmRetiredPath,
   type StagedInstallSeams,
 } from "./staged-install.js";
@@ -297,9 +297,9 @@ describe("installing a new version beside the installed one", () => {
           writeNpmInstall(staging, "1.1.0");
           return undefined;
         },
-        beforeSwap: () => {
+        place: () => {
           asked.push(run(at.bin, "--version"));
-          return answer;
+          return answer === undefined ? "npm" : { refuse: answer };
         },
         seams: roomy,
       });
@@ -391,6 +391,62 @@ describe("installing a new version beside the installed one", () => {
     expect(
       await install(back.prefix, (staging) => writeNpmInstall(staging, "0.9.0")),
     ).toMatchObject({ ok: true, version: "0.9.0" });
+  });
+
+  it("leaves the version alone that npm installed by hand during the download of a ready one", async () => {
+    {
+      const at = installed();
+      const result = await installStagedNpm({
+        prefix: at.prefix,
+        packageName: PACKAGE,
+        env: process.env,
+        runNpm: (staging) => {
+          writeNpmInstall(staging, "1.1.0");
+          return undefined;
+        },
+        place: () => "ready",
+        // Asked while the new copy is checked: npm finishes in another terminal.
+        seams: {
+          ...roomy,
+          publishedSize: async () => {
+            writeNpmInstall(at.prefix, "0.9.0");
+            return undefined;
+          },
+        },
+      });
+      expect(result).toEqual({
+        ok: false,
+        reason: "omega 0.9.0 was installed while this ran",
+        oldCopyKept: true,
+        npmFailed: false,
+      });
+      expect(run(at.bin, "--version")).toBe("0.9.0");
+      expect(readdirSync(at.scope)).toEqual(["omega"]);
+    }
+  });
+
+  it("does not blame the version when the command's folder cannot be written", async () => {
+    const at = installed();
+    chmodSync(path.dirname(at.bin), 0o555);
+    const result = await installStagedNpm({
+      prefix: at.prefix,
+      packageName: PACKAGE,
+      env: process.env,
+      runNpm: (staging) => {
+        writeNpmInstall(staging, "1.1.0");
+        return undefined;
+      },
+      place: () => "ready",
+      seams: roomy,
+    });
+    chmodSync(path.dirname(at.bin), 0o755);
+    expect(result).toEqual({
+      ok: false,
+      reason: `the omega command ${at.bin} could not be changed (EACCES)`,
+      oldCopyKept: true,
+      npmFailed: false,
+    });
+    expectOldCopy(at);
   });
 
   it("does not replace an omega command that npm did not make", async () => {

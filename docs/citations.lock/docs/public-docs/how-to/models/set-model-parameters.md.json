@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/models/set-model-parameters.md": {
       "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "5bef531d2f9c" }],
       "packages/core/src/model-provider-http-error.ts:139-144": [{ "text": "let bodyCut = false; const body = maskSentBearerTokens(await response.text().catch(() => { bodyCut = true; return \"\"; })); // a reply that quotes a Vertex bearer token shows it masked (vertex-token-guard.ts)", "sha": "0820035d4c8b" }],
-      "packages/core/src/models.ts:1654-1722": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "8d913398dccd" }],
+      "packages/core/src/models.ts:1654-1722": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "e4c160c2db35" }],
       "packages/core/src/models.ts:1706-1719": [{ "text": "...(reasoningEffort && openRouter.reasoning === undefined && this.options.reasoningField !== \"none\"", "sha": "49ae6c261c95" }],
       "packages/core/src/models.ts:1714-1719": [{ "text": "...(() => {", "sha": "e4ef244ea8f8" }],
       "packages/core/src/models.ts:1741-1748": [{ "text": "", "sha": "0eb5729c0243" }],

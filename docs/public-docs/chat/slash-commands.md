@@ -108,7 +108,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 155 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 172`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 161 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 172`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega's line mode, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -185,6 +185,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/export` |  | export the current transcript as markdown — `/export [workspace-relative-file]` | instant |
 | `/fork` |  | fork this transcript into a new resumable session — `/fork [session-id]` | instant |
 | `/archive` |  | archive/checkpoint this session transcript | instant |
+| `/state` |  | where this project's chats are stored — `/state move` copies the ones in its .omega folder there | instant |
 | `/delete` |  | clear this session transcript — requires `/delete confirm` | instant |
 | `/resume` | `/continue` | load another session transcript into this chat — `/resume <n\|session-id>` · `omega chat --continue` reopens the last | instant |
 | `/title` | `/rename` | set or show the session title — `/title <title\|clear>` | instant |
@@ -226,6 +227,9 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/review` |  | code-review a diff — `/review [--uncommitted\|--staged\|--base [ref]\|--commit <ref>\|scope]` | asks the AI |
 | `/code-review` |  | code-review a diff — `/code-review [--uncommitted\|--staged\|--base [ref]\|--commit <ref>\|scope]` | asks the AI |
 | `/pr-comments` | `/pr_comments`, `/review-comments` | show PR review-comment inspection commands — `/pr-comments [pr]` | instant |
+| `/pr` |  | push the current branch and open a draft pull request | instant |
+| `/run-summary` |  | this session's edits, commits, background work and extra files — `/run-summary [--export <path>]` | instant |
+| `/build` |  | draft an agent from a brief; shows the files and asks before it writes them — `/build <what the agent should do>` | instant |
 | `/security-review` |  | security-review a diff — `/security-review [--uncommitted\|--staged\|--base\|--commit <ref>\|scope]` | asks the AI |
 | `/ask` |  | ask/read-only mode prompt — `/ask <question>` | asks the AI |
 | `/code` |  | implementation mode prompt — `/code <task>` | asks the AI |
@@ -247,6 +251,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/agents` |  | see the agents working for you and what each can do | instant |
 | `/society` |  | inspect or propose a team of agents — form does not launch; live toggle is `/society-mode` | instant |
 | `/tasks` | `/bashes` | list background tasks and their latest results | instant |
+| `/claims` |  | files and resources that running agents have reserved | instant |
 | `/task-tree` | `/tree` | run or inspect a long task as a plan a team of agents works through | runs an AI workflow |
 | `/resume-task` |  | resume a stalled background task — `/resume-task <id>` | runs an AI workflow |
 | `/continue-task` |  | send a follow-up to a background task — `/continue-task <id> <message>` | runs an AI workflow |
@@ -301,6 +306,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/language` | `/lang`, `/locale` | choose the chat language — `/language auto\|en\|es\|fr\|de\|pt-BR\|ja\|zh-CN` | instant |
 | `/debug-config` |  | structured config/debug settings snapshot | instant |
 | `/permissions` | `/allowed-tools` | what Omega may do without asking — sandbox, approvals, and granted tools | instant |
+| `/permission-profile` | `/perm-profile` | saved sets of permissions — `/permission-profile [list\|show <name>\|use <name>]` | instant |
 | `/setup` | `/onboarding`, `/onboard` | first-run setup — check progress, verify, and finish onboarding | instant |
 | `/terminal-setup` | `/shell-setup` | terminal integration status and setup commands | instant |
 | `/connect` | `/connections`, `/messaging` | connect apps and tools — see what's linked and how to add more | instant |
@@ -396,7 +402,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/mode` | `/permission-mode` | what Omega can do without asking — `default \| auto-edit \| plan \| full-access` | same name |
 | `/browser` |  | browser autonomy — `auto` (default) \| `approve` (ask per action) \| `status` | same name |
 | `/login` | `/signin` | connect Future AGI Gateway or an AI provider — sign in or paste a key (also `/signin`) | same name |
-| `/logout` |  | sign out and remove stored provider or Gateway credentials — `/logout [vendor\|gateway\|all]` | same name |
+| `/logout` | `/signout` | sign out and delete stored provider or Gateway keys — asks to confirm (also `/signout`) | same name |
 | `/credits` | `/billing` | show live Future AGI Gateway credit balance, session spend, and top-up URL (also `/billing`) | TUI only |
 | `/subscribe` |  | view Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr), 0% model markup, active vCPU-only billing, and top-up URL | TUI only |
 | `/migrate` |  | 1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback) | TUI only |
@@ -404,6 +410,8 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/secret` |  | give the shell one named secret without inheriting your whole environment — `/secret <ENV_VAR>` | TUI only |
 | `/trust` |  | trust this folder so Omega reads its AGENTS.md — `/trust reset` forgets a saved trust | same name |
 | `/exit` | `/quit`, `/q`, `:q` | leave the chat (also `/quit`) | same name |
+
+In the full-screen terminal, `/logout [vendor|gateway|all]` names what to sign out of: one provider, the Gateway, or everything stored. With no argument it signs out of the Gateway and the provider you are using.
 
 ## Pick a model
 

@@ -10,6 +10,8 @@ import {
   hasManagedTuiDaemonConfiguration,
   installTuiLifecycleCleanup,
   installTuiUnhandledRejectionHandler,
+  RESTART_SHUTDOWN_TIMEOUT_MS,
+  TUI_SHUTDOWN_TIMEOUT_MS,
   setTuiStdoutNonBlocking,
   isManagedTuiDaemonAvailable,
   isManagedTuiLoopbackHostname,
@@ -25,6 +27,7 @@ import {
   TUI_TERMINAL_BENCH_TURN_DIAGNOSTIC_SUFFIX,
   TUI_SIM_LIFECYCLE_DIAGNOSTIC_KIND,
 } from "./entry.js";
+import { requestChatRelaunch, takeChatRelaunch } from "../chat-relaunch.js";
 import type { ManagedTuiClient } from "./managed-controller.js";
 import {
   persistOnboardingDismissal,
@@ -718,6 +721,26 @@ describe("TUI terminal lifecycle cleanup", () => {
       await vi.waitFor(() => expect(fixture.exits).toEqual([0]));
     } finally {
       takeChatRelaunch();
+    }
+  });
+
+  it("gives a chat that restarts longer to save itself than one that closes", async () => {
+    vi.useFakeTimers();
+    try {
+      const closing = lifecycleFixture({ shutdown: () => new Promise<void>(() => {}) });
+      closing.cleanup.exitProcess(0);
+      await vi.advanceTimersByTimeAsync(TUI_SHUTDOWN_TIMEOUT_MS);
+      expect(closing.exits).toEqual([0]);
+      requestChatRelaunch({ args: [], cwd: "/", restart: { command: "/omega", note: "x" } });
+      const restarting = lifecycleFixture({ shutdown: () => new Promise<void>(() => {}) });
+      restarting.cleanup.exitProcess(0);
+      await vi.advanceTimersByTimeAsync(RESTART_SHUTDOWN_TIMEOUT_MS - 1);
+      expect(restarting.exits).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(restarting.exits).toEqual([0]);
+    } finally {
+      takeChatRelaunch();
+      vi.useRealTimers();
     }
   });
 

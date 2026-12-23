@@ -46,6 +46,10 @@ the same files with the pinned bundle; only the queries are divided.
 - On a pull request the action leaves out queries that CodeQL tags `exclude-from-incremental`. The pinned bundle has
   none. If a newer bundle has one, every pull request fails with "did not run": check this when you change the
   bundle, and let `record` leave those queries out of the suite on pull requests.
+- The parts run on `ubuntu-24.04-arm`, which is free for a public repository. Over one tree a full scan took 30 minutes
+  with the JavaScript parts there and 44 on `ubuntu-24.04`, with the same alerts. To go back, change `runs-on` of `codeql-part` to
+  `ubuntu-24.04`, nothing else: a part takes the bundle for its runner from `tools.lock.json`, `artifactArm64` or
+  `artifact`. Change both to a new version together.
 - `codeql` keeps the name `CodeQL (public repository only)`, which the ruleset requires. It has `always()`, because
   a skipped check does not block a merge, and accepts nothing but success from every part.
 
@@ -55,10 +59,9 @@ none, `omega-oss`), and compares a pull request with the same analysis on its ba
 Do not rename the job or the category, and do not let the parts upload on their own: the old analysis would stay
 on the Security page, and its alerts would stay open there even once fixed, until somebody deletes it.
 
-Measured on 7a8d395b: the divided and the undivided analysis give the same 651 alerts (rule, file, line, column and
-fingerprint). In three rules that can name several sources (`js/insufficient-password-hash`,
-`js/polynomial-redos`, `js/shell-command-injection-from-environment`) CodeQL's choice of the source in the message
-differs from run to run; two undivided runs over one commit differ in the same way.
+Measured on 7a8d395b: the divided and the undivided analysis give the same alerts (rule, file, line, column and
+fingerprint). In rules that can name several sources CodeQL's choice of the source in the message differs from run to
+run; two undivided runs over one commit differ in the same way.
 
 To try a new division, change the lists and run a part's queries against one database; `--evaluator-log` with
 `codeql generate log-summary` gives the time of each step and the queries that need it. About 1,100 thread-seconds

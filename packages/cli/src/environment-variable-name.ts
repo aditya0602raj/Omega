@@ -178,16 +178,16 @@ export function maskKnownSecretValues(text: string): string {
 }
 
 /** {@link maskKnownSecretValues} on every string leaf of a JSON value; keys are masked, kept (left to the JSON boundary) or refused. */
-export function maskKnownSecretValuesInJson<T>(value: T, keys: "mask" | "keep" | "refuse" = "mask"): T {
-  const mask = boundaryMasker(true);
-  if (mask === undefined) return value;
-  const walk = (raw: unknown): unknown => { // the value as JSON.stringify sees it: toJSON first (a Date, a URL), as core's renderer does
+export function maskKnownSecretValuesInJson<T>(value: T, keys: "mask" | "keep" | "refuse" = "mask", from: JsonText = "field"): T {
+  const masker = jsonMasker(from); const mask = masker?.text;
+  if (masker === undefined || mask === undefined) return value;
+  const walk = (raw: unknown, name?: string): unknown => { // the value as JSON.stringify sees it: toJSON first (a Date, a URL), as core's renderer does
     const item = raw !== null && typeof raw === "object" && typeof (raw as { toJSON?: unknown }).toJSON === "function" ? (raw as { toJSON: () => unknown }).toJSON() : raw;
-    if (typeof item === "string") return mask(item); if (Array.isArray(item)) return item.map(walk);
+    if (typeof item === "string") return mask(item, name); if (Array.isArray(item)) return item.map((entry) => walk(entry, name));
     if (item !== null && typeof item === "object") {
-      return Object.fromEntries(Object.entries(item).map(([key, entry]) => [keys === "mask" ? mask(key) : keys === "keep" || mask(key) === key ? key : refuseProtectedJsonKey(), walk(entry)]));
+      return Object.fromEntries(Object.entries(item).map(([key, entry]) => [keys === "mask" ? mask(key) : keys === "keep" || mask(key) === key ? key : refuseProtectedJsonKey(), walk(entry, key)]));
     }
-    return typeof item === "number" && keys !== "keep" && mask(JSON.stringify(item)) !== JSON.stringify(item) ? REDACTED_PLACEHOLDER : item; // a number whose JSON text holds a known value: the quoted placeholder, never bare (review R32S7-OPS-A2A-NUMERIC-TRACE-VALUES-BYPASS-KNOWN-VALUE-PROTECTION; "keep" leaves it to the JSON boundary)
+    return typeof item === "number" && keys !== "keep" && masker.holdsWhole(JSON.stringify(item)) ? REDACTED_PLACEHOLDER : item; // a number whose JSON text holds a known value: the quoted placeholder, never bare (review R32S7-OPS-A2A-NUMERIC-TRACE-VALUES-BYPASS-KNOWN-VALUE-PROTECTION; "keep" leaves it to the JSON boundary)
   };
   return walk(value) as T;
 }
@@ -237,10 +237,10 @@ export function printedErrorSecrets(error: unknown): { readonly spellings: strin
  * spelling before the boundary sees it. A masker that cannot finish gives [redacted] (a closed failure). Undefined when
  * there is nothing to mask with.
  */
-function boundaryMasker(store: boolean, onScreen = false): ((text: string) => string) | undefined {
+function boundaryMasker(store: boolean, onScreen = false, without?: ReadonlySet<string>): ((text: string) => string) | undefined {
   const environment = shownEnvironmentValues(credentialEnvironmentValues(process.env, true), onScreen);
   const found = store ? storeForSourceMasking() : { values: [] as readonly string[], unreadable: false, spellings: [] as readonly string[] }; // through the boundary's read when installed
-  const spellings = [...new Set([...[...environment, ...found.values].flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes), ...found.spellings])];
+  const spellings = [...new Set([...[...environment, ...found.values].flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes), ...found.spellings])].filter((spelling) => without?.has(spelling) !== true);
   if (spellings.length === 0 && !found.unreadable) return undefined;
   let written: readonly string[] | undefined;
   return (raw: string): string => {
@@ -1446,3 +1446,55 @@ function utf8Once(bytes: readonly string[]): readonly string[] {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { hiddenInNames, namingFields } from "./json-field-kinds.js";
 import { readsLikeOrdinaryText } from "./readable-value.js";
+
+/** What a string of a JSON value is: a whole field, a whole id, or a piece of a text that goes on in the next line. */
+export type JsonText = "field" | "id" | "piece";
+
+/**
+ * From how many characters on a start of a known value is hidden at the end of such a string. A piece can be cut
+ * anywhere, so every start counts. A field is whole: up to 3 characters are what a count, an exit code or a short word
+ * has, and they tell nothing about a key. An id is random itself and is what a script joins records by, so 8.
+ */
+const JSON_START_FLOORS: Readonly<Record<JsonText, number>> = { piece: 1, field: 4, id: 8 };
+const NAMES_AN_ID = /(?:^|_)ids?$|Ids?$/u;
+
+/** The masker of {@link maskKnownSecretValuesInJson}: a whole known value is always hidden, a start of one by {@link JSON_START_FLOORS}. */
+function jsonMasker(from: JsonText): { readonly text: (text: string, name?: string) => string; readonly holdsWhole: (text: string) => boolean } | undefined {
+  const all = boundaryMasker(true);
+  if (all === undefined) return undefined;
+  const own = new Set(ownKeySpellings().map(asLatin1Bytes));
+  const saved = own.size === 0 ? all : boundaryMasker(true, false, own);
+  const whole = (text: string): string => withoutTextEnd(all(`${text}${COMPLETE_TEXT_END}`));
+  return {
+    text: (text, name) => {
+      if (all(text) === text) return text;
+      const floor = JSON_START_FLOORS[from === "field" && name !== undefined && regExpTest(NAMES_AN_ID, name) ? "id" : from];
+      return saved === undefined ? whole(text) : completeTextMasked(saved, whole(text), floor);
+    },
+    holdsWhole: (text) => whole(text) !== text
+  };
+}
+
+function withoutTextEnd(text: string): string {
+  return regExpReplace(text, / $/u, "");
+}
+
+/** The values of Omega's own key files. They are random and nobody types them, so only a whole one is hidden and never a start of one. */
+function ownKeySpellings(): string[] {
+  return ownKeyFileValues().flatMap((value) => outputSpellingsOf(value));
+}
+
+/** One text that comes in pieces, with the values of `secrets` hidden, and of Omega's own keys only whole ones. */
+export function pieceMasker(secrets: { readonly spellings: readonly string[]; readonly unreadable: boolean }): { push(piece: string): string; flush(): string } {
+  const own = new Set(ownKeySpellings());
+  const stream = (always: readonly string[], unreadable: boolean): OutputMaskStream =>
+    new OutputMaskStream({ always, triggers: [], gated: () => [], gatedFailClosed: () => unreadable, placeholder: REDACTED_PLACEHOLDER });
+  const saved = stream(secrets.spellings.filter((spelling) => !own.has(spelling)), secrets.unreadable);
+  if (own.size === 0) return saved;
+  const whole = stream([...own], false);
+  return {
+    push: (piece) => whole.push(saved.push(piece)),
+    flush: () => withoutTextEnd(whole.push(`${saved.flush()}${COMPLETE_TEXT_END}`) + whole.flush())
+  };
+}
+import { ownKeyFileValues } from "./connect/stored-secret-values.js";

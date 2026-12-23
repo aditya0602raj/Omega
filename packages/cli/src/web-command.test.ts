@@ -120,7 +120,7 @@ describe("omega web — dependency-free web chat GUI", () => {
     expect(html).toContain('rel="manifest"'); // installable app metadata
     expect(html).toContain("navigator.clipboard"); // copy responses on mobile
     expect(html).toContain("Notification"); // completion notifications
-    expect(html).toContain("serviceWorker.register"); // offline shell registration
+    expect(html).not.toContain("serviceWorker"); // the page needs the running server, so nothing of it is kept in the browser
     expect(html).toContain("Omega Chat"); // header
     expect(html).toContain('id="tab-memory"'); // the Memory tab (native-memory differentiator)
     expect(html).toContain('id="tab-tools"'); // the Tools tab (governed-capability surface)

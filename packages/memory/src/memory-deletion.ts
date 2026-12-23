@@ -810,7 +810,7 @@ function erasureKeyedCopyHeld(copy: ErasureCopyScope | undefined, recordId: stri
 export interface MemorySetDeletionReceipt extends MemoryDeletionReceipt {
   /**
    * True when this record's own erase read `verified: false` while another record of the same request, still live then, held
-   * byte-identical content ('s keyed copy rule), and the verify run once more after the whole set was erased passed.
+   * its text, alone or inside a longer one, and the verify run once more after the whole set was erased passed.
    * Absent on every other receipt.
    */
   readonly setErase?: true;
@@ -818,9 +818,9 @@ export interface MemorySetDeletionReceipt extends MemoryDeletionReceipt {
 
 /**
  * Erase a set of records as one request (for example one user's records), each with {@link verifiablyDeleteMemory} and the same
- * `options`, in input order. Erased one by one, the first of two records with byte-identical content reads `verified: false` while
- * the second is live. Here, a receipt that read `verified: false` with that copy signature (found and deleted; no dangling link,
- * file residue or tenant refusal; the audit-residual reason) while another id of the request held the same content is verified once
+ * `options`, in input order. Erased one by one, a record whose text a later record of the set also holds (the same text, or a longer
+ * one with it inside) reads `verified: false` while the later one is live. Here, a receipt that read `verified: false` with that copy signature (found and deleted; no dangling link,
+ * file residue or tenant refusal; the audit-residual reason) while another id of the request held its text is verified once
  * more after the whole set is erased: the verify of {@link verifiablyDeleteMemory} runs again on the id, and the operation log is
  * read again for an entry that holds the erased text or the id's residue, with the text and the erased place taken before the
  * erase (a verify of an id that is gone has no text to compare). When both pass, the receipt reads `verified: true`,
@@ -843,7 +843,7 @@ export async function verifiablyDeleteMemories(
   const copyHeldInSet = new Map<string, ErasureCopyScope | undefined>(); // id -> its erased place, captured before its erase
   for (const recordId of ids) {
     const target = before.get(recordId), content = target === undefined ? undefined : contentString(target.content);
-    if (content !== undefined && ids.some((other) => other !== recordId && !receipts.has(other) && before.has(other) && contentString(before.get(other)!.content) === content)) copyHeldInSet.set(recordId, await captureErasureCopyScope(store, recordId));
+    if (content !== undefined && ids.some((other) => other !== recordId && !receipts.has(other) && before.has(other) && (contentString(before.get(other)!.content) === content || recordHoldsText(before.get(other)!, content)))) copyHeldInSet.set(recordId, await captureErasureCopyScope(store, recordId));
     receipts.set(recordId, await verifiablyDeleteMemory(store, recordId, options));
   }
   for (const [recordId, copy] of copyHeldInSet) {
@@ -981,4 +981,18 @@ export async function recheckMemoryDeletionReceipt(store: MemoryStore, receipt: 
     id: recordId, kind: "record", idPresent, heldBy, operationsHolding, digestCompared, physicalResidual, receiptUnverified,
     verified: !idPresent && heldBy.length === 0 && operationsHolding === 0 && digestCompared && !physicalResidual && !parkedUnread && !receiptUnverified
   };
+}
+
+/** Whether `record` holds `text` in its content, a tag or its metadata: the same text, or a longer one with it inside. */
+function recordHoldsText(record: MemoryRecord, text: string): boolean {
+  if (text.length === 0) return false;
+  const pending: unknown[] = [record.content, record.tags, record.metadata], seen = new Set<object>();
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value === "string") { if (value.includes(text)) return true; continue; }
+    if (value === null || typeof value !== "object" || seen.has(value)) continue;
+    seen.add(value);
+    for (const child of Object.values(value)) pending.push(child);
+  }
+  return false;
 }

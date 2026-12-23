@@ -51,7 +51,7 @@ import {
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
-import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; import type { TurnRecordErasure } from "./trajectory-erasure.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
 import type { ChatSessionIndexLookup } from "./session-store-v2.js";
 
@@ -73,7 +73,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: () => Promise<void>;
+  /** Its value says what happened to the records of the session's past turns. */ readonly afterDelete: () => Promise<void | TurnRecordErasure>;
   readonly afterResume: (turns: number) => Promise<void>;
   readonly afterFork?: (turns: number) => Promise<void> | void;
   /**
@@ -240,12 +240,12 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       const activeSessionId = liveSessionId(input);
       const removedMessages = input.history.length;
       input.history.length = 0;
-      await input.afterDelete();
+      const turnRecords = (await input.afterDelete()) ?? { turnRecordsErased: 0 };
       await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.(), { replace: true });
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
       writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
-        removedMessages,
+        removedMessages, turnRecords,
         sessionId: activeSessionId,
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
@@ -1151,7 +1151,7 @@ function formatArchiveReceipt(input: {
 function formatDeleteReceipt(input: {
   readonly json: boolean;
   /** How many messages the stored transcript held before it was emptied (OMEGA-QA-045). */
-  readonly removedMessages: number;
+  readonly removedMessages: number; readonly turnRecords: TurnRecordErasure;
   /** The durable record the deletion was applied to. */
   readonly sessionId: string;
   readonly workflow?: ChatWorkflowCockpitSummary;
@@ -1160,7 +1160,7 @@ function formatDeleteReceipt(input: {
   const receipt = {
     ok: true,
     transcriptCleared: true,
-    removedMessages: input.removedMessages,
+    removedMessages: input.removedMessages, ...(input.turnRecords.turnRecordsErased > 0 || input.turnRecords.turnRecordsUnclear !== undefined || input.turnRecords.turnRecordsKept !== undefined ? input.turnRecords : {}),
     sessionId: input.sessionId,
     memoryPreserved: true,
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
@@ -1171,7 +1171,7 @@ function formatDeleteReceipt(input: {
   }
   return [
     "",
-    `  Deleted the stored transcript of session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record.`,
+    `  Deleted the stored transcript of session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record.`, ...turnRecordLines(input.turnRecords),
     "  /history is now empty for this session. Project memory and files were not deleted.",
     ...(input.workflow !== undefined ? [
       `  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`,
@@ -1805,4 +1805,13 @@ function formatLifecycleMissingArgumentError(
     `  Search: /help ${command.slice(1)}`,
     ""
   ].join("\n");
+}
+
+/** The receipt's line about the records of the session's past turns; none when there were none. */
+function turnRecordLines({ turnRecordsErased, turnRecordsUnclear = 0, turnRecordsKept }: TurnRecordErasure): string[] {
+  if (turnRecordsKept !== undefined) return [`  The records of its past turns could not be erased (${turnRecordsKept}). They are still in trajectories.jsonl.`];
+  return [
+    ...(turnRecordsErased > 0 ? [`  Erased ${turnRecordsErased} record${turnRecordsErased === 1 ? "" : "s"} of its past turns.`] : []),
+    ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be this session's, but the name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut, and other sessions can share that name. Not erased: still in trajectories.jsonl.`] : [])
+  ];
 }

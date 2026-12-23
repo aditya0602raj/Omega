@@ -307,3 +307,13 @@ function readCredentialVariables(env: NodeJS.ProcessEnv): StoredSecretValuesRead
 export function registeredCredentialValues(env: NodeJS.ProcessEnv): string[] {
   return [...credentialVariableNames].flatMap((name) => env[name] ?? []);
 }
+
+/** The key files Omega makes for itself, in the folder of the provider key files. No provider has one of these names. */
+export const OWN_KEY_FILES: ReadonlySet<string> = new Set(
+  ["approval-rules", "directory-trust", "local-deploy", "local-diagnostics", "mcp-surface", "pairing", "profiles", "session-handoff", "session-receipt-signing", "skill-signing", "skills-journal", "store", "studio", "world-import"].map((name) => `${name}.key`)
+);
+
+/** What {@link OWN_KEY_FILES} hold; {@link readStoredSecretValues} has these values too. */
+export function ownKeyFileValues(env: NodeJS.ProcessEnv = process.env): string[] {
+  return secretStoreFiles(env).filter(({ store, file }) => store === "a saved key file" && OWN_KEY_FILES.has(path.basename(file))).flatMap((entry) => [...readStoreFile(entry).values]);
+}

@@ -28302,6 +28302,24 @@ export interface DefaultTraceSinkResolution {
 }
 
 // @public
+export const DEFERRED_TRACE_KINDS: ReadonlySet<string>;
+
+// @public
+export class DeferredTraceSink implements TraceSink {
+    constructor(inner: TraceSink, options?: DeferredTraceSinkOptions);
+    get failureCount(): number;
+    flush(runId?: string): Promise<void>;
+    get forgottenFailureCount(): number;
+    readonly list?: (traceId?: string) => Promise<TraceEvent[]>;
+    record(event: TraceEvent): Promise<void> | void;
+}
+
+// @public
+export interface DeferredTraceSinkOptions {
+    maxPending?: number;
+}
+
+// @public
 export interface DeferWorkOptions extends WorkQueueTimeOptions {
     readonly retryInMs?: number;
 }
@@ -35540,6 +35558,7 @@ export class FileTraceSink implements TraceStore {
     constructor(filePath: string);
     list(traceId?: string): Promise<TraceEvent[]>;
     record(event: TraceEvent): Promise<void>;
+    recordBatch(events: readonly TraceEvent[]): Promise<void>;
 }
 
 // @public
@@ -48584,6 +48603,9 @@ export function maxMessages(n: number): TerminationCondition;
 export function maybeRunMemoryConsolidation(memory: MemoryStore, options?: AutoConsolidateOptions): Promise<DreamReceipt | undefined>;
 
 // @public
+export function mayRefuseOutputCap(provider: ModelProvider): boolean;
+
+// @public
 export const MCP_MAX_LIST_PAGES = 1000;
 
 // @public
@@ -51558,6 +51580,7 @@ export interface ModelCitation {
 // @public
 export interface ModelConnectionBackoffOptions {
     readonly floorMs?: number;
+    readonly includeCallerRule?: boolean;
     readonly maxResends?: number;
 }
 
@@ -71248,6 +71271,12 @@ export class OnTaskFocusGuard {
 
 // @public (undocumented)
 export const OPENAI_API_MODE_ENV = "OMEGA_OPENAI_API_MODE";
+
+// @public
+export const OPENAI_DEFAULT_MODELS: {
+    readonly standard: string;
+    readonly small: string;
+};
 
 // @public
 export const OPENAI_EMBEDDING_DEFAULT_BASE_URL: "https://api.openai.com/v1";
@@ -99876,6 +99905,11 @@ export interface ToolMediaAdmissionBudgetOptions {
 export interface ToolMediaAdmissionLimits {
     readonly maxEncodedBytes: number;
     readonly maxParts: number;
+}
+
+// @public (undocumented)
+export interface ToolMediaAdmissionLimits {
+    readonly evictToParts?: number;
 }
 
 // @public (undocumented)

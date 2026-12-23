@@ -159,7 +159,7 @@ Read by `@omega/core/testing`: `liveOrScripted` returns its scripted model unles
 
 | Variable | Description | Read at | Package |
 | --- | --- | --- | --- |
-| `OMEGA_OFFLINE` | `1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set. | `packages/agent-harness/src/bench/host-requirements.ts:77`, `packages/cli/src/chat/trajectdb-bridge.ts:711`, `packages/cli/src/connect/model-list-refresh.ts:183` (+8 more) | `@omega/agent-harness`, `@omega/cli` |
+| `OMEGA_OFFLINE` | `1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set. | `packages/agent-harness/src/bench/host-requirements.ts:77`, `packages/cli/src/chat/trajectdb-bridge.ts:731`, `packages/cli/src/connect/model-list-refresh.ts:183` (+8 more) | `@omega/agent-harness`, `@omega/cli` |
 | `OMEGA_MODELS_DEV_REFRESH` | `0` has the same effect as `OMEGA_OFFLINE=1` on the model list refresh (the models.dev catalog and each connected provider's own model list). | `packages/cli/src/connect/model-list-refresh.ts:183`, `packages/cli/src/connect/models-dev.ts:183` | `@omega/cli` |
 | `OMEGA_NO_UPDATE_CHECK` | Any non-empty value turns off the startup update check, which otherwise refreshes at most once a day in a detached `omega update --check --background`. | `packages/cli/src/update/auto-update.ts:60`, `packages/cli/src/update/update-command.ts:789` | `@omega/cli` |
 | `OMEGA_RELEASE_BASE_URL` | Release server for `omega update` on a bundle install. It wins over `releaseBaseUrl` in `~/.omega/config.json`. There is no default, so without one the bundle path makes no network request. | `packages/cli/src/update/release-source.ts:117`; named at `packages/cli/src/update/release-source.ts:35` | `@omega/cli` |
@@ -800,7 +800,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OPENCODE_API_KEY` | named only: `packages/cli/src/connect/vendor-metadata.ts:353`, `packages/core/src/model-registry/builtin-providers.ts:374` | `@omega/cli`, `@omega/core` |
 | `POE_API_KEY` | named only: `packages/cli/src/connect/vendor-metadata.ts:86`, `packages/core/src/model-registry/builtin-providers.ts:82` | `@omega/cli`, `@omega/core` |
 | `SONIOX_API_KEY` | named only: `packages/realtime-soniox-provider/src/index.ts:54` | `packages/realtime-soniox-provider` |
-| `TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:709`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:125` | `@omega/cli`, `@omega/core` |
+| `TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:729`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:125` | `@omega/cli`, `@omega/core` |
 
 ## Described but not found
 

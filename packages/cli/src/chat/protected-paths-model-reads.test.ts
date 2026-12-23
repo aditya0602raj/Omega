@@ -150,7 +150,7 @@ describe("chat's search tools and protected paths", () => {
     expect(mention.input).not.toContain("MARK");
     added.push("pkg/.ssh");
     // The other names are still skipped, not only filtered from the results.
-    expect((await sandbox.searchProtection("."))!.excludedNames).toEqual([".git"]);
+    expect((await sandbox.searchProtection("."))!.excludedNames).toEqual([]);
     expect(Buffer.from(await sandbox.readFileBytes("pkg/.ssh/b.txt")).toString()).toBe("MARK b\n");
     expect(await shown("pkg/.ssh")).toEqual(["pkg/.ssh/b.txt:1:MARK b"]);
     expect(await shown()).toEqual(
@@ -164,21 +164,53 @@ describe("chat's search tools and protected paths", () => {
     );
   });
 
-  it("say how to read the .git of a nested repository, and that way works", async () => {
-    const root = workspace({ ...FILES, "sub/.git/HEAD": "ref: MARK\n", "sub/a.txt": "text\n" });
+  it("read the .git of a nested repository, a submodule or a worktree, and never write it", async () => {
+    const root = workspace({
+      ...FILES,
+      ".git/HEAD": "ref: MARK top\n",
+      "sub/.git/HEAD": "ref: MARK\n",
+      "wtree/.git": "gitdir: MARK\n",
+      "sub/a.txt": "text\n",
+    });
+    const sandbox = createReadRootSandbox({ primaryRoot: root });
+    const cat = (file: string) => ({ command: "bash", args: ["-c", `cat ${file}`] });
+    for (const file of ["sub/.git/HEAD", "wtree/.git"]) {
+      expect(Buffer.from(await sandbox.readFileBytes(file)).toString(), file).toContain("MARK");
+      expect((await sandbox.run(cat(file))).stdout, file).toContain("MARK");
+      expect((await sandbox.inspectCommand(cat(file))).unresolved, file).toEqual([]);
+      await expect(sandbox.writeFile(file, "x"), file).rejects.toThrow("write of protected path");
+    }
+    expect((await sandbox.listEntries("sub/.git")).map(({ name }) => name)).toEqual(["HEAD"]);
+    const inside = await run("grep", { pattern: "MARK", path: "sub/.git", ...ALL }, sandbox);
+    expect(inside["matches"]).toBe("sub/.git/HEAD:1:ref: MARK\n");
+    const added = createReadRootSandbox({ primaryRoot: root, getExtraReadDirs: () => ["secrets"] });
+    const beside = await run("grep", { pattern: "MARK", path: "sub/.git", ...ALL }, added);
+    expect(beside["matches"]).toBe("sub/.git/HEAD:1:ref: MARK\n");
+    const whole = await run("grep", { pattern: "ref: MARK", ...ALL }, sandbox);
+    expect(whole["matches"]).toBe("./sub/.git/HEAD:1:ref: MARK\n");
+    // The workspace's own stays closed.
+    await expect(sandbox.readFile(".git/HEAD")).rejects.toThrow("read of protected path: .git");
+    await expect(sandbox.run(cat(".git/HEAD"))).rejects.toThrow("protected path: .git");
+    const move = { command: "bash", args: ["-c", "mv sub/.git/HEAD x"] };
+    await expect(sandbox.run(move)).rejects.toThrow("protected path: sub/.git");
+  });
+
+  it("say how to read an .ssh folder below the root, and that way works", async () => {
+    const root = workspace({ ...FILES, "pkg/.ssh/config": "MARK nested\n" });
     const added: string[] = [];
     const sandbox = createReadRootSandbox({ primaryRoot: root, getExtraReadDirs: () => added });
-    const way = "protected path: sub/.git. To let the file tools read it, add the folder: `/sandbox-add-read-dir sub/.git`.";
-    const cat = { command: "bash", args: ["-c", "cat sub/.git/HEAD"] };
-    await expect(sandbox.readFile("sub/.git/HEAD")).rejects.toThrow(way);
+    const way =
+      "protected path: pkg/.ssh. To let the file tools read it, add the folder: `/sandbox-add-read-dir pkg/.ssh`.";
+    const cat = { command: "bash", args: ["-c", "cat pkg/.ssh/config"] };
+    await expect(sandbox.readFile("pkg/.ssh/config")).rejects.toThrow(way);
     await expect(sandbox.run(cat)).rejects.toThrow(way);
     expect((await sandbox.inspectCommand(cat)).refusal).toContain(way);
-    // Nothing is said where that would not help: the workspace's own `.git`, and a write.
-    await expect(sandbox.readFile(".git/config")).rejects.not.toThrow("add-read-dir");
-    await expect(sandbox.writeFile("sub/.git/HEAD", "x")).rejects.not.toThrow("add-read-dir");
-    added.push("sub/.git");
-    expect(await sandbox.readFile("sub/.git/HEAD")).toBe("ref: MARK\n");
-    await expect(sandbox.writeFile("sub/.git/HEAD", "x")).rejects.toThrow("protected path: sub/.git");
+    // Nothing is said where that would not help: the workspace's own, and a write.
+    await expect(sandbox.readFile(".ssh/id")).rejects.not.toThrow("add-read-dir");
+    await expect(sandbox.writeFile("pkg/.ssh/config", "x")).rejects.not.toThrow("add-read-dir");
+    added.push("pkg/.ssh");
+    expect(await sandbox.readFile("pkg/.ssh/config")).toBe("MARK nested\n");
+    await expect(sandbox.writeFile("pkg/.ssh/config", "x")).rejects.toThrow("protected path");
   });
 
   it("follow the wider reads of an isolated container session", async () => {

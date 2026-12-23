@@ -1716,6 +1716,7 @@ interface ModelCitation {
 // @public
 interface ModelConnectionBackoffOptions {
     readonly floorMs?: number;
+    readonly includeCallerRule?: boolean;
     readonly maxResends?: number;
 }
 
