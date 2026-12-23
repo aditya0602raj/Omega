@@ -503,7 +503,7 @@ function delegationBudget(session: SocietySpendSession | undefined) {
       return {
         ...result,
         stoppedBy: stop,
-        budgetNote: `This delegation stopped at the ${stop}. What its members finished is in this result; ${notDone.length > 0 ? `${notDone.length} part${notDone.length === 1 ? " is" : "s are"} not done (notDone)` : "the rest was not started"}. Tell the user so.`,
+        budgetNote: notDone.length > 0 ? `This delegation stopped at the ${stop}. What its members finished is in this result; ${notDone.length} part${notDone.length === 1 ? " is" : "s are"} not done (notDone). Tell the user so.` : `The ${stop} is used up, and no further member starts. What its members finished is in this result. Tell the user so.`,
         ...(notDone.length > 0 ? { notDone } : {}),
       };
     },
