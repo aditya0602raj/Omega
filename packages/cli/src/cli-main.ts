@@ -846,7 +846,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   // Bare `omega` → a short welcome (two steps to chat), NOT the full command wall.
   if (!command) {
-    printWelcome();
+    if (!(await printFoundLoginWelcome())) printWelcome();
     return;
   }
   // `omega --version` / `-v` — report this build's version (from its own package.json, so the
@@ -12175,5 +12175,12 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   const { canonicalHelpNames } = await import("./help-family-filter.js");
   const banner = hostedHelpBanner(canonicalHelpNames(command).family);
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
+}
+/** In a terminal, bare `omega` names a sign-in found on this machine when it is all that is needed to chat. */
+async function printFoundLoginWelcome(): Promise<boolean> {
+  if (process.stdout.isTTY !== true) return false;
+  const text = (await import("./found-logins.js")).foundLoginWelcome(process.env, process.cwd());
+  if (text !== undefined) process.stdout.write(text);
+  return text !== undefined;
 }
 import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";
