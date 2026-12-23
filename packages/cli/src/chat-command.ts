@@ -116,7 +116,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatArgsWithResume, chatLaunchError, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
-import { JOINED_SESSION_LEFT_OUT, JOINED_TITLE_LEFT_OUT, chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, flagsLeftOutLines, joinedSession, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText } from "./chat-command/launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText } from "./chat-command/launch-args.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
@@ -235,7 +235,7 @@ import {
   type ChatSlashContext
 } from "./chat/slash-command-composition.js"; import { lineModeOpensWizard } from "./chat/onboarding-wizard.js";
 import {
-  DEFAULT_CHAT_MAX_RETRIES, resolveChatMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
+  DEFAULT_CHAT_MAX_RETRIES, resolveChatMaxRetries, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -514,7 +514,7 @@ export async function chatCommand(
     const { chatSendCommand } = await import("./chat/operator-send.js");
     return chatSendCommand(args.slice(1), io);
   }
-  const typedArgs = args; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
+  const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
@@ -525,7 +525,7 @@ export async function chatCommand(
     // same folder never stops a launch: a person's chat says so once it is registered (anotherChatNotice in
     // chat/live-sessions.ts), and a script's prints nothing more.
     const launch = await applyChatWorktreeLaunch(chatArgsWithResume(args), io);
-    if (launch.exitCode !== undefined) return launch.exitCode; noteFlagsLeftOut(typedArgs, launch); // --worktree <name>
+    if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
     sessionIo = launch.io;
     if (!chatHelpRequested(launch.args)) {
       const profileResolution = resolveChatProfileEnvironment(
@@ -659,7 +659,7 @@ async function runChatCommand(
   // record is printed, and chat exits without reading stdin. It used to be dropped, so the command printed
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
   // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
-  const joined = joinedSession(args); const continued = await resolveContinueWord(expandBackendModelArgument(joined.args), io, promptText); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
+  const continued = await resolveContinueWord(expandBackendModelArgument(args), io, promptText); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
   const promptArgument = chatPromptArgument([...args, ...promptText]); const contractCheckLaunch = contractCheckLaunchNotice({ setting: launchedContractVerifier, oneShot: promptArgument !== undefined }); if (contractCheckLaunch !== undefined) process.stderr.write(`${process.stderr.isTTY ? "\r\x1b[K" : ""}${contractCheckLaunch}`); // on a terminal the start line gives way
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
   const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
@@ -689,7 +689,7 @@ async function runChatCommand(
   // durable record. An explicit `--session` wins; a title matching nothing or several sessions
   // lists candidates and exits without starting a session.
   {
-    const resolved = await resolveContinueSessionArgs(args, io, joined);
+    const resolved = await resolveContinueSessionArgs(args, io);
     if (resolved.exitCode !== undefined) {
       return resolved.exitCode;
     }
@@ -3896,9 +3896,9 @@ async function runChatCommand(
  */
 async function resolveContinueSessionArgs(
   args: readonly string[],
-  io: ChatCommandIo, joined: ReturnType<typeof joinedSession> // ignored up to 1.9: where it names no saved session, the chat starts as without it
+  io: ChatCommandIo
 ): Promise<{ readonly args: readonly string[]; readonly exitCode?: number }> {
-  const flag = parseChatContinueFlag(args); if (joined.id !== undefined) { if (!flag.requested && await isSavedSession(joined.id, args, io)) return { args: [...args, "--session", joined.id] }; (io.stderr ?? process.stderr).write(JOINED_SESSION_LEFT_OUT); }
+  const flag = parseChatContinueFlag(args);
   if (!flag.requested || valueAfter(args, "--session") !== undefined) {
     return { args };
   }
@@ -3927,7 +3927,7 @@ async function resolveContinueSessionArgs(
     }
     return { args };
   }
-  if (joined.titled) { (io.stderr ?? process.stderr).write(`${JOINED_TITLE_LEFT_OUT}${formatContinueResolutionFailure(resolution, false)}`); return { args: args.filter((arg) => !arg.startsWith("--continue=")) }; } writeOut(io, formatContinueResolutionFailure(resolution, json));
+  writeOut(io, formatContinueResolutionFailure(resolution, json));
   return { args, exitCode: 1 };
 }
 
@@ -4157,14 +4157,3 @@ async function tellClearedBrowserProfile(
 import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/text-tool-calling-provider.js";
 import { rememberSavedValues } from "./saved-text-masking.js";
 import { holdAnswer } from "./chat/held-answer.js";
-
-/** Whether this project has a saved session with this id. A store that cannot be read has none. */
-async function isSavedSession(id: string, args: readonly string[], io: ChatCommandIo): Promise<boolean> {
-  return (await continueSessionSummaries(args, io).catch(() => [])).some((row) => row.id === id);
-}
-
-/** One stderr line for each flag this launch leaves out; help says nothing. */
-function noteFlagsLeftOut(typedArgs: readonly string[], launch: { readonly args: readonly string[]; readonly io: ChatCommandIo }): void {
-  if (chatHelpRequested(launch.args)) return;
-  for (const line of flagsLeftOutLines(typedArgs, chatWorkspaceRoot(launch.args, launch.io))) (launch.io.stderr ?? process.stderr).write(line);
-}

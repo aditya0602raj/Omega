@@ -143,7 +143,7 @@ function hasPendingProfileMemoryMigration(baseHome: string, env: NodeJS.ProcessE
   return false;
 }
 
-/** The folder a chat works in: `--workspace <dir>`, else `cwd`. Chat leaves `--workspace=<dir>` out (chat-command/launch-args.ts). */
+/** Resolve the effective chat workspace directory from `--workspace` / `--workspace=` or `cwd`. */
 export function resolveChatWorkspaceFlag(
   args: readonly string[],
   cwd: string = process.cwd(),
@@ -158,6 +158,12 @@ export function resolveChatWorkspaceFlag(
         return path.resolve(cwd, next);
       }
       continue;
+    }
+    if (tok.startsWith("--workspace=")) {
+      const val = tok.replace(/^--workspace=/u, "");
+      if (val.length > 0) {
+        return path.resolve(cwd, val);
+      }
     }
   }
   return path.resolve(cwd);

@@ -1197,36 +1197,41 @@ function namesOtherEndpoint(rule: string, providerId: string): boolean {
   const [named, asked] = [/^\s*([^\s*/:][^*/:]*)[/:]/u.exec(rule)?.[1] ?? "", providerId].map((name) => name.trim().toLowerCase().replace(/^moonshotai$/u, "moonshot"));
   return named !== asked && (OTHER_PROVIDER_NAMES.has(named!) || OTHER_PROVIDER_NAMES.has(asked!)) && sameProvider(named!, asked!);
 }
-/** `permits` for an allowlist rule: by its provider's name it permits only the endpoint it names, a denylist rule blocks them all. */
+/**
+ * Whether a rule is about the model on this provider: by the model's id as it is written, wherever the model runs
+ * (`gpt-*`, `openai/*`), or by this provider's name in front (`openrouter:openai/*`, `together/*`). `permits` for an
+ * allowlist rule: `openai:*` permits the models of OpenAI's own service and not `openai/gpt-5` on OpenRouter, and only
+ * the endpoint it names. A denylist rule blocks them all.
+ */
 function ruleNamesModel(rule: string, modelId: string, providerId: string | undefined, permits: boolean): boolean {
   // A denylist rule written with slashes also covers an id with colons, except on a local server, where `:` starts a tag.
-  const forms = (id: string) => (permits || isLocalServerProvider(providerId) ? modelRuleForms(id) : denyColonForms(modelRuleForms(id)));
+  const forms = (id: string) => (permits ? [id] : isLocalServerProvider(providerId) ? modelRuleForms(id) : denyColonForms(modelRuleForms(id)));
   if (providerId === undefined || providerId.length === 0) return forms(modelId).some((candidate) => matchesPolicyPattern(rule, candidate));
   const bareId = withoutProviderName(modelId, providerId);
   const ids = [...forms(modelId), ...forms(bareId)];
   if (ids.some((id) => matchesPolicyPattern(rule, id))) return true;
   if (permits && namesOtherEndpoint(rule, providerId)) return false;
-  return [...ids, ...forms(`${providerId}/${bareId}`)].some((candidate) => matchesPolicyPattern(ruleForProvider(rule, providerId), candidate));
+  return [...ids, ...modelRuleForms(`${providerId}/${bareId}`).flatMap(forms)].some((candidate) => matchesPolicyPattern(ruleForProvider(rule, providerId), candidate));
 }
 /**
  * The names a rule can give a model: as it was asked for and, on Vertex, without the region at the end of its id
  * (`gemini-3.5-flash@global`) and as Google's own, unless the id names another publisher: core sends an id without one
  * to Google's models there.
  */
-function modelNames(modelId: string, providerId: string | undefined): readonly (readonly [id: string, providerId: string | undefined])[] {
+function modelNames(modelId: string, providerId: string | undefined, permits: boolean): readonly (readonly [id: string, providerId: string | undefined])[] {
   if (providerId === undefined || !["vertex", "vertex-maas"].some((name) => sameProvider(providerId, name))) return [[modelId, providerId]];
   const id = withoutProviderName(modelId, providerId).replace(/(?<!\s)\s*@\s*[a-z][^@]*$/iu, "");
   const googles = withoutProviderName(id, "google");
   if (googles.includes("/") || /^claude/iu.test(googles)) return [[modelId, providerId], [id, providerId]];
-  return [[modelId, providerId], [googles, providerId], [googles, "google"]];
+  // `google:*` in an allowlist is about Google's own service, `google/*` about Google's models, here too.
+  return [[modelId, providerId], [googles, providerId], permits ? [`google/${googles}`, providerId] : [googles, "google"]];
 }
 function checkModelRules(
   models: NonNullable<ManagedSettings["models"]>,
   modelId: string,
   providerId: string | undefined,
 ): ManagedCheckResult {
-  const names = modelNames(modelId, providerId);
-  const matches = (rule: string, permits: boolean): boolean => names.some(([id, provider]) => ruleNamesModel(rule, id, provider, permits));
+  const matches = (rule: string, permits: boolean): boolean => modelNames(modelId, providerId, permits).some(([id, provider]) => ruleNamesModel(rule, id, provider, permits));
   if (models.denylist?.some((rule) => matches(rule, false)) === true) {
     return {
       allowed: false,
