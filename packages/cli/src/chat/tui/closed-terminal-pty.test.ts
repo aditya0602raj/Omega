@@ -30,11 +30,12 @@ if pid == 0:
   os.execv(command[0], command)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
 seen, started, entered = b'', time.monotonic(), None
-while time.monotonic() - started < 60 and (entered is None or time.monotonic() - entered < 3):
+# The first frame is painted before the chat is loaded; it turns the mouse mode on when it takes keys.
+while time.monotonic() - started < 60 and (entered is None or time.monotonic() - entered < 1):
   if select.select([fd], [], [], 0.05)[0]:
     try: seen += os.read(fd, 65536)
     except OSError: break
-  if entered is None and b'\x1b[?1049h' in seen: entered = time.monotonic()
+  if entered is None and b'\x1b[?1006h' in seen: entered = time.monotonic()
 os.close(fd)
 closed, status = time.monotonic(), None
 while time.monotonic() - closed < 20:
