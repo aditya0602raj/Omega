@@ -535,11 +535,11 @@ docker run --rm -e NODE_NO_WARNINGS=1 -p 127.0.0.1:8787:8787 \
   omega-cli web --host 0.0.0.0 --allow-remote --port 8787
 ```
 
-`SIGTERM` closes the server and exits 0, so `docker stop` returns without waiting for its timeout. The requests in flight get up to 5 seconds to finish first, so a reply that is still streaming delays the exit.
+`SIGTERM` closes the server and exits 0, so `docker stop` returns without waiting for its timeout. Requests in flight get 5 seconds to finish and the rest are cancelled, so a reply that is still streaming delays the exit by a few seconds at most.
 
 <details><summary>Source</summary>
 
-The bind default and the warning: `packages/cli/src/web-command.ts:404`, `packages/cli/src/web-command.ts:1861-1876`. The signal handler: `packages/cli/src/web-command.ts:1925-1944`; the close: `packages/cli/src/web-command.ts:664`.
+The bind default and the warning: `packages/cli/src/web-command.ts:421`, `packages/cli/src/web-command.ts:1900-1915`. The signal handler: `packages/cli/src/web-command.ts:1964-1985`; the close: `packages/cli/src/web-command.ts:691`.
 
 </details>
 
