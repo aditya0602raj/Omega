@@ -34,7 +34,6 @@ import {
   persistOnboardingProviderChoice,
   readOnboardingDismissal,
 } from "../onboarding-persistence.js";
-import { requestChatRelaunch, takeChatRelaunch } from "../chat-relaunch.js";
 import { projectChatConfigPath, readJsonFileSafely } from "../config.js";
 import {
   consumeKeyboardEnhanceRestore,
