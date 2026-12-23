@@ -126,6 +126,34 @@ describe("the Deploy menu inside an agent", () => {
   }, 120_000);
 
   it.each([
+    [1440, 900, "header-deploy-menu"],
+    [800, 900, "header-menu"],
+    [390, 844, "header-menu"],
+  ])(
+    "lists Monitor inside an agent at %i px, out of the header's row, and gives focus back",
+    async (width, height, menuId) => {
+      const { watched, page } = await open("#/e/support-tools", width, height);
+      const menu = page.locator(`[data-testid="${menuId}"]`);
+      await menu.waitFor();
+      expect(await page.locator('[data-testid="monitor-open"]').isVisible()).toBe(false);
+      await menu.click();
+      const item = page.locator(`[data-testid="${menuId}-monitor"]`);
+      expect(await item.isVisible()).toBe(true);
+      await shot(page, `monitor-item-${String(width)}`);
+      await item.click();
+      await page.locator('[data-testid="monitor-sheet"]').waitFor();
+      expect(await menu.getAttribute("aria-expanded")).toBe("false");
+      await page.keyboard.press("Escape");
+      await page.locator('[data-testid="monitor-sheet"]').waitFor({ state: "detached" });
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-testid")))
+        .toBe(menuId);
+      await finish(watched);
+    },
+    60_000,
+  );
+
+  it.each([
     [1440, 900],
     [800, 900],
     [390, 844],

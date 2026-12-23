@@ -169,6 +169,24 @@ describe.each(e2eEngines())("P14 the density budget in %s (built omega dev; func
     expect(await page.locator('[data-testid="step-told"] button, [data-testid="step-did"] button').count(), "nothing folded behind a button").toBe(0);
     expect(await page.locator('[data-testid="step-view-raw-toggle"]').count(), "Show raw events is in the ⋯").toBe(0);
     await measure(page, "step-view", AT_REST_BUDGET);
+    // Show what changed in this step opens under all the rest of the step: the reader is taken to it, and Hide gives the ⋯ its focus back.
+    for (const size of [SIZES[2], SIZES[0]]) {
+      await page.setViewportSize({ ...size });
+      const focused = () => page.evaluate(() => document.activeElement?.getAttribute("data-testid"));
+      const fromMenu = async () => {
+        await page.locator('[data-testid="step-menu"]').click();
+        await page.locator('[data-testid="step-view-changes"]').click();
+      };
+      await fromMenu();
+      await expect.poll(focused, { message: `${size.width}: the opened part has the focus` }).toBe("state-diff-title");
+      expect(await page.locator('[data-testid="state-diff-row"]').first().evaluate((row) => {
+        const { top } = row.getBoundingClientRect();
+        return top >= 0 && top < window.innerHeight;
+      }), `${size.width}: its first change is in the window`).toBe(true);
+      await fromMenu();
+      await expect.poll(focused, { message: `${size.width}: closed, the focus is on the ⋯` }).toBe("step-menu");
+      expect(await page.locator('[data-testid="step-state-diff"]').count()).toBe(0);
+    }
     // Every call shown, under "LLM calls (N)" with no toggle (S2-TRACE: it took Show every call's place): each opens as a
     // page with no toggle of its own (rule 14), and none says an id (rule 9).
     await page.waitForSelector('[data-testid="step-view-calls"]');

@@ -281,7 +281,7 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
   const [changesOf, setChangesOf] = useState<string>();
   // Whether the ⋯ menu is open: its Replay from here item is then the one in view, so the panel's is not shown.
   const [menuOpen, setMenuOpen] = useState(false);
-  useEffect(() => { setRaw(false); setSettings(false); }, [nodeId, record?.superstep]);
+  useEffect(() => { setRaw(false); setSettings(false); setChangesOf(undefined); }, [nodeId, record?.superstep]);
   const gear = useHasNodeGear(entryId, nodeId) && !readOnly;
   const rerun = !readOnly && runAgain !== undefined && run?.view !== undefined && !isRunExecuting(run.status)
     && node !== undefined && Object.hasOwn(node, "parentId") && node.parentId === null
