@@ -159,6 +159,31 @@ describe("credential values in a command", () => {
     expect(shown).toContain(`; ${REST}`);
   });
 
+  it.each(["ENCRYPTION_KEY", "signing_key", "signingKey", "MASTER_KEY", "DB_PASS", "dbPass"])(
+    "hides the value named %s and shows the command after it",
+    (name) => {
+      for (const command of [
+        `export ${name}=${VALUE}; ${REST}`,
+        `${name}='${VALUE}'; ${REST}`,
+        `tool --${name.replaceAll("_", "-")} ${VALUE}; ${REST}`,
+        `echo '{"${name}": "${VALUE}"}'; ${REST}`,
+      ]) {
+        const shown = redactApprovalVisibleText(command);
+        expect(shown, command).not.toContain(VALUE);
+        expect(shown, command).toContain(`; ${REST}`);
+      }
+    },
+  );
+
+  it.each([
+    "cosign sign --key cosign.key image:1",
+    "tool --bypass checks --sort-key name",
+    "git checkout master && make keys=3",
+    "tool --db-passes 3 --db-passthrough on",
+  ])("shows the whole command: %s", (command) => {
+    expect(redactApprovalVisibleText(command)).toBe(command);
+  });
+
   it("shows the command after an empty assignment", () => {
     expect(redactApprovalVisibleText(`API_KEY= deploy --all; ${REST}`)).toBe(
       `API_KEY= deploy --all; ${REST}`,
@@ -257,5 +282,20 @@ describe("credential values in a command", () => {
     };
     run(200);
     expect(run(8_000)).toBeLessThan(2_000);
+  });
+
+  it.each([
+    ['API_KEY="', 'a "b" ', ""],
+    ["API_KEY='", "a'b'", "'"],
+    ["tool --token ", "a'b'", ""],
+    ['tool --token "', `x"'y'"`, '"'],
+    ["https://user:", "a'b'", "@example.com/"],
+  ])("hides one value with a very large number of quotes: %s%s", (start, piece, end) => {
+    const shown = redactApprovalVisibleText(
+      `${start}${VALUE}${piece.repeat(50_000)}${end}; ${REST}`,
+    );
+    expect(shown).toContain("[redacted]");
+    expect(shown).not.toContain(VALUE);
+    expect(shown.endsWith(REST)).toBe(true);
   });
 });

@@ -51,6 +51,10 @@ const ordinary: readonly string[] = [
   "Check saved credentials: run `omega auth status`",
   "password = getpass.getpass()",
   "access_token = response.json()[0]",
+  "tokens: 200_000",
+  "const MAX_TOKENS = 100_000_000;",
+  "  engageMinTokens: 8_000,",
+  "const token = found[1]!.toLowerCase();",
 ];
 
 const written: readonly (readonly [text: string, hidden: string])[] = [
@@ -80,21 +84,85 @@ const written: readonly (readonly [text: string, hidden: string])[] = [
   [`postgres://me:${VALUE}@db.test/app`, VALUE],
   ["postgres://me:hunter2x@db.test/app", "hunter2x"],
   ["password: p@ss.word!", "p@ss"],
+  ["password: 12_34567", "12_34567"],
+  ["token: 200_000x", "200_000x"],
 ];
 
 /** Names of a credential, each in the ways that settings files and code write it. */
 const names: readonly string[] = [
-  "api_key", "apiKey", "api-key", "apikey", "secret_key", "secretKey", "secret-key", "secretkey",
-  "secret_keys", "aws_secret_access_key", "secretAccessKey", "secret_key_base", "stripeSecretKey",
-  "access_key", "accessKey", "access_key_id", "accessKeyId", "private_key", "privateKey",
-  "client_secret", "clientSecret", "auth_token", "authToken", "access-token", "refreshToken",
-  "secret_value", "secretValue", "secretString", "tokenValue", "token_v2", "password_confirmation",
-  "passwordConfirm", "db_password", "dbPwd", "pass_phrase", "passPhrase", "password_prod", "tokenLive", "password_old", "newPasswordRaw", "secretPlaintext",
+  "api_key",
+  "apiKey",
+  "api-key",
+  "apikey",
+  "secret_key",
+  "secretKey",
+  "secret-key",
+  "secretkey",
+  "secret_keys",
+  "aws_secret_access_key",
+  "secretAccessKey",
+  "secret_key_base",
+  "stripeSecretKey",
+  "access_key",
+  "accessKey",
+  "access_key_id",
+  "accessKeyId",
+  "private_key",
+  "privateKey",
+  "client_secret",
+  "clientSecret",
+  "auth_token",
+  "authToken",
+  "access-token",
+  "refreshToken",
+  "secret_value",
+  "secretValue",
+  "secretString",
+  "tokenValue",
+  "token_v2",
+  "password_confirmation",
+  "passwordConfirm",
+  "db_password",
+  "dbPwd",
+  "pass_phrase",
+  "passPhrase",
+  "password_prod",
+  "tokenLive",
+  "password_old",
+  "newPasswordRaw",
+  "secretPlaintext",
+  "encryption_key",
+  "encryptionKey",
+  "encryption-key",
+  "signing_key",
+  "signingKey",
+  "jwt-signing-key",
+  "master_key",
+  "masterKey",
+  "masterKeyV2",
+  "signing_key_old",
+  "db_pass",
+  "dbPass",
+  "db-pass",
 ];
 /** Names that only say something about a credential. */
 const about: readonly string[] = [
-  "tokenId", "token_type", "secretName", "secretKeyRef", "secret_key_file", "access_key_age",
-  "passwordField", "password_policy", "tokenLimit",
+  "tokenId",
+  "token_type",
+  "secretName",
+  "secretKeyRef",
+  "secret_key_file",
+  "access_key_age",
+  "passwordField",
+  "password_policy",
+  "tokenLimit",
+  "signingKeyId",
+  "encryption_key_type",
+  "dbPassCount",
+  "bypass",
+  "sortKey",
+  "master",
+  "db_passes",
 ];
 
 function card(text: string): string {
@@ -142,7 +210,11 @@ describe("what a tool printed", () => {
         expect(card(line), line).not.toContain(value);
       }
     }
-    for (const line of [`${name}: string;`, `${name} = settings.${name}`, `${name}: null,`])
+    for (const line of [
+      `${name}: string;`,
+      `${name} = settings.${name.replaceAll("-", "_")}`,
+      `${name}: null,`,
+    ])
       expect(redactToolOutputText(line)).toBe(line);
   });
 
