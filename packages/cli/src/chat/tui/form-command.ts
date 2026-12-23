@@ -264,7 +264,7 @@ export const FORM_TEXT_DROPPED =
 
 /** The same for a command with a field for one secret ({@link asksOnlyForSecret}) that still waits for its Enter. */
 export const SECRET_COMMAND_WAITS =
-  "Text after the command was not used. Press Enter first, then type the secret.";
+  "Text that followed a command was not used. Press Enter, then type the secret.";
 
 /** What the chat says when it left out a part of the text only. */
 export const KEY_LEFT_OUT =

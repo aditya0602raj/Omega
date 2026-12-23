@@ -154,7 +154,7 @@ describe("a terminal that does not mark pastes, text at once behind a command", 
       await read(view, [`${command}\rp`]);
       const refused = () =>
         vi.waitFor(() =>
-          expect(screen(view)).toContain("Press Enter first, then type the secret."),
+          expect(screen(view)).toContain("Press Enter, then type the secret."),
         );
       await refused();
       for (const letter of "assword") {
@@ -170,7 +170,7 @@ describe("a terminal that does not mark pastes, text at once behind a command", 
       expect(view.saved.at(-1)).toBe(`${command}\n`);
       expect(view.frames.join("\n") + view.saved.join("\n")).not.toMatch(/TOKEN\s+[│\s]*pa?/u);
       view.stdin.write("\r"); // the command's own Enter
-      await vi.waitFor(() => expect(screen(view)).not.toContain("Press Enter first"));
+      await vi.waitFor(() => expect(screen(view)).not.toContain("Press Enter, then type"));
       view.stdin.write("password");
       await vi.waitFor(() => expect(screen(view)).toContain("••••••••"));
     },
