@@ -18,6 +18,7 @@ import {
 import { CONNECT_OAUTH_PROVIDERS } from "../../../connect/providers.js";
 import type { ConnectVendor } from "../../../connect/store.js";
 import { truncateText } from "../../utils.js";
+import { regExpTest } from "../../../own-fields.js";
 import { CONSENT_SHORTCUT_ARM_MS, consentShortcutsArmed } from "../consent-gesture.js";
 import { asConsentKey, terminalQuietBefore } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
@@ -339,7 +340,7 @@ export function AuthOverlay({
       }
     } else if (action.kind === "stray") {
       // The message box shows its text. A word this long may be a key, so it does not go there.
-      if (MAY_HOLD_A_KEY.test(action.text)) { setLeftOut(true); return; }
+      if (regExpTest(MAY_HOLD_A_KEY, action.text)) { setLeftOut(true); return; }
       setTyped(true);
       onStrayInput?.(action.text);
     } else if (action.kind === "refuse") {
