@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { filterSlashEntries } from "./components/SlashMenu.js";
-import { allSlashCommandEntries } from "./slash.js";
+import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
 import {
   SLASH_ENTER_GUARDED,
   describeSlashArgEnter,
@@ -13,7 +13,11 @@ const connect = { name: "/connect", aliases: [] as readonly string[] };
 
 // The menu loads every command once; that takes longer than one test may on a busy machine.
 let entries: Awaited<ReturnType<typeof allSlashCommandEntries>>;
-beforeAll(async () => { entries = await allSlashCommandEntries(); }, 60_000);
+let knownTokens: ReadonlySet<string>;
+beforeAll(async () => {
+  entries = await allSlashCommandEntries();
+  knownTokens = new Set(await unlistedSlashTokens());
+}, 60_000);
 
 describe("slash menu Enter (OMEGA-QA-041)", () => {
   it("runs the token the user typed instead of the fuzzy neighbour the menu highlighted", () => {
@@ -112,10 +116,10 @@ describe("slash menu Enter (OMEGA-QA-041)", () => {
     // `/fre` reaches it through its alias /fresh-start, on the menu as people see it.
     const picked = filterSlashEntries("/fre", entries)[0]!;
     expect(picked.name).toBe("/checkpoint-fresh");
-    expect(resolveSlashMenuEnter({ typed: "/fre", picked, fromEnter: true, navigated: false }))
+    expect(resolveSlashMenuEnter({ typed: "/fre", picked, fromEnter: true, navigated: false, knownTokens }))
       .toEqual({ kind: "complete", name: "/checkpoint-fresh" });
     for (const typed of ["/checkpoint-fresh", "/fresh-start"]) {
-      expect(resolveSlashMenuEnter({ typed, picked, fromEnter: true, navigated: false })).toEqual({ kind: "run", text: typed });
+      expect(resolveSlashMenuEnter({ typed, picked, fromEnter: true, navigated: false, knownTokens })).toEqual({ kind: "run", text: typed });
     }
   });
 
