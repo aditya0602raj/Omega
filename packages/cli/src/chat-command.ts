@@ -19,7 +19,7 @@ import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecy
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine } from "./chat/scheduler.js";
 import { resolvesToSavedWorkflow } from "./chat/saved-workflow-lane.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
-import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js"; import { upgradeChatMemoryFile } from "./user-data-migration.js"; import { answeredMemoryProblem } from "./chat/memory-command-problem.js";
+import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js"; import { upgradeChatMemoryFile } from "./user-data-migration.js"; import { answeredMemoryProblem, sayMemoryUnusable } from "./chat/memory-command-problem.js";
 import {
   estimateContextTokens,
   estimatePromptOverheadTokens,
@@ -2098,7 +2098,7 @@ async function runChatCommand(
     completionNames,
     emptyLineWizardCommand
   } = createChatSlashComposition({
-    getSessionSpend: () => sessionSpend, // an automatic fold's helper call counts toward /cost and the budgets
+    ...(oneShot || !stdinIsTerminal ? { sayMemoryUnusable } : {}), getSessionSpend: () => sessionSpend, // an automatic fold's helper call counts toward /cost and the budgets
     getEgressHosts: () => [...sessionEgressHostSources.keys()].sort(),
     getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
     args,

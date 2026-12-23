@@ -187,7 +187,7 @@ export class NoProjectMemory extends FileMemoryStore {
   /** Why there is none. */
   fileRefusal(): Error {
     return new Error(
-      "This chat has no project memory, because its workspace could not be used when it started.",
+      "This chat has no project memory, because the folder it is kept in could not be used when the chat started.",
     );
   }
 }
