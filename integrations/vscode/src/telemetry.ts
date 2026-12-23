@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { VsCodeApi } from "./vscode-types.js";
@@ -143,16 +143,24 @@ function resolveConfigDir(options: VsCodeTelemetryOptions): string {
   return path.join(home, ".omega");
 }
 
-function readJson(filePath: string): Record<string, unknown> | undefined {
+/** The object in a JSON file: undefined when there is no such file, null when it is there but cannot be read. */
+function readJson(filePath: string): Record<string, unknown> | null | undefined {
   try {
-    if (!existsSync(filePath)) return undefined;
     const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
+    return typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown> | null) : null;
   } catch {
-    return undefined;
+    try {
+      return lstatSync(filePath, { throwIfNoEntry: false }) === undefined ? undefined : null;
+    } catch (error) {
+      return ownStr(error, "code") === "ENOTDIR" ? undefined : null;
+    }
   }
+}
+
+/** One switch that is there and is not `true` is enough, and so is a file that cannot be read: it may say off. */
+function turnsOff(record: Record<string, unknown> | null | undefined): boolean {
+  if (record === null) return true;
+  return [own(record, "telemetry"), own(own(record, "chat"), "telemetry")].some((value) => value !== undefined && value !== true);
 }
 
 function normalizeHost(raw: string | undefined): string {
@@ -217,6 +225,9 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
     const dnt = ownStr(env, "DO_NOT_TRACK")?.trim().toLowerCase();
     if (dnt !== undefined && ENABLED_DNT_VALUES.has(dnt)) return false;
 
+    const offline = ownStr(env, "OMEGA_OFFLINE")?.trim().toLowerCase();
+    if (offline !== undefined && !FALSE_CI_VALUES.has(offline)) return false;
+
     const ci = ownStr(env, "CI")?.trim().toLowerCase();
     if (ci !== undefined && !FALSE_CI_VALUES.has(ci)) return false;
 
@@ -231,9 +242,12 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
 
     const dir = resolveConfigDir(options);
     const primary = readJson(path.join(dir, "telemetry.json"));
-    if (primary !== undefined && own(primary, "telemetry") === false) return false;
-    const legacy = readJson(path.join(dir, "config.json"));
-    if (primary === undefined && legacy !== undefined && own(legacy, "telemetry") === false) return false;
+    const cliSwitch = own(primary, "enabled"); // written by `omega telemetry on|off`
+    if (turnsOff(primary) || (cliSwitch !== undefined && cliSwitch !== true)) return false;
+    if (turnsOff(readJson(path.join(dir, "config.json")))) return false;
+    for (const folder of vscodeApi?.workspace?.workspaceFolders ?? []) {
+      if (turnsOff(readJson(path.join(folder.uri.fsPath, ".omega", "chat.config.json")))) return false;
+    }
 
     return true;
   };
@@ -251,6 +265,7 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
     }
     const fresh = randomUUID();
     cachedInstallId = fresh;
+    if (primary === null) return fresh; // never replace a file that may say off
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       const tmp = path.join(dir, `.telemetry-${randomUUID()}.tmp`);

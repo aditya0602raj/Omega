@@ -134,6 +134,56 @@ class TestPythonTelemetry(unittest.TestCase):
         finally:
             sink.close()
 
+    def test_one_off_in_any_settings_file_wins(self) -> None:
+        """A file that is there but cannot be read counts as off; nothing is sent and nothing is written."""
+        sink = _LoopbackSink()
+        on, off, folder = '{"telemetry": true}', '{"telemetry": false}', "a folder in place of the file"
+        # telemetry.json, config.json, the settings of the current folder, OMEGA_OFFLINE
+        cases = [
+            (True, None, None, None, None),
+            (True, on, on, on, "0"),
+            (False, on, on, off, None),
+            (False, on, on, '{"chat": {"telemetry": false}}', None),
+            (False, on, off, None, None),
+            (False, '{"enabled": false}', None, None, None),
+            (False, '{"telemetry": "false"}', None, None, None),
+            (False, '{"telemetry": fal', None, None, None),
+            (False, on, on, '{"telemetry": fal', None),
+            (False, on, folder, None, None),
+            (False, on, on, "[]", None),
+            (False, on, on, on, "1"),
+        ]
+        try:
+            for case in cases:
+                expected, *texts, offline = case
+                with tempfile.TemporaryDirectory(prefix="omega-py-files-") as tmp:
+                    home, project = Path(tmp) / "home", Path(tmp) / "project"
+                    home.mkdir()
+                    (project / ".omega").mkdir(parents=True)
+                    files = [home / "telemetry.json", home / "config.json", project / ".omega" / "chat.config.json"]
+                    for file, text in zip(files, texts):
+                        if text == folder:
+                            file.mkdir()
+                        elif text is not None:
+                            file.write_text(text, encoding="utf-8")
+                    before = sorted(item.name for item in home.iterdir())
+                    sent = len(sink.batches)
+                    with mock.patch.object(_telemetry.Path, "cwd", return_value=project):
+                        client = _telemetry.PythonTelemetryClient(
+                            env={} if offline is None else {"OMEGA_OFFLINE": offline},
+                            config_dir=str(home),
+                            api_key=FIXTURE_KEY,
+                            host=sink.url,
+                            allow_in_test=True,
+                        )
+                        self.assertEqual(client.capture("sdk_initialized", {"sdk_client": "sync"}), expected, case)
+                        client.shutdown(0.5)
+                    if not expected:
+                        self.assertEqual(len(sink.batches), sent, case)
+                        self.assertEqual(sorted(item.name for item in home.iterdir()), before, case)
+        finally:
+            sink.close()
+
     def test_strict_allowlist_and_forced_crash_scrubbing(self) -> None:
         forbidden = {
             "prompt", "prompts", "input", "output", "messages", "content", "trace",

@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -145,6 +145,58 @@ describe("VS Code extension telemetry & crash scrubbing", () => {
       expect(wire).not.toContain("secret-repo");
       expect(wire).not.toContain(FAKE_OPENAI_KEY);
       expect(wire).not.toContain("alice@corp.io");
+    } finally {
+      await sink.close();
+    }
+  });
+
+  it("one off in any settings file wins, and a file that cannot be read counts as off", async () => {
+    const sink = await startLoopbackPostHog();
+    const OFF = '{"telemetry":false}';
+    const ON = '{"telemetry":true}';
+    const FOLDER = "a folder in place of the file";
+    // telemetry.json, config.json, the settings of the second open folder, and OMEGA_OFFLINE.
+    const cases: ReadonlyArray<readonly [boolean, string?, string?, string?, string?]> = [
+      [true],
+      [true, ON, ON, ON, "0"],
+      [false, ON, ON, OFF],
+      [false, ON, ON, '{"chat":{"telemetry":false}}'],
+      [false, ON, OFF],
+      [false, '{"enabled":false}'],
+      [false, '{"telemetry":fal'],
+      [false, ON, ON, '{"telemetry":fal'],
+      [false, ON, FOLDER],
+      [false, ON, ON, ON, "1"]
+    ];
+    try {
+      for (const [on, state, user, own, offline] of cases) {
+        const dir = mkdtempSync(path.join(tmpdir(), "omega-vs-files-"));
+        dirs.push(dir);
+        const project = path.join(dir, "second");
+        mkdirSync(path.join(project, ".omega"), { recursive: true });
+        const files = [path.join(dir, "telemetry.json"), path.join(dir, "config.json"), path.join(project, ".omega", "chat.config.json")];
+        [state, user, own].forEach((text, index) => {
+          if (text === FOLDER) mkdirSync(files[index]!);
+          else if (text !== undefined) writeFileSync(files[index]!, text);
+        });
+        const label = JSON.stringify([state, user, own, offline]);
+        const before = readdirSync(dir);
+        const { vscode } = createMockVsCode();
+        const folders = [...(vscode.workspace.workspaceFolders ?? []), { uri: makeUri(project), name: "second" }];
+        const telemetry = createVsCodeTelemetryClient({
+          vscode: { ...vscode, workspace: { ...vscode.workspace, workspaceFolders: folders } },
+          configDir: dir,
+          env: offline === undefined ? {} : { OMEGA_OFFLINE: offline },
+          apiKey: FIXTURE_KEY,
+          host: sink.url,
+          allowInTest: true
+        });
+        const sent = sink.batches.length;
+        expect(telemetry.capture("vscode_activated", { acp_mode: "default" }), label).toBe(on);
+        await telemetry.shutdown(500);
+        expect(sink.batches.length - sent, label).toBe(on ? 1 : 0);
+        if (!on) expect(readdirSync(dir), label).toEqual(before);
+      }
     } finally {
       await sink.close();
     }
