@@ -43,6 +43,28 @@ export const SECRET_FILES = {
   ],
 };
 
+// Code or a template that fills a value in, which is no value itself: `{pw}`, `{os.environ["PW"]}`, `${PW}`, `{{pw}}`,
+// `$PW`, `%s`, `%(pw)s`, `<password>` and `"+pw+"`. `${PW:-text}` is not one of them, since the text is a value; `${PW:-$OTHER}` is one.
+const NAME = String.raw`\\?["'][\w.-]{1,64}\\?["']`;
+const CODE = String.raw`(?:[\w$.?!()[\]]|\[${NAME}\]|(?:get|getenv|env)\(${NAME}\)){0,200}`;
+const VARIABLE = String.raw`\$(?:[A-Za-z_]\w{0,127}|\{[A-Za-z_]\w{0,127}\})`;
+const PLACEHOLDERS = [
+  String.raw`\$?\{(?:\d{0,2}|[A-Za-z_$]${CODE}(?::?-(?:${VARIABLE})?|:\?[\w.-]{0,64})?)\}`,
+  String.raw`\$?\{\{[A-Za-z_$][\w$.]{0,200}\}\}`,
+  String.raw`\$[A-Za-z_]\w{0,200}`,
+  String.raw`%(?:\([\w.-]{1,64}\))?s`,
+  String.raw`<[A-Za-z_][\w.-]{0,64}>`,
+  String.raw`["'\x60]\+[A-Za-z_$]${CODE}\+["'\x60]`,
+].join("|");
+
+// A connection URI with a password, unless the password is placeholders only. The user name may be a shell variable with a
+// default (`${DB_USER:-app}`) unless its name says that it is a secret. After a second `@` the password goes on.
+const URI_USER = String.raw`(?:[^/\s:@]{0,1024}\$\{(?!\w{0,128}(?:pass|pw|secret|key|token)\w{0,128}:-(?!(?:${VARIABLE})?\}))\w{1,128}:[-?](?:${VARIABLE}|[^{}\s/:@]{0,1024})\}){0,8}[^/\s:@]{0,1024}`;
+const URI_PASSWORD = new RegExp(
+  String.raw`\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/(?!${URI_USER}(?::(?:${PLACEHOLDERS}){1,16})?@(?![^/\s@"'\x60]{0,1000}@))[^/\s:@]{1,65536}:[^/\s@]{1,65536}@`,
+  "i",
+);
+
 /**
  * Values that are secrets, each with the words a finding names it by. Every repeat has an upper limit, so that a file
  * with a very long run of characters can be checked.
@@ -61,10 +83,7 @@ export const SECRET_SHAPES = [
   ["a Google API key", /\bAIza[0-9A-Za-z_-]{35}\b/],
   ["a Slack token", /\bxox[baprs]-[A-Za-z0-9-]{16,65536}/],
   ["an npm token", /\bnpm_[A-Za-z0-9]{36}\b/],
-  [
-    "a connection URI with an embedded password",
-    /\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/[^/\s:@]{1,65536}:[^/\s@]{1,65536}@/i,
-  ],
+  ["a connection URI with an embedded password", URI_PASSWORD],
 ];
 
 /** The part of an entry path that is named like a secret: its first such folder (`config/secrets/`), else the file; or null. */
