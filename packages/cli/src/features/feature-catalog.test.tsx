@@ -107,22 +107,26 @@ describe("Omega feature catalog & live /features editor", () => {
     expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
   });
 
-  it("refuses --project for a setting that is kept per user, and --all names the ones it leaves", () => {
+  it("changes a setting that is kept per user with --project too, says so, and leaves it in a reset of the whole project", () => {
     const { workspace, env } = makeSandbox();
     const run = (...args: string[]) => runFeaturesCommand(args, { env, workspaceRoot: workspace });
-    expect(run("set", "vim", "on").ok).toBe(true);
-    const prefs = readFileSync(tuiPreferencesFilePath(env as NodeJS.ProcessEnv), "utf8");
-    for (const args of [["reset", "vim", "--project"], ["reset", "compact", "--project"], ["set", "vim", "off", "--project"]]) {
-      const refused = run(...args);
-      expect(refused, args.join(" ")).toMatchObject({ ok: false, exitCode: 1 });
-      expect(refused.output).toContain("kept for you in every project, not for one project, so nothing was changed");
-    }
-    expect(run("set", "telemetry", "off", "--project").ok).toBe(true);
+    const prefsPath = tuiPreferencesFilePath(env as NodeJS.ProcessEnv);
+    const forEveryProject = "  vim is kept for you in every project, so --project changed it for all of them.\n";
+    const set = run("set", "vim", "on", "--project");
+    expect(set).toMatchObject({ ok: true, exitCode: 0, value: true });
+    expect(set.output).toBe(`✓ feature vim → on (saved to ${prefsPath})\n${forEveryProject}`);
+    expect(run("set", "vim", "on").output).toBe(`✓ feature vim → on (saved to ${prefsPath})\n`);
+    const prefs = readFileSync(prefsPath, "utf8");
+    expect(run("set", "telemetry", "off", "--project").output).not.toContain("every project");
     const all = run("reset", "--all", "--project");
     expect(all.output).toMatch(/in this project; kept for you in every project, so not changed: .*\bvim\b/u);
     expect(all.changedKeys).toContain("telemetry");
     expect(all.changedKeys).not.toContain("vim");
-    expect(readFileSync(tuiPreferencesFilePath(env as NodeJS.ProcessEnv), "utf8")).toBe(prefs);
+    expect(readFileSync(prefsPath, "utf8")).toBe(prefs);
+    expect(run("reset", "vim", "--project").output).toBe(`✓ feature vim reset to default (off)\n${forEveryProject}`);
+    expect(getFeature("vim", { env, workspaceRoot: workspace })?.value).toBe(false);
+    const json = run("reset", "vim", "--project", "--json");
+    expect(JSON.parse(json.output)).toMatchObject({ features: { file: prefsPath, note: forEveryProject.trim() } });
     expect(run("reset", "vim").output).toBe("✓ feature vim reset to default (off)\n");
   });
 

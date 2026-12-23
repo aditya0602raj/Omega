@@ -1,6 +1,7 @@
 import {
   formatFeatureValue,
   getFeature,
+  keptPerUser,
   listFeatures,
   resetFeatures,
   resolveFeatureDefinition,
@@ -17,6 +18,17 @@ export interface FeaturesCommandResult {
   readonly changedKeys?: readonly string[];
   readonly value?: boolean | string;
   readonly jsonReceipt?: Record<string, unknown>;
+}
+
+/** Said when `--project` was given for a setting that has one value for the user. */
+function perUserNote(key: string, scope: FeatureScope | undefined): { readonly note?: string } {
+  return scope === "project" && keptPerUser(key)
+    ? { note: `${key} is kept for you in every project, so --project changed it for all of them.` }
+    : {};
+}
+function perUserLine(key: string, scope: FeatureScope | undefined): string {
+  const { note } = perUserNote(key, scope);
+  return note === undefined ? "" : `  ${note}\n`;
 }
 
 function parseFeatureCommandArgs(argv: readonly string[]): {
@@ -197,7 +209,9 @@ export function runFeaturesCommand(
           keys: changedKeys,
           value: feature.value,
           formatted: formatFeatureValue(feature.value),
+          file: res.files[0],
           files: res.files,
+          ...perUserNote(feature.key, parsed.scope),
         },
       };
       return {
@@ -208,7 +222,7 @@ export function runFeaturesCommand(
         jsonReceipt: receipt,
         output: parsed.json
           ? `${JSON.stringify(receipt)}\n`
-          : `✓ feature ${feature.key} reset${feature.source === "default" ? ` to default (${formatFeatureValue(feature.value)})` : ` here; it is ${formatFeatureValue(feature.value)} from your ${feature.source === "project" ? "project" : "user"} settings`}\n`,
+          : `✓ feature ${feature.key} reset${feature.value === feature.defaultValue ? ` to default (${formatFeatureValue(feature.value)})` : ` here; it is ${formatFeatureValue(feature.value)} from your ${feature.source === "project" ? "project" : "user"} settings`}\n${perUserLine(feature.key, parsed.scope)}`,
       };
     }
     const receipt = {
@@ -315,6 +329,7 @@ export function runFeaturesCommand(
       value: setRes.feature.value,
       formatted: formatFeatureValue(setRes.feature.value),
       file: setRes.file,
+      ...perUserNote(setRes.feature.key, parsed.scope),
     },
   };
   return {
@@ -325,6 +340,6 @@ export function runFeaturesCommand(
     jsonReceipt: receipt,
     output: parsed.json
       ? `${JSON.stringify(receipt)}\n`
-      : `✓ feature ${setRes.feature.key} → ${formatFeatureValue(setRes.feature.value)} (saved to ${setRes.file})\n`,
+      : `✓ feature ${setRes.feature.key} → ${formatFeatureValue(setRes.feature.value)} (saved to ${setRes.file})\n${perUserLine(setRes.feature.key, parsed.scope)}`,
   };
 }
