@@ -352,7 +352,7 @@ describe("swarm worker pools", () => {
     expect((await pool.reconcile({ queued: 0, leased: 0 })).current).toBe(1);
   });
 
-  it("starts nothing for a byo pool and prints a worker command with the token as an env reference", async () => {
+  it("starts nothing for a byo pool and prints a worker command that reads the token from the environment", async () => {
     const [spec] = parseSwarmPools({
       pools: [
         { id: "laptops", driver: "byo", min: 0, max: 10, slots: 8, labels: { team: "it's" } },
@@ -362,15 +362,18 @@ describe("swarm worker pools", () => {
     const report = await createSwarmWorkerPool({ pool: spec! }).reconcile({ queued: 9, leased: 0 });
     expect(report).toMatchObject({ desired: 2, current: 0, actions: [] });
     expect(swarmWorkerCommand({ ...CONTEXT, slots: spec!.slots, labels: spec!.labels })).toBe(
-      `omega worker --swarm 'https://hub.example/' --swarm-id 'swarm-a' --join-token "$OMEGA_SWARM_TOKEN" --watch --slots 8` +
+      `omega worker --swarm 'https://hub.example/' --swarm-id 'swarm-a' --watch --slots 8` +
         ` --labels 'pool=laptops' --labels 'team=it'\\''s'`,
+    );
+    expect(swarmWorkerCommand({ ...CONTEXT, slots: 1, tokenEnv: "HUB_B_TOKEN" })).toBe(
+      `OMEGA_SWARM_TOKEN="$HUB_B_TOKEN" omega worker --swarm 'https://hub.example/' --swarm-id 'swarm-a' --watch --slots 1`,
     );
   });
 
   it("runs docker workers with the token passed by env name, never in argv", async () => {
     const calls: { readonly args: readonly string[]; readonly env: NodeJS.ProcessEnv }[] = [];
-    const previous = process.env.OMEGA_SWARM_TOKEN;
-    process.env.OMEGA_SWARM_TOKEN = "secret-swarm-token";
+    const previous = process.env.HUB_B_TOKEN;
+    process.env.HUB_B_TOKEN = "secret-swarm-token";
     try {
       const [spec] = parseSwarmPools({
         pools: [{ id: "local", driver: "docker", min: 0, max: 1, template: "omega-worker:1" }],
@@ -378,6 +381,7 @@ describe("swarm worker pools", () => {
       const driver = resolveSwarmPoolDriver(spec!, {
         swarmUrl: "http://127.0.0.1:8787",
         swarmId: "swarm-a",
+        tokenEnv: "HUB_B_TOKEN",
         docker: async (args, env) => {
           calls.push({ args, env });
           return args[0] === "run" ? "0123456789abcdef\n" : "";
@@ -392,14 +396,14 @@ describe("swarm worker pools", () => {
         "--env",
         "OMEGA_SWARM_TOKEN",
       ]);
-      expect(run.at(-1)).toContain(`--join-token "$OMEGA_SWARM_TOKEN"`);
+      expect(run.at(-1)).not.toContain("token");
       expect(run.at(-1)).toContain(`--worker-id 'local-w1'`);
       expect(JSON.stringify(calls.map((call) => call.args))).not.toContain("secret-swarm-token");
       expect(calls[0]!.env.OMEGA_SWARM_TOKEN).toBe("secret-swarm-token");
       expect(calls[1]!.args).toEqual(["rm", "--force", "0123456789abcdef"]);
     } finally {
-      if (previous === undefined) delete process.env.OMEGA_SWARM_TOKEN;
-      else process.env.OMEGA_SWARM_TOKEN = previous;
+      if (previous === undefined) delete process.env.HUB_B_TOKEN;
+      else process.env.HUB_B_TOKEN = previous;
     }
   });
 

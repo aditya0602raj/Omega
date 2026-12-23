@@ -73,7 +73,7 @@ export async function swarmCommand(
       const driver = resolveSwarmPoolDriver(pool, context);
       if (driver === undefined) {
         write(
-          `Pool ${pool.id} (byo) starts nothing. Run this on any machine you own, with ${tokenEnv} set:\n`,
+          `Pool ${pool.id} (byo) starts nothing. Run this on any machine you own, with ${tokenEnv} exported:\n`,
         );
         write(`  ${swarmWorkerCommand({ ...context, slots: pool.slots, labels: pool.labels })}\n`);
       }

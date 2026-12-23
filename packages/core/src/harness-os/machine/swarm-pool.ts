@@ -450,8 +450,8 @@ export function resolveSwarmPoolDriver(
     .digest("hex")
     .slice(0, 12);
   /** The worker's own line. Its id is the one the hub reports as busy. */
-  const commandFor = (workerId: string): string =>
-    `${swarmWorkerCommand({ ...context, tokenEnv, slots: pool.slots, labels: pool.labels })} --worker-id ${shellQuote(workerId)}`;
+  const commandFor = (workerId: string, workerTokenEnv = tokenEnv): string =>
+    `${swarmWorkerCommand({ ...context, tokenEnv: workerTokenEnv, slots: pool.slots, labels: pool.labels })} --worker-id ${shellQuote(workerId)}`;
   if (pool.driver === "docker")
     return dockerPoolDriver({ pool, context, commandFor, tokenEnv, scope });
   if (pool.driver.startsWith("command:")) {
@@ -515,7 +515,8 @@ export function resolveSwarmPoolDriver(
 
 /**
  * The `omega worker --swarm` line for this swarm. `--watch` keeps an idle worker polling, so a warm
- * worker outlives an empty queue. The token stays an env reference, never a value.
+ * worker outlives an empty queue. The worker reads the token from {@link SWARM_POOL_TOKEN_ENV} itself, so
+ * no process list shows it; a token under another name is handed on under that one.
  */
 export function swarmWorkerCommand(options: {
   readonly swarmUrl: string;
@@ -531,25 +532,28 @@ export function swarmWorkerCommand(options: {
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([key, value]) => ` --labels ${shellQuote(`${key}=${value}`)}`)
     .join("");
+  const token = tokenEnv === SWARM_POOL_TOKEN_ENV ? "" : `${SWARM_POOL_TOKEN_ENV}="$${tokenEnv}" `;
   return (
-    `omega worker --swarm ${shellQuote(options.swarmUrl)} --swarm-id ${shellQuote(options.swarmId)}` +
-    ` --join-token "$${tokenEnv}" --watch --slots ${options.slots}${labels}`
+    `${token}omega worker --swarm ${shellQuote(options.swarmUrl)} --swarm-id ${shellQuote(options.swarmId)}` +
+    ` --watch --slots ${options.slots}${labels}`
   );
 }
 
 function dockerPoolDriver(options: {
   readonly pool: SwarmPool;
   readonly context: SwarmPoolDriverContext;
-  readonly commandFor: (workerId: string) => string;
+  readonly commandFor: (workerId: string, workerTokenEnv?: string) => string;
   readonly tokenEnv: string;
   readonly scope: string;
 }): SwarmPoolDriver {
   const { pool, context, commandFor, tokenEnv, scope } = options;
   const docker = context.docker ?? runDocker;
   const env: NodeJS.ProcessEnv = {};
-  for (const key of ["PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT", tokenEnv]) {
+  for (const key of ["PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT"]) {
     if (process.env[key] !== undefined) env[key] = process.env[key];
   }
+  // The container gets the token under the name the worker reads.
+  if (process.env[tokenEnv] !== undefined) env[SWARM_POOL_TOKEN_ENV] = process.env[tokenEnv];
   // A loopback hub is only reachable from a container on the host network.
   const network = isLoopbackUrl(context.swarmUrl) ? ["--network", "host"] : [];
   return {
@@ -572,11 +576,11 @@ function dockerPoolDriver(options: {
             `omega.swarm.worker=${workerId}`,
             ...network,
             "--env",
-            tokenEnv,
+            SWARM_POOL_TOKEN_ENV,
             pool.template,
             "sh",
             "-c",
-            `exec ${commandFor(workerId)}`,
+            `exec ${commandFor(workerId, SWARM_POOL_TOKEN_ENV)}`,
           ],
           env,
         )
