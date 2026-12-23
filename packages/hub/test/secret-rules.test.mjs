@@ -1,0 +1,106 @@
+// The hub refuses what `omega deploy` leaves out of a bundle as a secret: one list, written in both packages.
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { validateAll } from "../src/index.mjs";
+import { SECRET_FILES, SECRET_FOLDERS, SECRET_SHAPES } from "../src/secret-rules.mjs";
+import { addEntry, tempRepo } from "./helpers.mjs";
+
+const recorded = JSON.parse(
+  readFileSync(
+    new URL("../../../sdks/python/omega_client/tests/bundle-vectors.json", import.meta.url),
+    "utf8",
+  ),
+).rules;
+
+test("the rules are the ones the bundlers follow", () => {
+  const { os: _system, ...files } = recorded.files;
+  assert.deepEqual(
+    SECRET_FOLDERS,
+    Object.keys(recorded.directories).filter((name) => recorded.directories[name] === "secret"),
+  );
+  assert.deepEqual(
+    {
+      ...SECRET_FILES,
+      patterns: SECRET_FILES.patterns.map((pattern) => [pattern.source, pattern.flags]),
+    },
+    files,
+  );
+  assert.deepEqual(
+    SECRET_SHAPES.map(([label, pattern]) => [pattern.source, pattern.flags, label]),
+    recorded.content,
+  );
+});
+
+/** The findings of the good entry with one more file. */
+function findingsWith(rel, data) {
+  const repo = tempRepo();
+  try {
+    const dir = addEntry(repo.root);
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), data);
+    return validateAll(repo.root, { today: "2026-10-08" }).findings.filter((found) =>
+      found.file.startsWith("hub/good/"),
+    );
+  } finally {
+    repo.cleanup();
+  }
+}
+
+for (const rel of [
+  "credentials-prod.json",
+  "token.json",
+  "config/secrets.yaml",
+  "my-service-account.json",
+  "Credentials.JSON",
+]) {
+  test(`${rel} is refused by its name`, () => {
+    const found = findingsWith(rel, "{}\n").filter((item) => item.rule === "R3");
+    assert.deepEqual(
+      found.map((item) => [item.file, item.message]),
+      [[`hub/good/${rel}`, `${rel} may hold real values`]],
+    );
+  });
+}
+
+test("a folder for secrets is refused once, by its name", () => {
+  const found = findingsWith("config/secrets/a.txt", "x\n").filter((item) => item.rule === "R3");
+  assert.deepEqual(
+    found.map((item) => item.message),
+    ["config/secrets/ may hold real values"],
+  );
+});
+
+test("a value that looks like a secret is refused, and the finding does not repeat it", () => {
+  // In pieces, so that no made-up key stands in this file as one word.
+  const values = [
+    ["glpat-", "A".repeat(20)],
+    ["hf_", "A".repeat(24)],
+    ["npm_", "A".repeat(36)],
+    ["whsec_", "A".repeat(20)],
+    ["github_pat_", "A".repeat(24)],
+    ["sk_live_", "A".repeat(20)],
+    ["postgres://svc:", "made-up@db.example/app"],
+    ["sk-", "A".repeat(30)],
+    ["sk-ant-", "A".repeat(20)],
+    ["xoxb-", "A".repeat(10)],
+  ];
+  for (const pieces of values) {
+    const found = findingsWith("notes.txt", `value: ${pieces.join("")}\n`);
+    assert.deepEqual(
+      found.map((item) => [item.rule, item.file]),
+      [["R6", "hub/good/notes.txt"]],
+      pieces[0],
+    );
+    assert.ok(!JSON.stringify(found).includes(pieces[1]), pieces[0]);
+  }
+});
+
+test("text in another encoding is refused, since its values cannot be checked", () => {
+  const found = findingsWith("notes.txt", Buffer.from("plain words\n", "utf16le"));
+  assert.deepEqual(
+    found.map((item) => [item.rule, item.message]),
+    [["R6", "is not UTF-8 text, so its values cannot be checked"]],
+  );
+});

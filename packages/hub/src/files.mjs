@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { CODE_EXTENSIONS, ENV_EXAMPLE_FILE, IMAGE_EXTENSIONS, LIMITS, TEXT_EXTENSIONS, finding, isObject } from "./schema.mjs";
+import { SECRET_SHAPES, secretPath } from "./secret-rules.mjs";
 
 /** Folders the walk never enters: run output kept out of the entry by hub/.gitignore. */
 const SKIP_DIRS = new Set([".omega", ".DS_Store"]);
@@ -103,12 +104,14 @@ export function checkFolder(manifest, walked, where, entryDir) {
   for (const rel of walked.symlinks) fail(`${rel} is a symlink`, "copy the file in instead", `${where}/${rel}`);
   for (const rel of walked.nodeModules) fail(`${rel} is a node_modules folder`, "delete it; entries import only node:* built-ins and shipped Omega packages", `${where}/${rel}`);
   let total = 0;
+  const secretFolders = new Set();
   for (const file of walked.files) {
     total += file.bytes;
-    const base = path.posix.basename(file.rel);
     const at = `${where}/${file.rel}`;
-    if (/^\.env(?:\..*)?$/.test(base) && base !== ENV_EXAMPLE_FILE) {
-      fail(`${file.rel} may hold real values`, `delete it; list names only in ${ENV_EXAMPLE_FILE}`, at);
+    const secret = secretPath(file.rel);
+    if (secret !== null) {
+      if (!secretFolders.has(secret)) fail(`${secret} may hold real values`, `delete it; list names only in ${ENV_EXAMPLE_FILE}`, `${where}/${secret}`);
+      secretFolders.add(secret);
       continue;
     }
     if (isImage(file.rel) && file.bytes > LIMITS.imageBytes) fail(`${file.rel} is ${file.bytes} bytes; images are at most ${LIMITS.imageBytes}`, "shrink the image", at);
@@ -222,14 +225,26 @@ export function checkSelfContained(walked, root, where) {
  * @type {[string, RegExp][]}
  */
 export const SECRET_PATTERNS = [
-  ["an OpenAI or Anthropic key", /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{24,}/],
-  ["an AWS access key id", /\bAKIA[0-9A-Z]{16}\b/],
-  ["a GitHub token", /\bgh[pousr]_[A-Za-z0-9]{36,}\b/],
-  ["a Google API key", /\bAIza[0-9A-Za-z_-]{35}\b/],
+  // Wider than the shared shapes: an older key without a kind, and a shorter Slack token.
+  ["an OpenAI or Anthropic key", /\bsk-(?!ant-|proj-|live-|test-)[A-Za-z0-9_-]{24,}/],
   ["a Slack token", /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
-  ["a private key", new RegExp("-----BEGIN [A-Z ]*" + "PRIVATE KEY-----")],
+  ...SECRET_SHAPES.filter(([label]) => label !== "a Slack token"),
   ["a personal home path", new RegExp("(?:/" + "Users/|/home/)[A-Za-z0-9._-]+/")]
 ];
+
+/** R6 on the text of every file: no credential value. A finding names the file and the kind of value, never the text. */
+export function checkSecretText(walked, where) {
+  const out = [];
+  for (const file of walked.files) {
+    if (!isText(file.rel) || file.bytes > LIMITS.textBytes * 4) continue;
+    const text = readFileSync(file.abs, "utf8");
+    if (text.includes("\0")) out.push(finding("R6", `${where}/${file.rel}`, "is not UTF-8 text, so its values cannot be checked", "save it as UTF-8"));
+    for (const [label, pattern] of SECRET_PATTERNS) {
+      if (pattern.test(text)) out.push(finding("R6", `${where}/${file.rel}`, `holds what looks like ${label}`, "remove it; entries name keys, never values or personal paths"));
+    }
+  }
+  return out;
+}
 
 /** R6: every live key is documented in `keys`, and no file holds a credential value. */
 export function checkKeys(manifest, walked, where) {
@@ -241,14 +256,7 @@ export function checkKeys(manifest, walked, where) {
       if (!documented.has(name)) out.push(finding("R6", `${where}/omega.hub.json`, `${item.model} needs ${name}, which \`keys\` does not document`, `add { "name": "${name}", "why": ..., "get": ..., "for": "live", "secret": true } to keys`));
     }
   }
-  for (const file of walked.files) {
-    if (!isText(file.rel) || file.bytes > LIMITS.textBytes * 4) continue;
-    const text = readFileSync(file.abs, "utf8");
-    for (const [label, pattern] of SECRET_PATTERNS) {
-      if (pattern.test(text)) out.push(finding("R6", `${where}/${file.rel}`, `holds what looks like ${label}`, "remove it; entries name keys, never values or personal paths"));
-    }
-  }
-  return out;
+  return [...out, ...checkSecretText(walked, where)];
 }
 
 /**
