@@ -558,7 +558,7 @@ const REWORDED_VIEWS: Readonly<Record<string, RewordedView>> = {
   "tui fresh /workflows": WORKFLOWS_INVENTORY_OME74,
   "startup fresh /commands --all": STARTUP_COMMANDS_WITH_MODEL,
   "startup fresh /help all": STARTUP_COMMANDS_WITH_MODEL,
-  // A script gets the welcome of 1.9.0 in a folder of documents too.
+  // A script gets the welcome of 1.9.0 in a folder of documents too. With its model name put back, this is its text byte for byte.
   "startup fresh /home": {
     now: [
       "What do you want to build?",
@@ -652,7 +652,7 @@ const PINNED_WITH_MAINTAINER: Readonly<Record<string, string>> = {
   "startup fresh /commands --all": "e52bb5fb005be18d3cb3cf13e48f82f73cf07bd033ae657ee17710b6926ff657 647",
   "startup fresh /help all": "e52bb5fb005be18d3cb3cf13e48f82f73cf07bd033ae657ee17710b6926ff657 647",
   "startup fresh /actions": "24196d296119ca95489ba109db99ebb9dfade8af78a20d2955d0c3a98e9a136a 2544",
-  "startup fresh /home": "bc41f5734300455ad8663c81265934dc31269f4700b48288336e780f065c2379 8614"
+  "startup fresh /home": "7e130617d64f707fb7aea3907a78ed383680055ac4cce8091ac1e81b92ef8d97 8608"
 };
 
 /** The guide: every human spelling of it. */
