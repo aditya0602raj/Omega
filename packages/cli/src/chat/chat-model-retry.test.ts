@@ -424,6 +424,12 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
       expect(out).toContain('"kind":"connection-dropped"');
     });
   }
+  it("full screen: a cut before any text says so too, and how to ask again", async () => {
+    const chat = world("openrouter", ["end after start"]);
+    const { out } = await chat.fullScreen(["--max-retries", "0"]);
+    expect(chat.sent()).toBe(1);
+    expect(out).toContain(`${CARD.split("\n")[0]}\nUse /retry to ask again.`);
+  });
   it("the next message of a session goes out with the part that was kept", async () => {
     const chat = world("openrouter", ["drop after text", "whole"]);
     await chat.line([], ["hello\n", "continue\n", "/exit\n"]);

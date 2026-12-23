@@ -13,7 +13,7 @@
  *    answer, computed labels not preserved, no accepted final answer). That draft must never settle
  *    as an answer, so the live text is discarded and history is left alone.
  */
-import { modelStreamStalledEnvelopeOf } from "@omega/core";
+import { isModelStreamInterruptedError, modelStreamStalledEnvelopeOf } from "@omega/core";
 import { isStreamStallError, CLASSIFIED_TURN_FAILURE_HEADLINES } from "../auth-error-hint.js";
 import { APPROVAL_CHOSE_DENY_MARK } from "../approval-decline-copy.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME } from "../orchestration-script-outcome.js";
@@ -133,8 +133,8 @@ export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: numbe
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  if (partKept && isAnswerCutError(error)) {
-    return [`Message failed: ${CUT_ANSWER_HEADLINE.replace(/^The/u, "the")}`, CUT_ANSWER_KEPT, `[${TUI_TURN_CODE}]`].join("\n");
+  if (partKept ? isAnswerCutError(error) : isModelStreamInterruptedError(error)) {
+    return [`Message failed: ${CUT_ANSWER_HEADLINE.replace(/^The/u, "the")}`, partKept ? CUT_ANSWER_KEPT : "Use /retry to ask again.", `[${TUI_TURN_CODE}]`].join("\n");
   }
   return formatTuiTurnError(error);
 }
