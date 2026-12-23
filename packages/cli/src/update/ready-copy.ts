@@ -173,13 +173,13 @@ function isOurs(root: string): boolean {
 
 /**
  * Remove a staging or ready directory. Its manifest goes first: stopped half way, it is no version any more that a
- * rollback could put back in use. Its marker goes last, so the rest can still be proved to be omega's.
+ * rollback could put back in use. Its marks go last, so the next clean-up still knows it as omega's and goes on.
  */
 export function removeCopy(root: string, packageName: string): void {
   const packageDir = npmPackageDir(root, packageName);
   rmSync(path.join(packageDir, "package.json"), { force: true });
   syncDir(packageDir);
-  const rest = readdirSync(root).filter((name) => name !== COPY_MARK);
+  const rest = readdirSync(root).filter((name) => name !== COPY_MARK && name !== RETIRED_MARK);
   if (rest.map((name) => removeTree(path.join(root, name))).every(Boolean))
     rmSync(root, { recursive: true, force: true });
 }
