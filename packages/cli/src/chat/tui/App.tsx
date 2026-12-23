@@ -18,7 +18,7 @@ import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { createLiveStreamStore, type LiveStreamStore } from "./live-stream-store.js";
 import { TipsBar } from "./components/TipsBar.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
-import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
+import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, modelArgSource, type ComposerSubmitOptions } from "./components/Composer.js";
 import { QuickHelp } from "./components/QuickHelp.js";
@@ -2877,12 +2877,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const lastEscRef = useRef(0);
   // ⌥⏎ is ESC then CR on two stdin events. Clearing the draft on the Esc half made Alt+Enter submit.
   const idleEscClearTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The draft clear that timer is waiting to run. `escOnly`: the terminal sent Esc under its own key
+  // code, so no Return after it can be the other half of ⌥⏎ and there is nothing to wait for.
+  const idleEscClearRef = useRef<{ readonly at: number; readonly escOnly: boolean; readonly run: () => boolean } | undefined>(undefined);
+  const idleEscClearIsDue = (): boolean => {
+    const waiting = idleEscClearRef.current;
+    return waiting !== undefined && (waiting.escOnly || Date.now() - waiting.at >= COMPOSER_ALT_ENTER_MS);
+  };
   const cancelIdleEscClear = (): void => {
     if (idleEscClearTimerRef.current === undefined) {
       return;
     }
     clearTimeout(idleEscClearTimerRef.current);
     idleEscClearTimerRef.current = undefined;
+    idleEscClearRef.current = undefined;
   };
   useEffect(() => () => cancelIdleEscClear(), []);
   // The busy Esc (interrupt + steer flush) is deferred by the same ⌥⏎ window, for two reasons that
@@ -2893,6 +2901,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Composer's claim (`composerEscAtRef`) land before the decision is made.
   const busyEscTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const busyEscAtRef = useRef(0);
+  const busyEscOnlyRef = useRef(false);
   const cancelBusyEsc = (): void => {
     if (busyEscTimerRef.current === undefined) {
       return;
@@ -2966,10 +2975,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // Return after a lone Esc is Option/Alt+Enter — Composer inserts a newline. Do not clear the draft,
     // and do not stop the turn.
     if (key.return) {
-      cancelIdleEscClear();
+      // A clear that is due but queued behind this input belongs to the Esc: the Composer runs it
+      // before it handles this Return.
+      if (!idleEscClearIsDue()) { cancelIdleEscClear(); }
       // A Return inside the window is Alt+Enter and cancels the deferred stop. Once the window has
       // elapsed, keep the timer armed: the stop may already be due but queued behind this input.
-      if (Date.now() - busyEscAtRef.current < COMPOSER_ALT_ENTER_MS) {
+      if (!busyEscOnlyRef.current && Date.now() - busyEscAtRef.current < COMPOSER_ALT_ENTER_MS) {
         cancelBusyEsc();
       }
     }
@@ -3097,6 +3108,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const escAt = Date.now();
         const queuedAtEsc = new Set(turnQueue.snapshot().items.map((item) => item.id));
         busyEscAtRef.current = escAt;
+        busyEscOnlyRef.current = isUnambiguousEscape(key);
         cancelBusyEsc();
         busyEscTimerRef.current = setTimeout(() => {
           busyEscTimerRef.current = undefined;
@@ -3136,16 +3148,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // nothing and a slash draft could only be cleared with ⌃U or Backspace (flow-slash-discovery).
         cancelIdleEscClear();
         const escAt = Date.now();
-        idleEscClearTimerRef.current = setTimeout(() => {
-          idleEscClearTimerRef.current = undefined;
+        const clear = (): boolean => {
+          cancelIdleEscClear();
           if (composerClaimedEscSince(escAt)) {
-            return; // the Composer used this Esc (closed its panel) — the draft stays
+            return false; // the Composer used this Esc (closed its panel) — the draft stays
           }
           // Undoable: the Composer records the replaced draft, so ⌃⇧Z brings it back.
           clearComposerDraft();
           setMessageDraft(undefined);
           lastEscRef.current = 0;
-        }, COMPOSER_ALT_ENTER_MS);
+          return true;
+        };
+        idleEscClearRef.current = { at: escAt, escOnly: isUnambiguousEscape(key), run: clear };
+        idleEscClearTimerRef.current = setTimeout(clear, COMPOSER_ALT_ENTER_MS);
         return;
       }
       const now = Date.now();
@@ -5030,6 +5045,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const stableEscapeConsumed = useCallback(() => {
     composerEscAtRef.current = Date.now();
   }, []);
+  const settleDueEscapeRef = useRef<() => boolean>(() => false);
+  settleDueEscapeRef.current = () => idleEscClearIsDue() && idleEscClearRef.current?.run() === true;
+  const stableSettleDueEscape = useCallback(() => settleDueEscapeRef.current(), []);
   const stableQuickHelp = useCallback(() => setQuickHelpOpen(true), []);
   const stablePasteCollapsed = useCallback((paste: CollapsedPaste) => {
     if (liveSlashAnswer() === undefined) {
@@ -6250,6 +6268,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onHistorySearchActive={stableHistorySearchActive}
           onEscapeConsumed={stableEscapeConsumed}
           onSuspend={suspendToShell}
+          settleDueEscape={stableSettleDueEscape}
           {...(slashQuestion === undefined ? {
             history, commands: commandNames, commandEntries, unlistedCommandTokens,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
