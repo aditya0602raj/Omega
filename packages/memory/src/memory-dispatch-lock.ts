@@ -17,19 +17,21 @@ const LEASE_LINK_REFUSED: ReadonlySet<string> = new Set([
 
 /**
  * Takes the lease, or throws `EEXIST` when it is held. The lease is a symbolic link whose text names its owner. Windows
- * lets an ordinary account make none (`EPERM`), and FAT has none: there it is a file with the same text, put at the
- * lease's name by a hard link, so a reader sees no file or the whole text.
+ * lets an ordinary account make none, and FAT has none (`EPERM`): there it is a file with the same text, put at the
+ * lease's name by a hard link, so a reader sees no file or the whole text. On Windows the symbolic link is not even
+ * tried: while it is refused an empty file has the name, and it stays there when this process is killed at that instant.
  */
 export async function takeMemoryDispatchLease(owner: string, lock: string): Promise<void> {
-  try {
-    await symlink(owner, lock);
-    return;
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "EPERM") throw cause;
-  }
+  if (process.platform !== "win32")
+    try {
+      await symlink(owner, lock);
+      return;
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== "EPERM") throw cause;
+    }
   const written = `${lock}.${randomUUID()}.tmp`;
   try {
-    await writeFile(written, owner, { flag: "wx", mode: 0o600 });
+    await writeFile(written, owner, ownCopy({ flag: "wx", mode: 0o600 }));
     try {
       await link(written, lock);
       return;
@@ -37,7 +39,7 @@ export async function takeMemoryDispatchLease(owner: string, lock: string): Prom
       if (!LEASE_LINK_REFUSED.has((cause as NodeJS.ErrnoException).code ?? "")) throw cause;
     }
     try {
-      await writeFile(lock, owner, { flag: "wx", mode: 0o600 });
+      await writeFile(lock, owner, ownCopy({ flag: "wx", mode: 0o600 }));
     } catch (cause) {
       // This directory just took a file, so a refused name is a lease on its way out: wait for it as for a held one.
       if (["EPERM", "EACCES", "EBUSY"].includes((cause as NodeJS.ErrnoException).code ?? ""))

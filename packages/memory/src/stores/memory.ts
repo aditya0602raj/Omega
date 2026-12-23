@@ -830,7 +830,7 @@ async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefi
   let owner: string;
   try { owner = await readMemoryDispatchOwner(held); }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
-  if (owner === "") return held !== lock && removeUnnamedReapClaim(held);
+  if (owner === "") return (process.platform === "win32" ? await removeEmptyDispatchLease(lock, domain, held) : undefined) ?? (held !== lock && removeUnnamedReapClaim(held));
   const match = /^omega-memory-dispatch-v1-([a-f0-9]{16})-(\d+)-[a-f0-9-]{36}$/.exec(owner);
   if (match === null || domain === undefined || match[1] !== domain) return false;
   const pid = Number(match[2]);
@@ -844,7 +844,7 @@ async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefi
     // Windows may refuse the removal for a moment: the caller waits and asks again.
     return await removeMemoryDispatchLease(held, owner);
   }
-  finally { for (let tries = 200; !(await removedUnlessRefused(() => unlink(claim))) && tries > 0; tries -= 1) await waitForMemoryDispatchTurn(10); }
+  finally { await releaseReapClaim(claim); }
 }
 /**
  * Canonical-path outer dispatch -> publication lease. Never age-steal a paused live owner.
@@ -18502,7 +18502,7 @@ async function applySingleRecordConsolidationCandidateIfCurrent(
   }
   return await target.hook.applyRecordCas(expectedRecord, nextRecord, options);
 }
-import { PinnedStoreFile } from "../pinned-store-file.js"; import { HeldStoreDirectory } from "../store-file-write.js";
+import { PinnedStoreFile } from "../pinned-store-file.js"; import { HeldStoreDirectory } from "../store-file-write.js"; import { removeEmptyLease } from "../memory-dispatch-empty-lease.js";
 /** Whether the text holds a model control marker: `<|`, then any characters but `>`, then `|>`. */
 function holdsControlMarker(content: string): boolean {
   return content.split(">").slice(0, -1).some((part) => part.endsWith("|") && part.slice(0, -1).includes("<|"));
@@ -18526,3 +18526,10 @@ function erasedByOthers(patch: DreamRollbackStorePatch, id: string, erased: { ha
   const ofDream = patch.erasuresOfDream === undefined ? undefined : ownField(patch.erasuresOfDream, id);
   return ofDream === undefined || ofDream !== (counts?.get(id) ?? 0);
 }
+
+async function releaseReapClaim(claim: string): Promise<void> {
+  for (let tries = 200; !(await removedUnlessRefused(() => unlink(claim))) && tries > 0; tries -= 1) await waitForMemoryDispatchTurn(10);
+}
+
+const removeEmptyDispatchLease = (lock: string, domain: string | undefined, held: string): Promise<boolean | undefined> =>
+  removeEmptyLease(held, held === lock ? 10_000 : UNNAMED_REAP_CLAIM_MS, (claim) => takeMemoryDispatchLease(memoryDispatchOwner(domain), claim), (claim) => reapDeadMemoryDispatchOwner(lock, domain, claim), releaseReapClaim);
