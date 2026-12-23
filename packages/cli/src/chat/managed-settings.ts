@@ -411,13 +411,13 @@ export function parseManagedSettingsObject(raw: unknown): {
   let telemetry: ManagedTelemetryPolicy | undefined;
   const rawTelemetry = ownField(raw, "telemetry");
   if (isPlainObject(rawTelemetry)) {
-    const enabled = readBool(rawTelemetry, "enabled");
-    const posthogHost = readString(rawTelemetry, "posthogHost");
+    const enabled = readBool(rawTelemetry, "enabled") ?? (ownField(rawTelemetry, "enabled") === undefined ? undefined : false);
+    const posthogHost = readString(rawTelemetry, "posthogHost") ?? (ownField(rawTelemetry, "posthogHost") === undefined ? undefined : "");
     telemetry = {
       ...(enabled !== undefined ? { enabled } : {}),
       ...(posthogHost !== undefined ? { posthogHost } : {}),
     };
-  }
+  } else if (rawTelemetry !== undefined && rawTelemetry !== true) telemetry = { enabled: false }; // the wrong kind counts as off
 
   let permissionProfiles: Record<string, ManagedPermissionProfileSpec> | undefined;
   const rawProfiles = ownField(raw, "permissionProfiles");

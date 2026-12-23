@@ -2173,7 +2173,7 @@
     },
     "OMEGA_POSTHOG_HOST": {
       "group": "Tracing",
-      "description": "Optional PostHog ingest base URL overriding `https://us.i.posthog.com` for Open-Source telemetry (accepts HTTPS URLs, or HTTP for loopback endpoints in tests)."
+      "description": "Optional PostHog ingest base URL overriding `https://us.i.posthog.com` for Open-Source telemetry. It must be a full `http://` or `https://` address without a user name or password; with any other value telemetry is off."
     },
     "OMEGA_FETCH_PROVIDER": {
       "group": "Web search",
