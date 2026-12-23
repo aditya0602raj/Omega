@@ -592,6 +592,8 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
   /** The workspace here runs its shell with confinement off, so these hold on every platform. */
   it.each([
     "export PATH=\"./bin:$PATH\" && git status",
+    "export PATH=./bin:${PATH} && git status",
+    "export PATH=\"$PWD/bin:$PATH\"; git status",
     "export PATH=$PWD/bin:$PATH && git status",
     "export PATH=bin:$PATH; git status",
     "export PATH=.:$PATH; ls",
@@ -599,10 +601,13 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
     "export PATH=node_modules/.bin:$PATH && tsc",
     "export PATH=$PATH:$PWD/bin && git status",
     "export PATH=$PATH:./bin:$PATH && git status",
+    "PATH=./bin:$PATH; export PATH=$PATH:/usr/bin; git status",
     "X=./bin; export PATH=$X:$PATH; git status",
     "readonly PATH=./bin:$PATH; git status",
+    "declare PATH=./bin:$PATH; git status",
     "declare -x PATH=./bin:$PATH; git status",
     "typeset PATH=./bin:$PATH; git status",
+    "typeset -x PATH=./bin:$PATH; git status",
     "export \"PATH=./bin:$PATH\"; git status",
     "export A=1 PATH=./bin:$PATH; git status",
     "env PATH=./bin:$PATH git status"
