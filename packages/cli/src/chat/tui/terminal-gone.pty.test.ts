@@ -8,8 +8,8 @@ import { promisify } from "node:util";
 import { afterAll, describe, expect, it } from "vitest";
 
 /**
- * The real `omega chat`, from this source tree, waiting for a message when its terminal is closed. The chat is not in
- * the session the terminal controls, so no SIGHUP comes: the end of its input is all it gets.
+ * The real `omega chat`, from this source tree, when its terminal is closed. The chat is not in the session the
+ * terminal controls, so no SIGHUP comes: it gets the end of its input and, while it draws, a write that fails.
  */
 const CLI_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const TSX_LOADER = createRequire(path.join(CLI_ROOT, "package.json")).resolve("tsx");
@@ -24,12 +24,13 @@ end = time.monotonic() + 150
 while b"type a task, or /help" not in seen and time.monotonic() < end:
   if select.select([master], [], [], 0.1)[0]:
     seen += os.read(master, 65536)
-# It waits for a message once it has drawn everything: no output for five seconds.
-quiet = time.monotonic() + 5
+# It waits for a message once it has drawn everything: no output for that many seconds. With 0 it is still drawing.
+still = 5
+quiet = time.monotonic() + still
 while time.monotonic() < min(quiet, end + 30):
   if select.select([master], [], [], 0.1)[0]:
     os.read(master, 65536)
-    quiet = time.monotonic() + 5
+    quiet = time.monotonic() + still
 ready = "READY" if b"type a task, or /help" in seen else seen[-2000:]
 `;
 const CLOSED = `${START}
@@ -113,12 +114,14 @@ async function runChat(driver: string, flags: readonly string[]): Promise<string
 
 describe.skipIf(process.platform === "win32")("a chat whose terminal is closed", () => {
   it.each([
-    ["inline", []],
-    ["full screen", ["--fullscreen"]],
+    ["inline, waiting for a message", 5, []],
+    ["full screen, waiting for a message", 5, ["--fullscreen"]],
+    ["inline, still drawing", 0, []],
+    ["full screen, still drawing", 0, ["--fullscreen"]],
   ])(
     "ends by itself, through its own shutdown (%s)",
-    async (_name, flags) => {
-      const said = await runChat(CLOSED, flags);
+    async (_name, still, flags) => {
+      const said = await runChat(CLOSED.replace("still = 5", `still = ${still}`), flags);
       // 129 is the chat's own hang-up code: 0 or 1 would mean that a failed write ended it before its shutdown was done.
       expect(said).toBe("READY 129");
     },
