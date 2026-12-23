@@ -1185,7 +1185,7 @@ export async function resolveConnectBackend(
         },
       });
       // The provider itself asks before each request whether the account it is about to use is still saved.
-      withProviderCredential(provider, { vendor, source: "store", authMode: primaryAuthMode, place: "accounts", held: async () => {
+      withProviderCredential(provider, { vendor, source: "store", authMode: primaryAuthMode, place: "accounts", account: candidates[0]!.account, held: async () => {
         for (const { account, authMode } of candidates) {
           if (await providerAccountHeld(providerStore, account.id, authMode === "oauth" ? undefined : expectedSecrets.get(account.id)?.secret)) return true;
         }

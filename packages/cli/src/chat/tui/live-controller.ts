@@ -6156,13 +6156,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     return next === undefined ? signInAgainLine(vendor) : chooseWhatIsLeftLine(removed, next, environmentKeyName(vendor, options.io.env ?? process.env));
   };
   const bindLiveProviderRebind = async (rebind: TuiResolvedProviderRebind): Promise<boolean> => {
-    const controllerEnv = options.io.env ?? process.env;
+    const controllerEnv = options.io.env ?? process.env, account = otherAccountLine(providerCredential(liveInnerProvider), providerCredential(rebind.provider));
     const applied = applyLiveProviderRebind(rebind, await resolveBoundOpenAiAuthRoute({
       provider: rebind.vendor,
       source: rebind.source === "connect" ? "connect" : "other",
       env: controllerEnv,
     }));
     committedLiveProvider = liveProvider;
+    if (account !== undefined) handlers?.onMessage({ id: `account-${createIdentifierSuffix()}`, role: "system", text: account });
     quarantinedAutomaticFailoverVendors.delete(rebind.vendor.trim().toLowerCase());
     await knownSecretValues(controllerEnv).catch(() => undefined);
     activeCredentialSnapshot = !sessionUsesInjectedProvider && isCredentialCheckedVendor(rebind.vendor)
@@ -16597,7 +16598,7 @@ import { pastedApiKey } from "../../auth/pasted-api-key.js";
 import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, refusedKeyInUseLine, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
 import { providerCredential, type ProviderCredential } from "../../connect/provider-credential.js";
 import { vendorEnvApiKey, vendorForBackend } from "../../connect/vendor-metadata.js";
-import { chooseWhatIsLeftLine, SignedOutError, SignedOutGate, signInAgainLine, takesItsPlace } from "./signed-out.js";
+import { chooseWhatIsLeftLine, otherAccountLine, SignedOutError, SignedOutGate, signInAgainLine, takesItsPlace } from "./signed-out.js";
 
 /** The environment variable that holds a key of `vendor`, if one is set. */
 function environmentKeyName(vendor: string, env: NodeJS.ProcessEnv): string | undefined {

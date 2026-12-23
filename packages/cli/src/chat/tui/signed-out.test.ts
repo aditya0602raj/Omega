@@ -408,6 +408,7 @@ describe("the running chat after a sign-out", () => {
     controller.submit("two");
     await vi.waitFor(() => expect(keys.slice(sent)).toContain(OTHER), long);
     expect(keys.slice(sent)).not.toContain(KEY);
+    expect(all().split('This chat now uses your saved groq account "second".')).toHaveLength(2);
     controller.stop();
   }, 60_000);
 

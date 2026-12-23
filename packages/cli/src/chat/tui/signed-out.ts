@@ -42,6 +42,16 @@ export function chooseWhatIsLeftLine(
   );
 }
 
+/** Which of several joined accounts answers now, when it is another one than before. */
+export function otherAccountLine(
+  before: ProviderCredential | undefined,
+  now: ProviderCredential | undefined,
+): string | undefined {
+  if (before?.account === undefined || now?.account === undefined) return undefined;
+  if (before.vendor !== now.vendor || before.account.id === now.account.id) return undefined;
+  return `This chat now uses your saved ${now.vendor} account ${JSON.stringify(now.account.label)}.`;
+}
+
 /** A request that was not sent, or was stopped, because the credential it needs was removed. */
 export class SignedOutError extends Error {
   constructor(

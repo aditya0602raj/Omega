@@ -11,6 +11,8 @@ export interface ProviderCredential {
   readonly authMode?: ConnectCredential["authMode"];
   /** The one entry it was read from. Another credential in the same place was put there instead of it. */
   readonly place?: string;
+  /** Of several accounts in one place: the one that answers first. */
+  readonly account?: { readonly id: string; readonly label: string };
   /** False once the credential was removed or replaced. Rejects when its store cannot be read. */
   readonly held: () => Promise<boolean>;
 }
