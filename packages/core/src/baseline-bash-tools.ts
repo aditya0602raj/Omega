@@ -685,7 +685,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
               : {}),
             evidence: { path, replacements, ...(diff.length > 0 ? { diff } : {}) },
           };
-        });
+        }, context.signal);
       },
     }),
   ];
@@ -729,7 +729,7 @@ async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionCont
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 32 || Object.keys(input).some((key) => key !== "operations")) return { ok: false, error: "Use only 1..32 operations" };
   const keyed = await Promise.all(raw.map(async (value) => { if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected operation object"); const op = value as JsonObject, path = reqString(op, "path"); return { op, path, key: await fileMutationKey(context.sandbox, path) }; }));
   const keys = [...new Set(keyed.map(({ key }) => key))].sort();
-  const lock = (i: number, run: () => Promise<JsonValue>): Promise<JsonValue> => i === keys.length ? run() : withFileMutationLock(keys[i]!, () => lock(i + 1, run));
+  const lock = (i: number, run: () => Promise<JsonValue>): Promise<JsonValue> => i === keys.length ? run() : withFileMutationLock(keys[i]!, () => lock(i + 1, run), context.signal);
   return lock(0, async (): Promise<JsonValue> => {
     const overlay = new Map<string, { path: string; content: string }>();
     const snapshots = new Map<string, { path: string; existed: boolean; content?: string }>();

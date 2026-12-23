@@ -1140,7 +1140,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
               encoding: "base64",
               evidence: { path: filePath, bytes: bytes.byteLength, encoding: "base64" }
             };
-          });
+          }, context.signal);
         }
         const nul = findNulCharacter(content);
         if (nul !== undefined) {
@@ -1182,7 +1182,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
               ...(diff.length > 0 ? { diff } : {})
             }
           };
-        });
+        }, context.signal);
       }
     }),
     defineTool({
@@ -1297,7 +1297,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           withFileMutationLock(secondKey, async () => {
             await operation.call(context.sandbox, from, to, { overwrite }); forgetFileContent(toKey);
             return { from, to, moved: !copy, copied: copy, evidence: { from, to } };
-          })
+          }, context.signal), context.signal
         );
       }
     }),
