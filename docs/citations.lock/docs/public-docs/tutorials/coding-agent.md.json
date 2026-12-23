@@ -29,12 +29,11 @@
       "packages/core/src/sandbox-shell-confinement.ts:511-515": [{ "text": "const writableRoots = dedupeSorted([", "sha": "dfdef7d41150" }],
       "packages/core/src/sandbox-shell-confinement.ts:63-71": [{ "text": "/**", "sha": "541caf6cc055" }],
       "packages/core/src/sandbox.ts:1070-1073": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "ad2b8b3dc9d4" }],
-      "packages/core/src/sandbox.ts:1755-1796": [{ "text": "}", "sha": "b6cc3c0321a4" }],
-      "packages/core/src/sandbox.ts:1756-1797": [{ "text": "}", "sha": "4789633b8fd9" }],
-      "packages/core/src/sandbox.ts:1855-1883": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "fa797126689e" }],
-      "packages/core/src/sandbox.ts:6997-7023": [{ "text": "}", "sha": "dfef8ad30d6a" }],
-      "packages/core/src/sandbox.ts:7025-7033": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
-      "packages/core/src/worker-command-approval.ts:605-645": [{ "text": "*/", "sha": "aead3d8c4cec" }]
+      "packages/core/src/sandbox.ts:1757-1798": [{ "text": "}", "sha": "4789633b8fd9" }],
+      "packages/core/src/sandbox.ts:1857-1885": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "fa797126689e" }],
+      "packages/core/src/sandbox.ts:7001-7027": [{ "text": "}", "sha": "dfef8ad30d6a" }],
+      "packages/core/src/sandbox.ts:7029-7037": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
+      "packages/core/src/worker-command-approval.ts:619-659": [{ "text": "*/", "sha": "aead3d8c4cec" }]
     }
   }
 }
