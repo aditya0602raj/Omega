@@ -16,7 +16,7 @@ import {
 import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { overlaySessionVendor } from "./connect/model-registry-overlay.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
 import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner, runWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
-import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine } from "./chat/scheduler.js";
+import { drainDueScheduledTaskStore, ScheduledRuns, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine } from "./chat/scheduler.js";
 import { resolvesToSavedWorkflow } from "./chat/saved-workflow-lane.js";
 import { droppedSchedulesNotice, workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js"; import { upgradeChatMemoryFile } from "./user-data-migration.js"; import { answeredMemoryProblem } from "./chat/memory-command-problem.js";
@@ -2318,7 +2318,7 @@ async function runChatCommand(
   // scheduled prompts fire as real turns. Keep them separate from operator input so they cannot
   // enter the multiline assembler, active-turn command queue, or physical approval reader.
   // A surface beacon tells the schedule daemon to defer while this terminal owns firing.
-  const scheduledPrompts: string[] = [];
+  const scheduledPrompts: { readonly id: string; readonly prompt: string }[] = []; const scheduleStore = () => workspaceScheduledTaskStore(workspaceRoot, io.env ?? process.env, userId); const personAtTerminal = !json && isTty && stdinIsTerminal && io.oneShot !== true; const scheduledRuns = new ScheduledRuns((reason) => { const notice = scheduleNotSavedNotice(reason); if (json) (io.stderr ?? process.stderr).write(`${notice}\n`); else writeOut(io, `\n  ${notice}\n`); });
   const markScheduleSurfaceAlive = createScheduleSurfaceBeaconWriter({ workspaceRoot, surface: "chat-line", env: io.env ?? process.env });
   const reportedScheduleRefusals = new Map<string, string>();
   let lastScheduleTickAt = 0;
@@ -2338,9 +2338,9 @@ async function runChatCommand(
       if (notice !== undefined && !json) writeOut(io, `\n  ${notice}\n`);
     }
     try {
+      if (personAtTerminal) for (const task of scheduledRuns.cutOff(scheduleStore(), nowMs, processIsGone)) writeOut(io, `\n  ${scheduleCutOffNotice(task)}\n`);
       await drainDueScheduledTaskStore({
-        store: workspaceScheduledTaskStore(workspaceRoot, io.env ?? process.env, userId),
-        now: nowMs,
+        store: scheduleStore(), runs: scheduledRuns, now: nowMs,
         admit: (task) => {
           if (task.workflow !== undefined) return true;
           const refusal = scheduledLineRefusal(task.prompt);
@@ -2371,7 +2371,7 @@ async function runChatCommand(
           if (!json) {
             writeOut(io, `\n  ⏰ scheduled task firing: ${sanitizeExternalTerminalText(task.prompt)}\n`);
           }
-          scheduledPrompts.push(task.prompt); notifyLine({ kind: "schedule-fired", taskId: task.id, prompt: task.prompt });
+          scheduledPrompts.push(task); notifyLine({ kind: "schedule-fired", taskId: task.id, prompt: task.prompt }); return "queued";
         }
       });
     } catch {
@@ -2437,7 +2437,7 @@ async function runChatCommand(
         const scheduled = lastWasScheduled && bufferedLineQueue.size() > 0 ? undefined : scheduledPrompts.shift();
         if (scheduled !== undefined) {
           lastWasScheduled = true;
-          yield { rawLine: scheduled, origin: "schedule" };
+          yield { rawLine: scheduled.prompt, origin: "schedule" }; if (!stopping) scheduledRuns.settle(scheduleStore(), Date.now(), ({ id }) => scheduledPrompts.some((waiting) => waiting.id === id));
         } else {
           lastWasScheduled = false; await sayUpdateLine?.(); // before the prompt, never inside an answer
           const next = await operatorLines.next();
@@ -2450,7 +2450,7 @@ async function runChatCommand(
         turnInFlight = false; if (!stopping) await tellClearedBrowserProfile(toolRuntime.browserProfile, io, json || oneShot, false);
       }
     } finally {
-      turnInFlight = false; if (!stopping) await tellClearedBrowserProfile(toolRuntime.browserProfile, io, json || oneShot, true);
+      if (!stopping) scheduledRuns.settle(scheduleStore(), Date.now(), () => false); /* a signal leaves the marks for the next window */ turnInFlight = false; if (!stopping) await tellClearedBrowserProfile(toolRuntime.browserProfile, io, json || oneShot, true);
       await operatorLines.return?.();
     }
   })();
@@ -3996,7 +3996,7 @@ function createCapturingTraceSink(
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { recordEarlierMcpServersAtStart } from "./chat/mcp-earlier-servers.js";
-import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js";
+import { anotherChatNotice, liveSessionMessagingEnabled, processIsGone, registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js"; import { scheduleCutOffNotice, scheduleNotSavedNotice } from "./chat/schedule-surface.js";
 import { redactVisibleCredentialAndPathText } from "./chat/sensitive-text-redaction.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js"; import { showWaitingLines } from "./chat/cd-waiting-messages.js";
 import { chatWorktreeOptions, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";

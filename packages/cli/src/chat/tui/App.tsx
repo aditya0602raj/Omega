@@ -1811,8 +1811,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     };
     if (action === "delete") {
       if (tab === "schedules" && controller.cancelScheduledTask !== undefined) {
-        const cancelled = controller.cancelScheduledTask(item.id);
-        dispatch({ type: "system", text: cancelled ? `cancelled ${item.id}.` : `no scheduled task "${item.id}".` });
+        cancelSchedule(item.id);
       } else if (tab === "sessions" && item.canDelete !== false) {
         commandFor("/delete confirm");
       } else if (tab === "sessions") {
@@ -2489,7 +2488,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: refusal });
         return;
       }
-      if (busyRef.current) {
+      if (busyRef.current || controllerBusyRef.current) { // the second task of one tick: the first is not painted yet, and a second submit would stop it
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
         // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
@@ -2506,6 +2505,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       controller.submit(prompt);
     });
   }, [controller, turnQueue]);
+
+  const cancelSchedule = (id: string, kind = ""): void => {
+    let text: string;
+    try { text = controller.cancelScheduledTask?.(id) === true ? `cancelled ${kind}${id}.` : `no scheduled task "${id}".`; } catch (error) { text = `⚠ ${(error as Error).message}`; }
+    dispatch({ type: "system", text });
+  };
 
   const decideApproval = (request: TuiApprovalRequest, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause): void => {
     approvalSubmission.decide(request, decision, cause);
@@ -2601,7 +2606,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   const exitSession = (): void => {
     cancelBridgedCommands();
-    preserveDraftOnExit();
+    preserveDraftOnExit(); controller.endScheduledRuns?.();
     controller.stop();
     dispatch({ type: "exit" });
   };
@@ -3709,8 +3714,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const killSelectedProcess = (proc: RunningProcess | undefined): void => {
     if (proc === undefined) { return; }
     if (proc.kind === "scheduled" && controller.cancelScheduledTask !== undefined) {
-      controller.cancelScheduledTask(proc.id);
-      dispatch({ type: "system", text: `cancelled scheduled ${proc.id}.` });
+      cancelSchedule(proc.id, "scheduled ");
     } else if (proc.kind === "background-task" && controller.cancelBackgroundTask !== undefined) {
       controller.cancelBackgroundTask(proc.id);
       dispatch({ type: "system", text: `cancelled background task ${proc.id}.` });
@@ -5411,12 +5415,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (cmd.kind === "cancel") {
-          dispatch({ type: "system", text: controller.cancelScheduledTask(cmd.id) ? `cancelled ${cmd.id}.` : `no scheduled task "${cmd.id}".` });
+          cancelSchedule(cmd.id);
           return;
         }
         if (cmd.kind === "fireEvent") {
           const fired = controller.fireSchedulerEvent?.(cmd.event) ?? [];
-          dispatch({ type: "system", text: fired.length === 0 ? `event "${cmd.event}" fired — no tasks were waiting on it.` : `event "${cmd.event}" fired ${fired.length} task(s).` });
+          const unsaved = controller.listScheduledTasks().filter((task) => task.status === "waiting" && task.trigger.kind === "event" && task.trigger.event === cmd.event).length;
+          dispatch({ type: "system", text: unsaved > 0 ? `event "${cmd.event}" fired — ${unsaved} task(s) start once the schedule can be saved.` : fired.length === 0 ? `event "${cmd.event}" fired — no tasks were waiting on it.` : `event "${cmd.event}" fired ${fired.length} task(s).` });
           return;
         }
         // A command monitor is inspected (and, when it must be, confirmed on the approval card) before

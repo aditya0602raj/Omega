@@ -399,7 +399,7 @@ import {
   formatImportApplyResult,
   type ImportApplySinks,
 } from "../../import/index.js";
-import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js"; import { directoryTrustChangedNotice } from "../unattended-trust-gate.js";
+import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js"; import { directoryTrustChangedNotice } from "../unattended-trust-gate.js"; import { scheduleCutOffNotice, scheduleKeptInWindowNotice, scheduleNotSavedNotice } from "../schedule-surface.js"; import { processIsGone } from "../live-sessions.js";
 import { createScheduleSurfaceBeaconWriter } from "../../schedule-daemon.js"; import { upgradeChatMemoryFile } from "../../user-data-migration.js"; import { memoryFileProblem } from "../../memory-file-problem.js"; import { answeredMemoryProblem } from "../memory-command-problem.js";
 import {
   closeSync,
@@ -5333,7 +5333,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // declined writes of earlier turns (a model can schedule a prompt). Consumed when the turn starts.
   // Each prompt carries the origin "scheduled" (to the fire handler, and to `submit` through this count by text): it
   // is not the operator's turn, and nothing that marks an operator's turn holds it.
-  const scheduledTurnInputs = new Map<string, number>();
+  const scheduledTurnInputs = new Map<string, readonly string[]>(); // the ids of the tasks handed over
   // A scheduled task-tree continuation runs only on the tree and with the permission settings it was scheduled with.
   let orchestrationAllowedThisSession = false;
   const scheduledContinuations = createScheduledContinuations({
@@ -5445,7 +5445,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (scheduledFireHandler !== undefined) {
             const key = task.prompt.trim();
             scheduledContinuations.handOver(task);
-            scheduledTurnInputs.set(key, (scheduledTurnInputs.get(key) ?? 0) + 1);
+            scheduledTurnInputs.set(key, [...(scheduledTurnInputs.get(key) ?? []), task.id]);
             scheduledFireHandler(task.prompt, "scheduled", task.workflow);
           }
         },
@@ -5476,6 +5476,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           return false;
         },
+        onPersistenceFailure: (reason) => { handlers?.onMessage({ id: `sched-unsaved-${createIdentifierSuffix()}`, role: "system", text: scheduleNotSavedNotice(reason) }); },
+        onKeptInWindow: (task, reason) => { handlers?.onMessage({ id: `sched-kept-${task.id}`, role: "system", text: scheduleKeptInWindowNotice(task, reason) }); },
         onMonitorStopped: (task, reason) => {
           handlers?.onMessage({ id: `sched-stop-${task.id}-${createIdentifierSuffix()}`, role: "system", text: `⚠ monitor ${task.id} stopped: ${reason}` });
         },
@@ -5483,6 +5485,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       });
     }
     return schedulerService;
+  };
+  // A run this window took goes on while it is the running turn or its prompt still waits in the queue. Two tasks can
+  // have the same prompt, so the running turn is known by the id of its task (of several, when they shared one queued copy).
+  let scheduledRunIds: readonly string[] = [];
+  const queuedCopies = (prompt: string): number => turnQueue.snapshot().items.filter((item) => item.input === prompt).length;
+  const isScheduledTurn = ({ id }: ScheduledTask): boolean => activeTurnOrigin === "scheduled" && scheduledRunIds.includes(id);
+  const settleScheduledRuns = (): void => schedulerService?.settle((task) => isScheduledTurn(task) || (queuedCopies(task.prompt.trim()) > 0 && scheduledTurnInputs.get(task.prompt.trim())?.includes(task.id) === true));
+  // What the scheduled turn has done: nothing yet, its first card is open ("asking"), or something ("begun").
+  let scheduledRun: "idle" | "asking" | "begun" = "idle";
+  const markScheduledRun = (next: "asking" | "begun"): string | undefined => {
+    if (activeTurnOrigin !== "scheduled" || scheduledRun === "begun" || scheduledRun === next) return undefined;
+    const saved = scheduledRun === "idle" && next === "begun" // the task is saved as taken already
+      ? undefined : schedulerService?.setAsking(isScheduledTurn, next === "asking");
+    if (saved === undefined) scheduledRun = next;
+    return saved;
   };
   // Every schedule is created through here: a command monitor is inspected by the sandbox and, when
   // it needs a person, confirmed on the approval card first (`schedule-monitor-admission.ts`).
@@ -7449,6 +7466,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 resolve: (allowed, cause) => {
                   signal.removeEventListener("abort", removePending);
                   approvalWaits.push({ openedAt: approvalOpenedAt, closedAt: Date.now() });
+                  // A yes counts only once it is saved: a window killed after it must not let the task ask and run again.
+                  const unsaved = request.origin === undefined && cause !== "interrupted" ? markScheduledRun("begun") : undefined;
+                  if (allowed && unsaved !== undefined) {
+                    allowed = false;
+                    h.onMessage({ id: `sched-unsaved-${createIdentifierSuffix()}`, role: "system", text: `⏰ the scheduled task did not go on: ${unsaved}. Schedule it again once it can be saved.` });
+                  }
                   if (!allowed) { request.reportDecline?.(cause ?? "denied"); }
                   resolve(allowed);
                 },
@@ -7466,6 +7489,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ])
               });
               if (signal.aborted || !pendingApprovals.has(id)) return;
+              if (request.origin === undefined) markScheduledRun("asking");
               h.onApproval({
                 id,
                 // Keep provenance visible even for legacy requests without a mapped display.
@@ -9696,6 +9720,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (outstanding !== undefined && !outstanding.physicallyStarted) {
                 outstanding.physicallyStarted = true;
                 turnToolCalls += 1;
+                if (!liveTools.some((tool) => tool.name === call.name && countsAsReadOnlyTool(tool))) markScheduledRun("begun");
                 runActivityLedger.recordToolStart(id, call.name);
               }
               const detail = toolArgs.get(id);
@@ -10254,7 +10279,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const markScheduleSurfaceAlive = createScheduleSurfaceBeaconWriter({ workspaceRoot: options.workspaceRoot, surface: "tui", env: options.io.env ?? process.env });
           schedulerTimer = setInterval(() => {
             markScheduleSurfaceAlive(Date.now());
-            try { getScheduler().tick(); } catch { /* a bad task must not crash chat */ }
+            try {
+              settleScheduledRuns();
+              for (const task of getScheduler().cutOff(processIsGone)) h.onMessage({ id: `sched-cut-off-${createIdentifierSuffix()}`, role: "system", text: scheduleCutOffNotice(task, turnQueue.snapshot().items.some((item) => item.input === task.prompt.trim())) });
+              getScheduler().tick();
+            } catch { /* a bad task must not crash chat */ }
             void getScheduler().tickMonitors().catch(() => undefined); // monitor probes are async + best-effort
           }, 2_000);
           if (typeof schedulerTimer.unref === "function") schedulerTimer.unref(); // don't keep the process alive
@@ -10393,14 +10422,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // refused ("you already declined…" while the card said "ask again"). A `/goal` iteration is the
       // loop talking, not the operator, so it re-opens nothing — and neither does a scheduled task's
       // prompt (the host started it; the model may have written it).
-      const scheduledPending = scheduledTurnInputs.get(text.trim()) ?? 0;
-      const turnOrigin: "scheduled" | "operator" = scheduledPending > 0 ? "scheduled" : "operator";
-      activeTurnOrigin = turnOrigin;
+      const handedOver = scheduledTurnInputs.get(text.trim()) ?? [];
+      const turnOrigin: "scheduled" | "operator" = handedOver.length > 0 ? "scheduled" : "operator";
+      activeTurnOrigin = turnOrigin; scheduledRun = "idle";
       scheduledTurnCycleNoticeShown = false;
-      if (scheduledPending > 1) scheduledTurnInputs.set(text.trim(), scheduledPending - 1);
+      const ownRuns = Math.max(1, handedOver.length - queuedCopies(text.trim())); // the rest still waits as its own turn
+      scheduledRunIds = handedOver.slice(0, ownRuns);
+      if (handedOver.length > ownRuns) scheduledTurnInputs.set(text.trim(), handedOver.slice(ownRuns));
       else scheduledTurnInputs.delete(text.trim());
       // The prompt can have waited behind a turn that started another tree, so it is checked again here.
-      const continuationNotRun = scheduledContinuations.startTurn(text, scheduledPending > 0);
+      const continuationNotRun = scheduledContinuations.startTurn(text, handedOver.length > 0);
       if (continuationNotRun !== undefined) {
         activeTurnOrigin = undefined;
         pendingSubmittedTurnRouteText = undefined;
@@ -14278,7 +14309,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             } else {
               h.onStatus({ busy: false, statusLabel: attachmentHeld ? "attachment failed" : "failed", ...operatorFields, ...contextFields });
             }
-            activeTurnOrigin = undefined;
+            activeTurnOrigin = undefined; settleScheduledRuns();
             scheduledTurnCycleNoticeShown = false;
           }
           // ── after the frame: nothing below can hold the composer ────────────────────────────────
@@ -14927,7 +14958,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       turnEpoch += 1;
       modelTurnActive = false;
       activeAutomaticTurnEffort = undefined;
-      activeTurnOrigin = undefined;
+      activeTurnOrigin = undefined; settleScheduledRuns();
       scheduledTurnCycleNoticeShown = false;
       if (!strictTaskToolCap) activeTurnToolCallBudget = undefined;
       turnToolCalls = 0;
@@ -16462,6 +16493,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         : { ok: false, note: `process ${pid} had already exited — nothing to kill.` };
     },
 
+    endScheduledRuns() {
+      if (activeTurnOrigin === "scheduled" && scheduledRun === "asking") return; // its card has no answer: the next window asks again
+      schedulerService?.settle(() => false);
+    },
     fireSchedulerEvent(name: string) {
       return getScheduler().fireEvent(name);
     },

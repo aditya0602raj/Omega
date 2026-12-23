@@ -674,6 +674,8 @@ export interface ChatTuiController {
   listScheduledTasks?(): readonly ScheduledTask[];
   /** Phase V — cancel a scheduled task by id. */
   cancelScheduledTask?(id: string): boolean;
+  /** The person closes the chat: the scheduled runs it took are over, not cut off. */
+  endScheduledRuns?(): void;
   /** Cancel a specific BACKGROUND task by id (R23, `/processes` per-process kill). */
   cancelBackgroundTask?(id: string): void;
   /** W2-05 — kill ONE governed shell child (a `/processes` shell row, id `pid-<n>`) SIGTERM→SIGKILL; resolves an honest receipt. */
