@@ -503,6 +503,36 @@ describe.each(["stream", "generate"] as const)("a drop that a rule of the caller
       expect((await run(fault, { includeCallerRule: true })).delays, fault).toEqual([250, 500, 1_000]);
   });
 
+  it("with includeCallerRule: a refused connection waits that time only once the server was there", async () => {
+    const replies = { reset: () => { throw closedBeforeResponse(); }, refused: () => { throw connectRefused(); }, 503: () => statusAnswer(503), whole: () => answer(mode) };
+    const log = newLog();
+    let calls: (keyof typeof replies)[] = [];
+    const provider = createRetryingModelProvider(chat((async () => replies[calls.length > 1 ? calls.shift()! : calls[0]!]()) as unknown as typeof fetch), {
+      sleep: async () => {}, random: () => 0.5, jitter: "full", isAdditionalReplaySafe: () => true, connectionBackoff: { includeCallerRule: true },
+      onRetry: (info) => void log.infos.push(info)
+    });
+    const ask = async (...next: (keyof typeof replies)[]) => { calls = next; log.infos.length = 0; await call(provider, mode); return log.delays(); };
+    expect(await ask("refused")).toEqual([250, 500, 1_000]);
+    expect(await ask("refused")).toEqual([250, 500, 1_000]);
+    expect(await ask("reset", "refused")).toEqual([25, 2_500, 5_000]);
+    expect(log.classes()).toEqual(["reset", "refused", "refused"]);
+    expect(await ask("refused")).toEqual([1_250, 2_500, 5_000]);
+  });
+
+  it("with includeCallerRule: any answer shows that the server was there", async () => {
+    for (const first of ["whole", 503] as const) {
+      let sent = 0;
+      const log = newLog();
+      const provider = createRetryingModelProvider(chat((async () => { sent += 1; if (sent > 1) throw connectRefused(); return first === "whole" ? answer(mode) : statusAnswer(first); }) as unknown as typeof fetch), {
+        sleep: async () => {}, random: () => 0.5, jitter: "full", isAdditionalReplaySafe: () => true, connectionBackoff: { includeCallerRule: true },
+        onRetry: (info) => void log.infos.push(info)
+      });
+      await call(provider, mode);
+      if (first === "whole") await call(provider, mode);
+      expect(log.delays()).toEqual(first === "whole" ? [1_250, 2_500, 5_000] : [250, 1_250, 2_500]);
+    }
+  });
+
   it("a wrapper around it keeps includeCallerRule", async () => {
     const clock = virtualClock();
     const wire = outage(clock, mode, "cut", 600_000);
