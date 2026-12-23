@@ -31,7 +31,7 @@ import {
   deriveGateAgreement,
   renderHeldActionExplanation
 } from "../chat-gate-agreement.js";
-import { APPROVAL_HIDDEN_TEXT_WARNING, formatApprovalMaskedNotice, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { APPROVAL_HIDDEN_TEXT_WARNING, formatApprovalMaskedNotice, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { confirmAddressed, hasControlPromptTransport, withControlPrompt } from "./terminal-io.js";
 import { pauseChatActivity } from "./activity-indicator.js";
 import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-diff.js";
@@ -2547,7 +2547,7 @@ function renderSafetyCardField(label: string, value: string, onMasked?: (count: 
   const rendered = onMasked === undefined
     ? sanitized
     : (() => {
-        const redacted = redactApprovalTextWithCount(sanitized);
+        const redacted = approvalTextWithCount(value.length > 0 ? value : "(empty)");
         if (redacted.maskedSpans > 0) onMasked(redacted.maskedSpans);
         return redacted.text;
       })();
@@ -3473,3 +3473,5 @@ export function trifectaEgressGate(permissionMode: () => string, reads: TurnRead
     }
   };
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { approvalTextWithCount } from "./external-text.js";

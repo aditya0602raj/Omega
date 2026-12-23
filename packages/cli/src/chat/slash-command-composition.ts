@@ -2035,7 +2035,7 @@ export function createChatSlashComposition(
                 }
               } catch (error) {
                 if (isCompactionStop(error, signal)) throw error;
-                skipFast(`its call failed (${redactSensitiveText(error instanceof Error ? error.message : String(error)).split("\n", 1)[0]!.slice(0, 200)}).`);
+                skipFast(`its call failed (${cleanExternalText(error instanceof Error ? error.message : String(error)).split("\n", 1)[0]!.slice(0, 200)}).`);
               }
             }
           }
@@ -2868,9 +2868,9 @@ import { modelRegistryConfigView } from "./model-registry-config.js";
 import { OmegaSpendBudgetExceededError } from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
 import { findChatHardBudgetExceededError } from "./hard-budget.js";
-import { redactSensitiveText } from "./local-diagnostics.js";
 import { permittedBackend } from "./managed-settings.js";
 import { pluginDirectoriesFromChatArgs } from "../chat-command/launch-args.js";
+import { cleanExternalText } from "./external-text.js";
 
 /** The user's stop, a spent budget and a refused held secret end a fold; no second model is asked after one. */
 function isCompactionStop(error: unknown, signal: AbortSignal | undefined): boolean {

@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { redactSecretsInText } from "@omega/core";
-import { environmentSecretValues } from "../connect/known-secret-values.js";
+import { credentialEnvironmentValues } from "../connect/stored-secret-values.js";
 import { connectHomeDir } from "../connect/store.js";
 import { resolveGitRoot } from "./directory-trust.js";
 import { ownField } from "../own-fields.js";
@@ -225,7 +225,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
   };
   // Prompt and reply text is kept only for a chat that opted in to messaging, with secrets masked.
   const liveText = (text: string | undefined): string | undefined =>
-    text === undefined || entry.messaging !== true ? undefined : boundedLiveText(redactSecretsInText(text, { values: environmentSecretValues(env) }));
+    text === undefined || entry.messaging !== true ? undefined : boundedLiveText(shapesAcrossHidden(maskKnownValues(text), (known) => redactSecretsInText(known, { values: credentialEnvironmentValues(env) })));
   const apply = (change: LiveSessionUpdate): void => {
     const changedSessionId = ownField(change, "sessionId");
     const lastPrompt = liveText(change.lastPrompt);
@@ -440,3 +440,6 @@ function since(iso: string, now: Date): string {
   if (minutes < 60) return `${minutes}m`;
   return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}m`;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskKnownValues, shapesAcrossHidden } from "../environment-variable-name.js";

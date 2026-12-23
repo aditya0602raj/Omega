@@ -34,7 +34,8 @@ export function handleStreamRender(
   io: ChatCommandIo,
   onText: (text: string) => void,
   rich = false,
-  liveStream = false
+  liveStream = false,
+  answer?: KnownValueStream
 ): void {
   if (event.kind === "model.stream.delta" && event.content !== undefined) {
     const text = contentToText(event.content);
@@ -45,11 +46,12 @@ export function handleStreamRender(
         // QA #13: model-originated deltas are sanitized at the WRITE (not in `onText`, which feeds
         // the transcript accumulator) so raw escape sequences never reach the terminal in line mode.
         const safe = sanitizeExternalTerminalText(text);
-        writeOut(io, rich ? safe.replace(/\n/g, "\n  ") : safe);
+        writeAnswer(io, answer === undefined ? safe : answer.push(safe), rich);
       }
     }
     return;
   }
+  if (answer !== undefined && (event.kind === "model.stream.tool_call" || event.kind === "model.stream.completed" || event.kind === "model.stream.retracted")) writeAnswer(io, answer.end(), rich);
   if (event.kind === "model.stream.tool_call" && event.toolCall) {
     writeOut(io, renderToolCallCard(event.toolCall));
   }
@@ -331,7 +333,7 @@ function reportedFailure(result: ToolResult): string | undefined {
 const RECORDED_TOOL_ERROR_MAX_CHARS = 512;
 
 function screenAndBoundToolError(text: string): string {
-  const screened = String(screenToolResultSecrets(text).value);
+  const screened = screenedToolText(text);
   return screened.length > RECORDED_TOOL_ERROR_MAX_CHARS
     ? `${screened.slice(0, RECORDED_TOOL_ERROR_MAX_CHARS)}...`
     : screened;
@@ -345,7 +347,7 @@ export function toToolResultRecord(result: ToolResult): ChatToolResultRecord {
     error !== undefined && result.error !== undefined ? { ...result, error } : result,
     error
   );
-  const summary = String(screenToolResultSecrets(rawSummary).value);
+  const summary = screenedToolText(rawSummary);
   const exitCode = shellExitCode(result);
   return {
     id: result.id,
@@ -871,3 +873,16 @@ function withTrustRefusal(name: string, error: string | undefined): { readonly r
   const refusal = loadSkillTrustRefusal(name, error, "line");
   return refusal !== undefined ? { refusal: { code: refusal.code, cause: refusal.cause, next: refusal.next } } : {};
 }
+
+/** A tool's own words as a record keeps them: the shared order (maskExternalText), then the tool result screen. */
+function screenedToolText(text: string): string {
+  return maskExternalText(text, { shapes: (known) => String(screenToolResultSecrets(known).value) });
+}
+
+/** A released piece of the streamed answer; nothing is written while the piece is held. */
+export function writeAnswer(io: ChatCommandIo, text: string, rich: boolean): void {
+  if (text !== "") writeOut(io, rich ? text.replace(/\n/g, "\n  ") : text);
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskExternalText, type KnownValueStream } from "../environment-variable-name.js";

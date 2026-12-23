@@ -14,7 +14,7 @@ import { TurnRetryWindowExpiredError } from "../chat/tui/turn-retry.js";
 import {
   handleStreamRender,
   renderToolResultCard,
-  toolCallRecordsFromModelStreamEvent,
+  toolCallRecordsFromModelStreamEvent, writeAnswer,
 } from "../chat/stream-records.js";
 import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js";
 import { contentToText, writeOut } from "../chat/utils.js";
@@ -136,7 +136,7 @@ export async function runChatCommandTurnRuntime(
     let foregroundRunId: string | undefined;
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
-    let activeAttempt = true; const resends = trackResends(input, attempt);
+    let activeAttempt = true; const resends = trackResends(input, attempt); const answer = input.json ? undefined : knownValueStream();
     input.eventStream?.beginAttempt(attempt);
     try {
       output = await input.run({
@@ -227,7 +227,7 @@ export async function runChatCommandTurnRuntime(
           }
           handleStreamRender(event, input.io, (text) => {
             shown += text;
-          }, input.turnRich, input.turnLiveStream);
+          }, input.turnRich, input.turnLiveStream, answer);
           if (event.kind === "model.stream.retracted") {
             // A held rejection retracts before the repair request is assembled. Keep a neutral
             // clock running during that gap, without treating the withdrawn draft as live text.
@@ -268,7 +268,7 @@ export async function runChatCommandTurnRuntime(
       runError = error;
     } finally {
       // Each retry is a fresh runtime run; keep the logical stream, not the old detail subscription.
-      activeAttempt = false; resends.stop();
+      activeAttempt = false; resends.stop(); writeAnswer(input.io, answer?.end() ?? "", input.turnRich);
       input.eventStream?.close();
     }
 
@@ -386,3 +386,6 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number) {
 }
 import type { TurnResends } from "../chat/chat-model-retry.js";
 import { ChatTurnText } from "./turn-text.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { knownValueStream } from "../environment-variable-name.js";

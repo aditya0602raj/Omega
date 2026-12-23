@@ -36,7 +36,7 @@ import {
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 import { chatSessionFirstMessage } from "./session-first-message.js";
 import { countTranscriptTurns, validCompactedTurns } from "./transcript-turns.js";
-import { assertHeldSecretAdmission, createRedactionMemo, knownSecretValues, sameSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
+import { assertHeldSecretAdmission, sameSecretValues } from "../connect/known-secret-values.js";
 import { ownField } from "../own-fields.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
@@ -187,8 +187,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   /** Retain earlier values and include credentials resolved after this store opened. */
   private secretValues: Promise<string[]> | undefined;
   /** Masked forms kept between writes, so a write scans the new strings, not the whole chat. The index has its own: the two alternate. */
-  private readonly recordMemo = createRedactionMemo();
-  private readonly indexMemo = createRedactionMemo();
+  private readonly recordMemo = createSavedTextMemo();
+  private readonly indexMemo = createSavedTextMemo();
   /** The record file this store wrote last: its masked text and the values it was masked with (see {@link holdsMetadata}). */
   private lastRecordWrite: { readonly filePath: string; readonly text: string; readonly values: readonly string[] } | undefined;
 
@@ -691,7 +691,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private currentSecretValues(): Promise<string[]> {
     // Reconnect/rotation can resolve credentials after this store's first write.
     // Keep the old snapshot as well: refreshing must never remove protection.
-    this.secretValues = Promise.all([this.secretValues ?? Promise.resolve([]), knownSecretValues()])
+    this.secretValues = Promise.all([this.secretValues ?? Promise.resolve([]), valuesToMaskWhenSaving()])
       .then(([previous, current]) => [...new Set([...previous, ...current])]);
     return this.secretValues;
   }
@@ -705,7 +705,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     assertHeldSecretAdmission();
     // The derived search index gets no memo: it would push the chat's own strings out of the record's.
     const memo = filePath === this.indexPath ? this.indexMemo : filePath === this.searchIndexPath ? undefined : this.recordMemo;
-    const text = `${stringifyRedacted(value, values, space, memo)}\n`;
+    const text = `${stringifyForSaving(value, values, space, memo)}\n`;
     assertHeldSecretAdmission();
     await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
     await chmod(tmpPath, 0o600).catch(() => undefined);
@@ -945,3 +945,4 @@ function isMissingFileError(error: unknown): boolean {
 import { readableCompactSummary } from "./auto-compaction.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { TOOL_OUTPUT_DIRECTORY } from "./tui/tool-output-artifacts.js";
+import { createSavedTextMemo, stringifyForSaving, valuesToMaskWhenSaving } from "../saved-text-masking.js";

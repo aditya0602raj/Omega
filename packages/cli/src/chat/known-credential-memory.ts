@@ -1,5 +1,6 @@
 import type { MemoryStore } from "@omega/core";
-import { knownSecretValues } from "../connect/known-secret-values.js"; import { isFixedMember } from "./fixed-member.js";
+import { valuesToMaskWhenSaving } from "../saved-text-masking.js"; import { isFixedMember } from "./fixed-member.js";
+import { hiddenInNames, namingFields } from "../json-field-kinds.js";
 
 /** A memory write refused because it contains a held credential (value-free message). */
 export class KnownCredentialMemoryWriteRefusedError extends Error {
@@ -34,7 +35,7 @@ export function withKnownCredentialMemoryWrites<S extends MemoryStore>(
             ...opts,
             ...(actor !== undefined ? { actor: structuredClone(actor) } : {})
           };
-          const values = await knownSecretValues(env);
+          const values = await valuesToMaskWhenSaving(env);
           if (containsKnownCredential(snapshot, values) || (writeOptions !== undefined && Object.hasOwn(writeOptions, "actor") && containsKnownCredential(writeOptions.actor, values))) {
             throw new KnownCredentialMemoryWriteRefusedError();
           }
@@ -47,11 +48,17 @@ export function withKnownCredentialMemoryWrites<S extends MemoryStore>(
   });
 }
 
-function containsKnownCredential(value: unknown, values: readonly string[], seen = new Set<object>()): boolean {
-  if (typeof value === "string") return values.some((secret) => secret.length > 0 && value.includes(secret));
-  if (value === null || typeof value !== "object" || seen.has(value)) return false;
-  seen.add(value);
-  return Object.entries(value).some(([key, item]) =>
-    containsKnownCredential(key, values, seen) || containsKnownCredential(item, values, seen)
-  );
+function containsKnownCredential(value: unknown, values: readonly string[]): boolean {
+  const seen = new Set<object>();
+  const inNames = hiddenInNames(values);
+  const isName = namingFields();
+  const holds = (text: string, known: readonly string[]): boolean => known.some((secret) => secret.length > 0 && text.includes(secret));
+  const found = (holder: unknown, name: string, item: unknown): boolean => {
+    const named = isName(holder, name, item);
+    if (typeof item === "string") return holds(item, named ? inNames : values);
+    if (item === null || typeof item !== "object" || seen.has(item)) return false;
+    seen.add(item);
+    return Object.entries(item).some(([key, each]) => holds(key, values) || found(item, key, each));
+  };
+  return found(undefined, "", value);
 }

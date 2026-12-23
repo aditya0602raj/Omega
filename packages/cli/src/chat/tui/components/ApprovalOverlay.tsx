@@ -1,6 +1,6 @@
 import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../../approval-visible-text.js";
 import type { K1SemanticIdentity, K1DisplayEnvelope } from "../../decision-surface-envelope.js";
-import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
+import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import { Box, Text, useInput, useStdout } from "ink";
 import { useApprovalAutoDeny } from "./useApprovalAutoDeny.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -387,7 +387,7 @@ export function ApprovalOverlay({
   const { commandRedacted, detailRedacted, originRedacted } = useMemo(() => {
     const screened = (text: string): { readonly text: string; readonly maskedSpans: number } => {
       const sanitized = sanitizeApprovalText(text);
-      return shouldRedactUnscreened ? redactApprovalTextWithCount(sanitized) : { text: sanitized, maskedSpans: 0 };
+      return shouldRedactUnscreened ? approvalTextWithCount(sanitized) : { text: sanitized, maskedSpans: 0 };
     };
     return {
       commandRedacted: screened(request.command),
@@ -1069,12 +1069,12 @@ export function ApprovalOverlay({
     const pendingCommand = sanitizeApprovalText(pending.command);
     const pendingDetail = pending.detail === undefined ? undefined : sanitizeApprovalText(pending.detail);
     const command = pending.maskedSpanCount === undefined && pending.kind !== "orchestration-script"
-      ? redactApprovalTextWithCount(pendingCommand).text
+      ? approvalTextWithCount(pendingCommand).text
       : pendingCommand;
     const detail = pendingDetail === undefined
       ? undefined
       : pending.maskedSpanCount === undefined && pending.kind !== "orchestration-script"
-        ? redactApprovalTextWithCount(pendingDetail).text
+        ? approvalTextWithCount(pendingDetail).text
         : pendingDetail;
     return [
       { text: `next pending file · ${drawnApprovalText(command)}`, tone: "hunk" as const },
@@ -1220,3 +1220,6 @@ import { approvalScriptFooterHint } from "./approval-script-compact.js";
 import { asAnswerKey } from "../terminal-input-guard.js";
 import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
 import { isDraftEditKey } from "../consent-gesture.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { approvalTextWithCount } from "../../external-text.js";

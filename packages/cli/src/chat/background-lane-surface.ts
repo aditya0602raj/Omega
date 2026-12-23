@@ -1,4 +1,5 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { knownValueStream } from "../environment-variable-name.js";
 import { ownField } from "../own-fields.js";
 import {
   BACKGROUND_LANE_PROTOCOL,
@@ -221,14 +222,20 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
             input.onFollowOutput === undefined
               ? undefined
               : createFollowLineBuffer(input.onFollowOutput);
+          // The text comes in pieces, so the end that can be the start of a saved key waits for the next one.
+          const known = knownValueStream({ onScreen: true });
+          const show = (text: string): void => {
+            if (text !== "") (lines?.push ?? emit)(text);
+          };
           let result: ChatBackgroundFollowResult;
           try {
             result = await input.followBackgroundTask(
               parsed.id,
-              lines?.push ?? emit,
+              (text) => show(known.push(text)),
               input.getSignal?.(),
             );
           } finally {
+            show(known.end());
             lines?.end();
           }
           emit(formatBackgroundFollowResult(result, parsed.json));

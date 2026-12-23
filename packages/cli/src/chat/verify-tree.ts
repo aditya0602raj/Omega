@@ -26,7 +26,7 @@ import {
   type ChatVerifyMode
 } from "./config.js";
 import { execGit } from "./git-exec.js";
-import { redactSensitiveText } from "./local-diagnostics.js";
+import { cleanExternalText } from "./external-text.js";
 import type { RewindCheckpointStore } from "./rewind-checkpoints.js";
 
 export type VerifyTreeMode = ChatVerifyMode;
@@ -1176,7 +1176,7 @@ export function executeBoundedVerifyCommand(
       });
     });
     child.on("close", (code) => {
-      const detail = redactSensitiveText(output.trim()).slice(0, 240);
+      const detail = cleanExternalText(output.trim()).slice(0, 240);
       finish({
         passed: code === 0,
         exitCode: code ?? 1,
@@ -1237,7 +1237,7 @@ async function runAcceptanceSuite(
         passed: result.passed === true,
         status: statusForCheckResult(result),
         ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
-        ...(result.detail !== undefined ? { detail: redactSensitiveText(result.detail).slice(0, 240) } : {}),
+        ...(result.detail !== undefined ? { detail: cleanExternalText(result.detail).slice(0, 240) } : {}),
         durationMs: result.durationMs ?? Math.max(0, Date.now() - started)
       });
     } catch (error) {
@@ -1246,7 +1246,7 @@ async function runAcceptanceSuite(
         description: check.description,
         passed: false,
         status: "fail",
-        detail: redactSensitiveText(error instanceof Error ? error.message : String(error)).slice(0, 240),
+        detail: cleanExternalText(error instanceof Error ? error.message : String(error)).slice(0, 240),
         durationMs: Math.max(0, Date.now() - started)
       });
     }

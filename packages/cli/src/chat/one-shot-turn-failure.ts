@@ -15,7 +15,7 @@ import { isAuthError, isModelUnavailableError, isNetworkError, isQuotaError, isR
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
-import { oneLine, truncateText, valueAfter } from "./utils.js";
+import { truncateText, valueAfter } from "./utils.js";
 
 export type OneShotTurnFailureCause = "credential" | "model-not-found" | "unreachable" | "rate-limit" | "quota" | "connection-dropped" | "other";
 
@@ -48,14 +48,14 @@ const NOT_FOUND = /(^|[^0-9])404([^0-9]|$)|not[_ ]found|unknown model|no such mo
 
 /** The provider's own words: `401 Incorrect API key provided: ...` from `Model provider x failed: 401 {"error":{...}}`. */
 export function oneShotFailureDetail(message: string): string {
-  const flat = oneLine(message);
+  const flat = maskExternalText(boundedErrorText(message), { mayBeCut: true, shapes: (known) => known }).replace(/[\t-\r ]+/gu, " ").trim(); // hidden characters stay for safeTuiDetailText, which looks for keys across them
   const body = /(?:^|\s)(\d{3})\s*(\{.*\})\s*$/u.exec(flat);
   if (body !== null) {
     try {
       const parsed = JSON.parse(body[2]!) as { error?: { message?: unknown } | string; message?: unknown };
       const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message;
       if (typeof text === "string" && text.trim().length > 0) {
-        return truncateText(safeTuiDetailText(`${body[1]} ${oneLine(text)}`, Number.MAX_SAFE_INTEGER), 300);
+        return truncateText(safeTuiDetailText(`${body[1]} ${text.trim()}`, Number.MAX_SAFE_INTEGER), 300);
       }
     } catch {
       // Not JSON after all: the whole line below.
@@ -184,3 +184,6 @@ export function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:@+=-]+$/u.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`;
 }
 import { CUT_ANSWER_HEADLINE } from "./cut-answer.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { boundedErrorText, maskExternalText } from "../environment-variable-name.js";
