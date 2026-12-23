@@ -464,13 +464,20 @@ In full-screen chat, `/schedule` runs a prompt later, repeatedly, or on an event
 - `on-event <name>` fires on `/schedule fire-event <name>`.
 - `list` shows schedules; `cancel <id>` removes one.
 
-Chats on one project share schedules; in an untrusted folder, schedules end with the chat. Among full-screen chats a due prompt runs once: in its own or, after 5 seconds, another.
+Chats on one project share schedules; in an untrusted folder, schedules end with the chat. A due prompt runs once, however many chats are open: in the full-screen chat it was made in or, after 5 seconds, another.
 
 In full-screen chat, a fired prompt runs as a turn and sends a `schedule-fired` notification. The foreground model can schedule through the approval-gated `schedule_task` tool (high risk).
 
 Line mode stores `in`, `at`, `every` and `on-event` schedules in `.omega/scheduled-tasks.json` and checks them at startup and input boundaries. Plain prompts are queued for turns, not as control answers; a `workflow /<name>` target starts its lane directly. A buffered operator line can run between scheduled turns. Line mode has no monitors or `fire-event`.
 
 With `--user <id>`, tasks run only in that user's open chats.
+
+| What happens | What the chat does |
+| --- | --- |
+| Several tasks are due together. | They run one after the other. |
+| `.omega/scheduled-tasks.json` cannot be saved, for example on a full disk. | The chat says so once and starts no saved task until Omega can save that it is taken. A task you schedule meanwhile in the full-screen terminal runs there, and is lost when that window closes before it could be saved; line mode refuses it. |
+| A full-screen window is killed or closed while a one-time prompt waits at its first approval card, before it changed anything. | The prompt is not used up: it is due again, and one other window names it and asks. It runs once, after your answer. Tasks chained to it still wait for it. |
+| A window is killed while a task runs or waits its turn. | The next window you open names the task with its prompt. That run is not repeated. A script start (`--json`, a prompt argument, a pipe) leaves the notice for you. |
 
 ### Scheduled tasks run prompt text only
 
@@ -487,7 +494,7 @@ Otherwise the target is plain prompt text: slash commands and shell lines never 
 
 <details><summary>Source</summary>
 
-The grammar is `parseScheduleCommand`, `packages/cli/src/chat/scheduler.ts:89-207`. Firing, and the sandboxed command run, are `packages/cli/src/chat/tui/live-controller.ts:5383-5461`; every schedule is created through `packages/cli/src/chat/tui/live-controller.ts:5464-5477`, which checks a command at `packages/cli/src/chat/schedule-monitor-admission.ts:94-130`. The model's tool is `packages/cli/src/chat/schedule-tool.ts:1-84`. What a scheduled continuation of a task tree is allowed for is `packages/cli/src/chat/scheduled-continuation.ts:86-193`. Both terminals keep schedules in `.omega/scheduled-tasks.json` in a trusted folder; in any other folder they stay in memory for the session (`packages/cli/src/chat/tui/live-controller.ts:5379-5381`). Line mode writes the file, in a trusted folder only, in `packages/cli/src/chat/schedule-surface.ts:56-106`, checks it at `packages/cli/src/chat-command.ts:2223-2288`, and answers a bare `/schedule` with `packages/cli/src/chat/schedule-surface.ts:130-171`.
+The grammar is `parseScheduleCommand`, `packages/cli/src/chat/scheduler.ts:118-267`. Firing, and the sandboxed command run, are `packages/cli/src/chat/tui/live-controller.ts:5406-5493`; every schedule is created through `packages/cli/src/chat/tui/live-controller.ts:5511-5524`, which checks a command at `packages/cli/src/chat/schedule-monitor-admission.ts:95-132`. The model's tool is `packages/cli/src/chat/schedule-tool.ts:1-84`. What a scheduled continuation of a task tree is allowed for is `packages/cli/src/chat/scheduled-continuation.ts:86-193`. Both terminals keep schedules in `.omega/scheduled-tasks.json` in a trusted folder; in any other folder they stay in memory for the session (`packages/cli/src/chat/tui/live-controller.ts:5402-5404`). Line mode writes the file, in a trusted folder only, in `packages/cli/src/chat/schedule-surface.ts:57-109`, checks it at `packages/cli/src/chat-command.ts:2242-2307`, and answers a bare `/schedule` with `packages/cli/src/chat/schedule-surface.ts:149-190`. What a window has taken, and what it says when that cannot be saved, is `packages/cli/src/chat/scheduler.ts:719-887`.
 
 </details>
 
