@@ -42,7 +42,7 @@ import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import { charactersIn, expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
-import { insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
+import { insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
@@ -534,7 +534,7 @@ class ShellLineWalk implements ShellProgramHost {
       for (const field of targets) await this.checkPath(field, { opened: true, mention, reopens: mention !== undefined && this.namesOpenFile() });
       if (mention !== undefined) this.markMentioned([redirect.target!], [targets], new Set(targets));
     }
-    if (!refused && this.paths.hit !== undefined) this.instead = insteadOfReading(fields.map((field) => field.literal));
+    if (!refused && this.paths.hit !== undefined) this.instead = insteadOfReading(fields.map((field) => field.literal)) ?? (this.paths.hit.byPattern === true ? insteadOfPattern(this.paths.hit.matched) : undefined);
     this.paths.leaveCommand();
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
     const outer = this.gitIsCommand;

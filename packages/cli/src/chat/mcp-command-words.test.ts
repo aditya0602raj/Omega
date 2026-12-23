@@ -50,7 +50,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 `;
 
 describe("a command whose words come from an MCP server", () => {
-  const file = "packages/api/.env";
+  const file = "packages/api/.ssh/key";
   it.each([
     ["the user's own", false],
     ["a plugin's", true],

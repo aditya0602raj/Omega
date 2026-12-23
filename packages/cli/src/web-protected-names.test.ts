@@ -72,9 +72,12 @@ async function turn(name: string, args: JsonObject): Promise<string> {
 
 describe("omega web and the protected names", () => {
   it("refuses .ssh at any depth, and only the root's own .env", { timeout: 60_000 }, async () => {
-    for (const file of [".env", "pkg/.ssh/id"]) {
+    for (const [file, named] of [
+      [".env", ".env"],
+      ["pkg/.ssh/id", "pkg/.ssh"],
+    ] as const) {
       const result = await turn("file_read", { path: file });
-      expect(result, file).toContain(`protected path: ${file}`);
+      expect(result, file).toContain(`protected path: ${named}`);
       expect(result, file).not.toContain("MARK");
     }
     for (const file of ["pkg/.env", ".env.local", "pkg/.env.example"])

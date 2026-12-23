@@ -389,3 +389,42 @@ it.each([
   },
   90_000,
 );
+
+describe("the refusal of a pattern that also matches a protected file", () => {
+  it.each(["rg KEY -g '.env*'", "grep -rn KEY --include='.env*' .", "git grep KEY -- '.env*'"])(
+    "says to name the files: %s",
+    async (text) => {
+      expect((await refusal(text))?.message).toContain(
+        "The pattern matches this path too. Put the names of the files you want in its place, such as `.env.example`.",
+      );
+    },
+  );
+
+  it("names no example for another protected name", async () => {
+    const message = (await refusal("rg --hidden KEY -g 'secrets*' ."))?.message;
+    expect(message).toContain("Put the names of the files you want in its place.");
+  });
+
+  it("and a command that names them runs", async () => {
+    const file = path.join(root, ".env.example");
+    writeFileSync(file, "KEY=example\n");
+    try {
+      for (const text of [
+        "rg KEY -g '.env.example'",
+        "git grep KEY -- '.env.example'",
+        "grep -rn KEY --include='.env.example' .",
+      ]) {
+        const answer = await sandbox.inspectCommand({ command: "bash", args: ["-c", text] });
+        expect(answer.refusal, text).toBe(undefined);
+        expect(answer.unresolved ?? [], text).toEqual([]);
+      }
+      const { stdout } = await sandbox.runCommand({
+        command: "bash",
+        args: ["-c", "grep -rn KEY --include='.env.example' ."],
+      });
+      expect(stdout).toContain("KEY=example");
+    } finally {
+      rmSync(file);
+    }
+  });
+});

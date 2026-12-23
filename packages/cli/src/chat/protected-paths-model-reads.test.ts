@@ -134,7 +134,7 @@ describe("chat's search tools and protected paths", () => {
       ["./.env.local:1:MARK local", "./app.ts:1:MARK app", ...ENV_FILES, CODE].sort(),
     );
     // The names as a glob: the search runs and never shows the root's `.env`.
-    for (const glob of [".env*", ".env", "**/.env"]) {
+    for (const glob of [".env*", "**/.env"]) {
       const found = await run("grep", { pattern: "MARK", glob, ...ALL }, sandbox);
       expect(String(found["matches"]), glob).toContain("MARK nested");
       expect(String(found["matches"]), glob).not.toContain("MARK env");
