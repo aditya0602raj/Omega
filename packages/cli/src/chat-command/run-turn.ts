@@ -446,13 +446,13 @@ function trackCutAnswer(events: JsonObject[], toolCalls: ChatToolCallRecord[]) {
     withdraw(streamed: string): string {
       const text = streamed.slice(from.text);
       if (text.trim().length > (withdrawn?.text.trim().length ?? 0)) withdrawn = { from: from.text, text };
-      events.length = from.events;
+      clearFromCall(events, from.events);
       toolCalls.length = from.toolCalls;
       return streamed.slice(0, from.text);
     },
     /** Like `withdraw`, for a reply of which nothing may come back. */
     drop(streamed: string): string {
-      events.length = from.events;
+      clearFromCall(events, from.events);
       toolCalls.length = from.toolCalls;
       return streamed.slice(0, from.text);
     },
@@ -474,3 +474,12 @@ function retryDetail(io: ChatCommandIo, error: unknown): string {
   return cutForDisplay(isInteractiveChatIo(io) ? oneShotFailureDetail(text) : text, 60);
 }
 import { SCHEMA_FAILURE_ASKED_AGAIN, SCHEMA_FAILURE_REASON, streamRetractionReason } from "../chat/tui/live-controller-stream-draft.js";
+/**
+ * Clears the events of the model call that began at `from`, but for its first `model.stream.started`: the call goes on
+ * with the new answer, and only its first request gives that event.
+ */
+function clearFromCall(events: JsonObject[], from: number): void {
+  const started = events.slice(from).find((event) => event.kind === "model.stream.started");
+  events.length = from;
+  if (started !== undefined) events.push(started);
+}
