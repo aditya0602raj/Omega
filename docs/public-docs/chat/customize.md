@@ -287,7 +287,7 @@ The keys, as `/keys` lists them:
 | `⌃V` | paste clipboard (text · image attaches as @file) |
 | `⌃G` | edit draft in $EDITOR |
 
-A card that asks you something, such as an approval, takes the keys while it is open. There `⌥⏎` is Esc and refuses. A key that approves counts once the card could be read for a moment (0.6 s), and not while it is still held down from before; a choice made with the arrows before then takes one more `⏎`. Refusing never waits.
+A card that asks you something, such as an approval, takes the keys while it is open. There `⌥⏎` is Esc and refuses. A key that approves counts once the card could be read for a moment (0.6 s), and not while it is still held down from before; a choice made with the arrows before then takes one more `⏎`. Refusing never waits, but a `⏎` pressed before the card was on the screen answers nothing.
 
 `↑ ↓` and `⌃R` recall from the input history the full-screen interface keeps on disk, every line as typed; [Input history](sessions-and-context.md#input-history) says where it is, how long it is kept and how to clear it.
 

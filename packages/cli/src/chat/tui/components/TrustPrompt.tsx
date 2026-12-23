@@ -19,6 +19,7 @@ import {
   isNavigationKey
 } from "../consent-gesture.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { afterWaitingKeys } from "../reading-clock.js";
 import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
 
 /**
@@ -205,7 +206,7 @@ export function trustSafeIndex(): number {
  *   MUST track this in a ref, not React state — see {@link consentGesture}.
  * @param rememberArmed whether Space may flip "remember" now: the card has been on screen for
  *   `CONSENT_SHORTCUT_ARM_MS` (600 ms, consent rule 9) and nothing typed or pasted has reached it since it appeared.
- * @param enterWait why an Enter may not trust this directory yet (consent rule 10); "run reduced" never waits.
+ * @param enterWait why an Enter may not trust this directory yet (consent rule 10); the caller asks for the highlighted option.
  */
 export function trustPromptAction(
   ch: string,
@@ -228,7 +229,7 @@ export function trustPromptAction(
     case "cancel":
       return { kind: "later" };
     case "commit":
-      return gesture.option !== SAFE_TRUST_DECISION && enterWait !== undefined
+      return enterWait !== undefined
         ? { kind: "refuse", reason: TRUST_ENTER_WAITS[enterWait] }
         : { kind: "decide", decision: gesture.option };
     case "move":
@@ -316,22 +317,17 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   /**
    * True once a key can be an answer: {@link CONSENT_SHORTCUT_ARM_MS} after the card appeared, and after one more read of
    * the keyboard. Timers run before waiting input is read, so on a busy start the timer alone would let an old key through.
-   * Two turns, because Ink holds a lone Esc back for one.
    */
   const answerableRef = useRef(!keysWereTaken);
   useEffect(() => {
     if (answerableRef.current) return;
-    let afterInput: NodeJS.Immediate | undefined;
+    let stop: (() => void) | undefined;
     const timer = setTimeout(() => {
-      afterInput = setImmediate(() => {
-        afterInput = setImmediate(() => {
-          answerableRef.current = true;
-        });
-      });
+      stop = afterWaitingKeys(() => { answerableRef.current = true; });
     }, CONSENT_SHORTCUT_ARM_MS);
     return () => {
       clearTimeout(timer);
-      if (afterInput !== undefined) clearImmediate(afterInput);
+      stop?.();
     };
   }, []);
   /** The one-time preview's lines while it is open (names only, read when asked); undefined when closed. */
@@ -403,9 +399,9 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       return;
     }
     // Consent rule 9's arming, shared with the approval card's digit shortcuts: a cue that saves needs the same.
-    const arm = { shownMs: clock.shownMs(), strayText: strayRef.current, arrivalBarrier: false, keyHeld: clock.keyHeld(),
+    const arm = { shownMs: clock.shownMs(), strayText: strayRef.current, arrivalBarrier: false, keyHeld: clock.keyHeld(), undrawn: clock.undrawn(),
       choseEarly: answer() !== trustAnswer(trustDefaultIndex(opensOn), false) && !clock.chose(answer()) };
-    const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, answerableRef.current && consentShortcutsArmed(arm), consentEnterWait(arm));
+    const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, answerableRef.current && consentShortcutsArmed(arm), consentEnterWait(arm, TRUST_OPTIONS[selRef.current] === SAFE_TRUST_DECISION));
     if (action.kind === "decide") {
       if (action.decision === "trusted" && (!shownInThisSize() || refusedRef.current)) return; // the card says why, or is being drawn again
       // Trust, and any answer that is saved, is only what was on the screen: this choice with this Remember.

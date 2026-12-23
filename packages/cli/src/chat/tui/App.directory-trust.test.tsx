@@ -197,6 +197,7 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
     expect(flat(lastFrame())).not.toMatch(/how do you want to start/i);
+    await sleep(50); // an Enter that waited in the terminal while the card was drawn does not count
     stdin.write("\r"); // ONE Enter answers the trust card …
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
     // … and setup comes next, one card at a time.

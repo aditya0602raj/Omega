@@ -55,6 +55,11 @@ const ENTER = "\r";
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 /** Ink attaches its stdin listener on mount — a chunk written before that is dropped on the floor. */
 const SETTLE = 50;
+/** Hands `keys` on when Ink does: a key that waited in a real terminal is read three turns after the card was drawn. */
+async function pressWaiting(stdin: { write(key: string): void }, keys: readonly string[]): Promise<void> {
+  for (let turn = 0; turn < 3; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  for (const key of keys) stdin.write(key);
+}
 
 /** A frame as one line of words: no colour codes, no card border, whitespace collapsed (the pill row). */
 const plain = (text: string): string =>
@@ -336,6 +341,19 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
 
   // T4 — the gesture that used to approve by accident. A bare Enter is what a user produces when they
   // finish typing a message, so it must land on the recoverable side.
+  it.each([[["\r"]], [["\u001b[B", "\u001b[A", "\r"]]])("%j pressed before the card was drawn does not even deny; an Enter after it does", async (keys) => {
+    const onDecide = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />
+    );
+    await pressWaiting(stdin, keys);
+    await sleep(SETTLE);
+    expect(onDecide).not.toHaveBeenCalled();
+    expect((lastFrame() ?? "").replace(/[\s│║]+/gu, " ")).toContain("nothing decided yet: this card just opened");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
+  });
+
   it("a bare Enter with no navigation denies rather than approving", async () => {
     const onDecide = vi.fn();
     const { stdin } = render(
@@ -1700,6 +1718,8 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
     expect(approvalAction("", { return: true }, 1, opts, false, undefined, { ...armed, keyHeld: true }, true).kind).toBe("refuse");
     expect(approvalAction("", { return: true }, 1, opts, false, undefined, afterText, true)).toEqual({ kind: "decide", decision: "once" });
     expect(approvalAction("", { return: true }, 0, opts, false, undefined, early, false)).toEqual({ kind: "decide", decision: "deny" });
+    expect(approvalAction("", { return: true }, 0, opts, false, undefined, { ...early, undrawn: true }, true).kind).toBe("refuse");
+    expect(approvalAction("", { escape: true }, 0, opts, false, undefined, { ...early, undrawn: true }, true)).toEqual({ kind: "decide", decision: "deny" });
     // …and the typing barrier still outranks everything.
     expect(approvalAction("", { return: true }, 1, opts, true, undefined, armed, true).kind).toBe("refuse");
   });
