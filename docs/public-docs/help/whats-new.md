@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3383-3384`
-- `packages/memory/src/stores/memory.ts:3456-3466`
+- `packages/memory/src/stores/memory.ts:2391-2392`
+- `packages/memory/src/stores/memory.ts:2464-2474`
 
 </details>
 

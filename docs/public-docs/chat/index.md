@@ -95,7 +95,7 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--memory-store <path>` | path | `.omega/chat-memory.json` | Where governed memory for this project is kept |
 | `--session-store <path>` | path | records in `.omega/chat-sessions.v2/` | Where session transcripts are kept; the records go in a directory beside the path, named `<path without .json>.v2/` |
 | `--orchestration-scripts`, `--no-orchestration-scripts` | flag | off | Enable or disable experimental JavaScript orchestration scripts. The off switch wins. [Turn it on and check it](orchestration-script-runs.md#turn-it-on-and-check-it) gives both launch commands, the `/scripts list --json` check and recovery steps |
-| `--json` | flag | off | Line mode that prints one JSON record per turn or slash command. In a turn's `toolResults`, a shell command has its `exitCode` |
+| `--json` | flag | off | Line mode that prints one JSON record per turn or slash command. In a turn's `toolResults`, a shell command has its `exitCode`. A turn's `events` hold every model event, raw provider chunks too, so a long turn makes a long line; `--json --events` prints short lines without them |
 | `--no-tui`, `--classic` | flag | off | Line mode that prints text for people |
 | `--plain` | flag | on unless the session is interactive | Print text without Markdown or syntax rendering; formatting does not bypass the answer check |
 | `--tui`, `--fullscreen`, `--demo` | flag | full-screen when stdin is a terminal | Force the full-screen interface, run it in the terminal's alternate screen, or open it on a scripted offline session to look around |
@@ -383,7 +383,7 @@ export function backendArgs(live = process.env.OMEGA_LIVE_MODEL): string[] {
 - **(2)** Slash commands work as they do when typed, and each prints one record keyed by its name: `delegate`, `taskTree`, `tasks`, `rewind`, `compact` and the rest.
 - **(3)** With no `OMEGA_LIVE_MODEL`, the helper uses the offline `echo` backend.
 
-A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `sessionId`, `runId`, `traceId` and a `workflow` receipt that says which route answered and why, and `memoriesMasked` when the turn's memory writes masked personal data: each write's fields and kinds, not its values. Its `events` hold every model event of the turn, raw provider chunks too, so a long turn makes a long line; `--json --events` prints short lines without them. Use `--json` in CI to check a repository with the agent or build your own front end.
+A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `sessionId`, `runId`, `traceId` and a `workflow` receipt that says which route answered and why, and `memoriesMasked` when the turn's memory writes masked personal data: each write's fields and kinds, not its values. Use `--json` in CI to check a repository with the agent or build your own front end.
 
 <details><summary>Source</summary>
 

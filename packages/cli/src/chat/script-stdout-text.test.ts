@@ -70,7 +70,12 @@ describe("a failed turn", () => {
   // The message, the fix 1.9.0 printed for it, and what a later version knows better.
   for (const [name, message, fix, better] of [
     ["an answer cut on every try", CUT, again, `run \`${RESUME} "continue"\``],
-    ["a prompt that is too long", "400 prompt is too long", again, "is longer than the model can read"],
+    [
+      "a prompt that is too long",
+      "400 prompt is too long",
+      again,
+      "is longer than the model can read",
+    ],
     [
       "a model the account cannot use",
       "400 The 'm1' model is not supported when using this account",
