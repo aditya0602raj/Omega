@@ -17,17 +17,28 @@ const seen = vi.hoisted(() => ({
   app: undefined as unknown,
   load: () => {},
   atSessionReady: () => {},
+  aboveScreen: [] as string[],
+  writeAboveScreen: (text: string) => void seen.aboveScreen.push(text),
 }));
 
-vi.mock("ink", async (original) => ({
-  ...(await original<typeof import("ink")>()),
-  render: (screen: unknown) => {
-    seen.screen = screen;
-    return { waitUntilExit: async () => {}, unmount: () => {} };
-  },
-}));
+vi.mock("ink", async (original) => {
+  const ink = await original<typeof import("ink")>();
+  return {
+    ...ink,
+    // Ink prints what goes through this `write` above its screen and draws the screen again below it.
+    useStdout: () => ({ ...ink.useStdout(), write: seen.writeAboveScreen }),
+    render: (screen: unknown) => {
+      seen.screen = screen;
+      return { waitUntilExit: async () => {}, unmount: () => {} };
+    },
+  };
+});
 vi.mock("../../chat-command/update-notice.js", () => ({
-  maybeShowChatUpdateNotice: async () => {},
+  maybeShowChatUpdateNotice: async (
+    _args: unknown,
+    _io: unknown,
+    writeAboveScreen: (text: string) => void,
+  ) => writeAboveScreen("A new version is out.\n"),
 }));
 vi.mock("./load-app.js", async (original) => ({
   ...(await original<typeof import("./load-app.js")>()),
@@ -66,6 +77,7 @@ afterEach(() => {
   process.exitCode = exitCode;
   seen.app = undefined;
   seen.atSessionReady = () => {};
+  seen.aboveScreen.length = 0;
 });
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
@@ -112,6 +124,16 @@ describe("what was typed at the first chat screen when the app replaces it", () 
     seen.load();
     await settle();
     expect((seen.app as AppProps).initialDraft).toBe("hello");
+    unmount();
+  });
+});
+
+describe("the update notice at the first chat screen", () => {
+  it("is written by the screen itself, above what it shows", async () => {
+    const { unmount } = await firstScreen();
+    seen.load();
+    await settle();
+    expect(seen.aboveScreen).toEqual(["A new version is out.\n"]);
     unmount();
   });
 });
