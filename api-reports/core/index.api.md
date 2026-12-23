@@ -16745,6 +16745,9 @@ export function checkAgentDeploymentTarget(target: AgentDeploymentTarget, option
 // @public
 export function checkAskAgentHandleStore(createStore: () => AskAgentHandleStore | Promise<AskAgentHandleStore>): Promise<void>;
 
+// @internal
+export function checkedInputSchema(tool: ToolDefinition): JsonObject;
+
 // @public
 export function checkedWorkflowPruneKeep(value: unknown): number;
 
