@@ -137,6 +137,46 @@ describe.runIf(LINUX)("what a link may not hide for good", () => {
     // A later session elsewhere sees the project.
     expect((await session({ root: path.join(home, "dotfiles") })).hidden).not.toContain(work);
   });
+  it.each([
+    ..."/etc /var /run /tmp /opt /mnt /srv /media /home /var/tmp /var/lib".split(" "),
+    ..."/run/user /run/dbus /usr/lib /dev".split(" "),
+    `/run/user/${process.getuid?.()}`,
+    `/run/user/${process.getuid?.()}/gnupg`,
+    path.dirname(process.execPath),
+  ])("%s, neither when a link leads there nor by a line in the list", async (target) => {
+    unlink();
+    symlinkSync(target, path.join(home, ".aws"));
+    await session();
+    expect(existsSync(list)).toBe(false);
+    rmSync(path.join(home, ".aws"));
+    mkdirSync(path.dirname(list));
+    // Also under another name.
+    symlinkSync(target, path.join(home, "alias"));
+    writeFileSync(list, `${JSON.stringify(target)}\n${JSON.stringify(path.join(home, "alias"))}\n`);
+    expect((await session()).hidden).toEqual([path.join(home, ".omega")]);
+  });
+  it("Omega's own folder or one above it, wherever it is", async () => {
+    unlink();
+    process.env.HOME = home;
+    process.env.OMEGA_HOME = path.join(base, "omega/own");
+    mkdirSync(process.env.OMEGA_HOME, { recursive: true });
+    symlinkSync(path.join(base, "omega"), path.join(home, ".aws"));
+    await session({ homeDirectories: undefined });
+    expect(existsSync(path.join(base, "omega/own/linked-credential-stores.jsonl"))).toBe(false);
+  });
+  it("the program that Omega runs in", async () => {
+    unlink();
+    const before = process.execPath;
+    try {
+      process.execPath = path.join(home, "tools/node");
+      mkdirSync(path.join(home, "tools"));
+      symlinkSync("tools", path.join(home, ".aws"));
+      await session();
+      expect(existsSync(list)).toBe(false);
+    } finally {
+      process.execPath = before;
+    }
+  });
   it("nor does a line in the list", async () => {
     mkdirSync(path.dirname(list));
     writeFileSync(
@@ -159,6 +199,23 @@ describe.runIf(LINUX)("what a link may not hide for good", () => {
   });
 });
 describe.runIf(LINUX)("a list that cannot be used stops no command", () => {
+  it.skipIf(ROOT_USER)(
+    "a closed folder above it: that folder is named, to be hidden as a whole",
+    async () => {
+      await session();
+      const folder = path.dirname(list);
+      chmodSync(folder, 0o000);
+      const { linuxLinkedStores } = await import("./sandbox-linux-linked-stores.js");
+      const found = linuxLinkedStores({
+        homes: [home],
+        stores: [],
+        folder,
+        root: work,
+        remember: true,
+      });
+      expect(found).toEqual({ places: [], closed: { folder, own: true } });
+    },
+  );
   const other = (): string => path.join(home, "dotfiles/aws");
   const linkOther = (): void => {
     mkdirSync(other());
@@ -274,6 +331,26 @@ describe.runIf(LIVE)(
       const second = await command("cat dotfiles/gcloud/creds; echo done");
       expect(second).toContain("done");
       expect(second).not.toContain("KEPT-APART");
+    });
+    it("no line in the list stops a command", async () => {
+      const apart = mkdtempSync("/tmp/omega-linked-apart-");
+      try {
+        mkdirSync(path.dirname(list));
+        const uid = process.getuid?.();
+        const places = [
+          "/run/dbus",
+          "/var/run/dbus",
+          "/run/user",
+          `/run/user/${uid}`,
+          `/run/user/${uid}/gnupg`,
+        ];
+        for (const place of [...places, "/run/dbus/system_bus_socket", "/var/run", "/tmp", apart]) {
+          writeFileSync(list, `${JSON.stringify(place)}\n`);
+          expect(await command("echo ran"), place).toBe("ran\n");
+        }
+      } finally {
+        rmSync(apart, { recursive: true });
+      }
     });
   },
 );

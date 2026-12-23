@@ -363,7 +363,7 @@ function linkedStoreRows(mountNamespace: SandboxMountNamespaceReport | null): st
   const shown = (value: string): string => value.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?");
   const file = shown(linked.file);
   return [
-    ...linked.unlinked.map((place) => `    hidden from chat's shell: ${shown(place)} (a credential store was found there through a link that is gone now; to show it again, delete the line ${shown(JSON.stringify(place))} from ${file})`),
+    ...linked.unlinked.map((place) => `    hidden from chat's shell: ${shown(place)} (a credential store was found there through a link that is gone now; to show it again, close your open chats and delete the line ${shown(JSON.stringify(place))} from ${file})`),
     ...(linked.problem === undefined ? [] : [`    credential stores behind links: ${file} ${linked.problem}, so one whose link is removed may be readable in a later session (commands still run)`])
   ];
 }

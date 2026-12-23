@@ -85,11 +85,14 @@ function quoted(target: string): string {
 
 /** The refusal when it cannot be found out what is at a path that may have to be hidden. */
 export class LinuxPathUnsettledError extends Error {
+  /** Whether permissions were the reason, which may be another command's doing; else the file system did not answer. */
+  readonly permissions: boolean;
   constructor(target: string, code: unknown) {
     super(
       `Sandbox command is refused: Omega could not find out what is at a path that it may have to hide. If another command is changing the permissions on the way there, try again when it has ended. Cause: ${String(code)} for ${quoted(target)}.`,
     );
     this.name = "LinuxPathUnsettledError";
+    this.permissions = isPermissionError({ code });
   }
 }
 

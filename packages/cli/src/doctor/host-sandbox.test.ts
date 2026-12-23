@@ -197,7 +197,7 @@ describe("omega doctor sandbox and the credential stores behind links", () => {
   it("names what stays hidden with the line to delete, and what is wrong with the list", () => {
     const shown = rows({ ...MOUNT_HOLDS, linkedStores });
     expect(shown).toContain(
-      `hidden from chat's shell: /h/dot files/a?ws (a credential store was found there through a link that is gone now; to show it again, delete the line "/h/dot files/a\\nws" from ${linkedStores.file})`
+      `hidden from chat's shell: /h/dot files/a?ws (a credential store was found there through a link that is gone now; to show it again, close your open chats and delete the line "/h/dot files/a\\nws" from ${linkedStores.file})`
     );
     expect(shown).toContain(`credential stores behind links: ${linkedStores.file} is full (64 places), so one whose link is removed may be readable in a later session`);
   });

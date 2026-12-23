@@ -17,6 +17,7 @@ import {
 import path from "node:path";
 import {
   isNotThere,
+  LinuxPathUnsettledError,
   linuxStorePlaces,
   lookUntilSettled,
   lookUpLinuxPath,
@@ -40,8 +41,15 @@ const SYSTEM_FOLDERS = [
   "/sys",
   "/dev",
 ];
-/** Folders that are never remembered themselves, though a store below one is. */
-const SHARED_FOLDERS = ["/etc", "/var", "/run", "/tmp", "/var/tmp", "/opt"];
+/**
+ * Folders that are never remembered themselves, nor one above them, though a store below one is. `/run/dbus` and each user's
+ * `gnupg` folder are covered whole for the sockets in them: a place there or above would stop every command.
+ */
+const SHARED_FOLDERS = [
+  ..."/etc /var /run /tmp /opt /mnt /srv /media /snap /home".split(" "),
+  ..."/var/tmp /var/lib /run/dbus".split(" "),
+];
+const USER_RUNTIME_FOLDER = /^\/run\/user(?:\/[^/]+(?:\/gnupg)?)?$/u;
 function contains(outer: string, inner: string): boolean {
   return (
     inner === outer || inner.startsWith(outer.endsWith(path.sep) ? outer : `${outer}${path.sep}`)
@@ -51,7 +59,7 @@ function contains(outer: string, inner: string): boolean {
 function mayBeRemembered(place: string, keep: readonly string[]): boolean {
   return (
     path.isAbsolute(place) &&
-    path.normalize(place) === place &&
+    !USER_RUNTIME_FOLDER.test(place) &&
     ![path.parse(place).root, process.execPath, ...SHARED_FOLDERS, ...keep].some((entry) =>
       contains(place, entry),
     ) &&
@@ -168,6 +176,17 @@ export interface LinuxLinkedStoresReport {
   readonly unlinked: readonly string[];
   readonly problem?: string;
 }
+/** Whether something is at a place of the list, and may be hidden: where it leads now counts, not only how it is written. */
+function mustBeHidden(place: string, keep: readonly string[]): boolean {
+  try {
+    const at = lookUpLinuxPath(place);
+    return at.real !== undefined ? mayBeRemembered(at.real, keep) : at.closed?.own === true;
+  } catch (error) {
+    // A file system that does not answer, such as a network folder that is gone: the command cannot read it either.
+    if (error instanceof LinuxPathUnsettledError && !error.permissions) return false;
+    throw error;
+  }
+}
 /**
  * The places of the list that must be hidden from the next command, after the ones this process found through a link were added
  * to it (`remember`), and the report. `stores` are the credential stores below each of `homes`; `folder` is Omega's own folder.
@@ -207,10 +226,7 @@ export function linuxLinkedStores(input: {
     if (added.length > 0 && !input.remember && list.exists)
       problem ??= `lacks ${added.length} ${added.length === 1 ? "place" : "places"} that a link leads to now`;
   }
-  const there = list.places.filter((place) => {
-    const at = lookUpLinuxPath(place);
-    return at.real !== undefined || at.closed?.own === true;
-  });
+  const there = list.places.filter((place) => mustBeHidden(place, keep));
   const linked = new Set<string | undefined>();
   if (there.length > 0)
     for (const home of input.homes)
