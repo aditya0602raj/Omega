@@ -35,7 +35,8 @@ const askingBackendCommand = (name: string, argument: string | undefined): Openi
 
 /** Every command of the full-screen chat. A new one does not compile until it is said here what it opens. */
 const OPENS: { readonly [K in Kind]: Rule<K> } = {
-  modelPicker: (action) => (action.query === undefined ? "opens" : "may-ask-secret"),
+  // A model whose provider has no key yet opens the key field.
+  modelPicker: (action) => (action.query === undefined ? "secret" : "may-ask-secret"),
   modelRegistry: "may-ask-secret",
   onboarding: "secret",
   sessions: "opens",
@@ -292,10 +293,10 @@ export interface InputHold {
   readonly add: (again: (() => void) | undefined, text: string) => string | undefined;
   /**
    * The box holds `before`, and `after` with the next piece. True when that is a key that was typed early: then the box
-   * has to be emptied, and this is `active` until the rest of the key has been read. `atCard`: it is typed at a card, so
-   * the command may still ask for it.
+   * has to be emptied, and this is `active` until the rest of the key has been read. `at` a card the command may still
+   * ask for it; a key form asks for one without a command too.
    */
-  readonly refusesKey: (before: string, after: string, atCard?: boolean) => boolean;
+  readonly refusesKey: (before: string, after: string, at?: "card" | "key form") => boolean;
 }
 
 /** Backspace, in the `text` of {@link InputHold.add}. */
@@ -379,9 +380,10 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
   };
   return {
     active: () => opening !== undefined,
-    refusesKey(before, after, atCard = false) {
-      if (opening !== undefined || !(secret || secondEnter)) return false;
-      if (atCard || clock.counting()) early = true;
+    refusesKey(before, after, at) {
+      if (opening !== undefined || !(secret || secondEnter || at === "key form")) return false;
+      if (at === "key form") secret = true;
+      if (at !== undefined || clock.counting()) early = true;
       else if (before.trim() === "") early = false;
       if (!early || !holdsKey(after)) return false;
       opening = "opens";
