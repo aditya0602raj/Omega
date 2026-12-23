@@ -27,6 +27,8 @@ export interface RestartNote {
   readonly draft?: string;
   /** Full access was turned on inside the chat, not at launch, so the new chat starts without it and says so. */
   readonly fullAccessEnded?: boolean;
+  /** Another window saved newer turns in this chat, and the new chat starts from those. */
+  readonly changedElsewhere?: boolean;
   /** The permission mode of the chat it comes from; absent when the launch arguments and settings already say it. */
   readonly mode?: RestartMode;
 }
@@ -78,6 +80,7 @@ export function readRestartNote(
       fromVersion,
       ...(typeof draft === "string" && draft.length > 0 ? { draft } : {}),
       ...(ownField(note, "fullAccessEnded") === true ? { fullAccessEnded: true } : {}),
+      ...(ownField(note, "changedElsewhere") === true ? { changedElsewhere: true } : {}),
       ...(mode !== undefined ? { mode: mode as RestartMode } : {}),
     };
   } catch {

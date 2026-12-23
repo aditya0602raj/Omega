@@ -1,4 +1,4 @@
-import path from "node:path"; import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER } from "./auto-compaction.js"; import { fencedJsonString } from "@omega/memory";
+import { createHash } from "node:crypto"; import path from "node:path"; import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER } from "./auto-compaction.js"; import { fencedJsonString } from "@omega/memory";
 import { parseBackgroundExecutionReceipt, type BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import type {
   AgentSpec,
@@ -435,13 +435,13 @@ export async function persistTranscriptToRecord(
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      await store.update(recordId, {
+      const written = await store.update(recordId, {
         metadata: {
           [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
           ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {})
         }
       });
-      return { saved: true };
+      rememberTranscript(store, written, history); return { saved: true };
     } catch (error) {
       if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {
         const backoffMs = Math.floor((60 * (attempt + 1)) * (0.5 + Math.random()));
@@ -1128,7 +1128,7 @@ export async function createForkedSession(
         ...sessionUserMetadata(userId)
       }
     });
-    return { ok: true, sessionId, durableRunId: record.id, forkedFrom: baseSessionId, turns: countTurns(history) };
+    rememberTranscript(store, record, history); return { ok: true, sessionId, durableRunId: record.id, forkedFrom: baseSessionId, turns: countTurns(history) };
   } catch (error) {
     return {
       ok: false,
@@ -1910,4 +1910,48 @@ function parseFailedTurn(value: unknown): ChatFailedTurnRecord | undefined {
     return undefined;
   }
   return value as ChatFailedTurnRecord;
+}
+
+// Two windows can hold the same chat. Each knows the transcript it last read from or wrote to a record, so it can tell a
+// record another window changed since from its own.
+interface KnownTranscript { readonly mine: string; readonly disk: string }
+const knownTranscripts = new WeakMap<DurableRunStore, Map<string, KnownTranscript>>();
+
+function transcriptDigest(history: readonly Message[]): string {
+  return createHash("sha256").update(JSON.stringify(transcriptMessages(history))).digest("base64");
+}
+
+/** Note that this window's `history` and the stored `record` belong together: it was just loaded from it or written to it. */
+export function rememberTranscript(store: DurableRunStore, record: DurableRunRecord, history: readonly Message[]): void {
+  try {
+    const known = knownTranscripts.get(store) ?? new Map<string, KnownTranscript>();
+    known.set(record.id, { mine: transcriptDigest(history), disk: transcriptDigest(restoreTranscript(record)) });
+    knownTranscripts.set(store, known);
+  } catch {
+    // a store that does not return its record: the chat is saved all the same
+  }
+}
+
+export interface TranscriptHandOffResult extends TranscriptPersistResult {
+  /** Another window changed the record. With `saved`, its version was kept; without, both windows have something new. */
+  readonly changedElsewhere?: boolean;
+}
+
+/**
+ * Save the chat for a start that reads it back from the record (`/restart`). Unlike the save after a turn, it adds
+ * nothing to the chat, so it never writes over what another window saved there since.
+ */
+export async function persistTranscriptForRestart(
+  store: DurableRunStore,
+  recordId: string,
+  history: readonly Message[],
+  usage?: ChatUsageAccounting
+): Promise<TranscriptHandOffResult> {
+  const liveId = resolveLiveChatSessionRecordId(store, recordId);
+  const record = await store.get(liveId);
+  const known = knownTranscripts.get(store)?.get(liveId);
+  if (record !== undefined && transcriptDigest(restoreTranscript(record)) !== known?.disk) {
+    return { saved: known !== undefined && transcriptDigest(history) === known.mine, changedElsewhere: true };
+  }
+  return persistTranscriptToRecord(store, liveId, history, usage);
 }

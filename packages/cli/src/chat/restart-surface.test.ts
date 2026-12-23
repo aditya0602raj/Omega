@@ -133,6 +133,11 @@ describe("/restart", () => {
       "this chat could not be saved (the store is busy). Nothing has changed.",
     ],
     [
+      "another window and this one both have something new",
+      { persistCurrent: async () => ({ saved: false, changedElsewhere: true }) },
+      "To keep both, type /fork and then /restart",
+    ],
+    [
       "saving throws",
       {
         persistCurrent: async () => {
@@ -163,6 +168,16 @@ describe("/restart", () => {
       expect(f.notes()).toEqual([]);
     },
   );
+
+  it("tells the new chat that another window had changed this one", async () => {
+    const f = fixture({ persistCurrent: async () => ({ saved: true, changedElsewhere: true }) });
+    await f.run();
+    const note = readRestartNote({
+      ...f.env,
+      [CHAT_RESTART_ENV]: pendingChatRelaunch()!.restart!.note,
+    });
+    expect(note?.changedElsewhere).toBe(true);
+  });
 
   it("stays open when its note cannot be written", async () => {
     const f = fixture();

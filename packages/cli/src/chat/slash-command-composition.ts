@@ -121,7 +121,7 @@ import {
   nthLatestAssistantMessageText,
   resolveMemoryStorePath
 } from "./agent-runtime.js";
-import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistTranscriptForRestart, persistSessionTitle } from "./session-controls.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
@@ -636,7 +636,7 @@ export function createChatSlashComposition(
     getProfile: () => input.operatorState.permissionProfile,
     getRoute: () => { const route = input.getActiveRoute?.(); return route === undefined ? undefined : { backend: route.backend, model: input.getModel() }; },
     runningTasks: () => input.backgroundRuntime.tasks.filter((task) => task.status === "running").length,
-    persistCurrent: () => persistTranscript(input.sessionStore, input.sessionRecord.id, input.history, input.getChatUsageAccounting?.()),
+    persistCurrent: () => persistTranscriptForRestart(input.sessionStore, input.sessionRecord.id, input.history, input.getChatUsageAccounting?.()),
     ...(io.env !== undefined ? { env: io.env } : {})
   });
   const shareSlashCommand = createShareSlashCommand<ChatSlashContext>({

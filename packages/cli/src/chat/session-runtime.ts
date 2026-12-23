@@ -19,7 +19,7 @@ import {
   renderResumeMarker,
   resolveSessionRecord,
   restoreSessionTitle,
-  restoreTranscript,
+  rememberTranscript, restoreTranscript,
   restoreChatUsageAccounting,
   restoreTuiTurnQueue,
   type ChatUsageAccounting
@@ -125,7 +125,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     ?? openChatSessionStore(options.args, options.workspaceRoot);
   const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
   const restored = restoreTranscript(sessionRecord);
-  const history: Message[] = [...restored];
+  const history: Message[] = [...restored]; rememberTranscript(sessionStore, sessionRecord, history);
   const restoredInputHistory = restored
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")
     .map((message) => message.content);

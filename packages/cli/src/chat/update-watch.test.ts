@@ -202,6 +202,14 @@ describe("what an open chat says about updates", () => {
     },
   );
 
+  it("says after a restart that the chat was changed in another window", () => {
+    const note = { sessionId: "s", fromVersion: "1.9.1", changedElsewhere: true };
+    expect(restartedLine(note, "1.9.2").split("\n")).toEqual([
+      "You are now on Omega 1.9.2 (before: 1.9.1). /changelog shows what changed.",
+      "Another window changed this chat after you opened it here. You now see that newer chat.",
+    ]);
+  });
+
   it("says after a restart which version runs, and that full access ended", () => {
     expect(restartedLine({ sessionId: "s", fromVersion: "1.9.1" }, "1.9.2")).toBe(
       "You are now on Omega 1.9.2 (before: 1.9.1). /changelog shows what changed.",

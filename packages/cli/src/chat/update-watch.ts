@@ -165,7 +165,13 @@ export function restartedLine(note: RestartNote, running: string = RUNNING_VERSI
     running === note.fromVersion
       ? `Restarted. This is still Omega ${running}.`
       : `You are now on Omega ${running} (before: ${note.fromVersion}). /changelog shows what changed.`;
-  return note.fullAccessEnded === true
-    ? `${version}\nFull access is off after a restart. To turn it on: /mode full-access`
-    : version;
+  return [
+    version,
+    ...(note.changedElsewhere === true
+      ? ["Another window changed this chat after you opened it here. You now see that newer chat."]
+      : []),
+    ...(note.fullAccessEnded === true
+      ? ["Full access is off after a restart. To turn it on: /mode full-access"]
+      : []),
+  ].join("\n");
 }

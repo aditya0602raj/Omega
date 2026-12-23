@@ -16,6 +16,7 @@ import { cliVersion } from "../cli-version.js";
 import { requestChatRelaunch } from "./chat-relaunch.js";
 import { FULL_ACCESS_LAUNCH_FLAGS, type ChatPermissionMode } from "./operator-state.js";
 import { restartValue, writeRestartNote, type RestartMode } from "./restart-note.js";
+import type { TranscriptHandOffResult } from "./session-controls.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
@@ -106,7 +107,8 @@ export interface RestartSlashCommandInput {
   /** The provider and model in use. */
   readonly getRoute: () => { readonly backend: string; readonly model: string } | undefined;
   readonly runningTasks: () => number;
-  readonly persistCurrent: () => Promise<{ readonly saved: boolean; readonly warning?: string }>;
+  /** Saves this chat, but never over what another window saved in it since (session-controls.ts). */
+  readonly persistCurrent: () => Promise<TranscriptHandOffResult>;
   /** The command a new start of this install runs; a test names its own. */
   readonly startCommand?: () => string | undefined;
   readonly typedArgs?: () => readonly string[];
@@ -175,10 +177,15 @@ async function runRestart(input: RestartSlashCommandInput): Promise<void> {
   const missing = installedCommandProblem(command);
   if (missing !== undefined)
     return stay("cannot-start", `${missing}. Close this chat and run omega again.`);
-  const saved = await input.persistCurrent().catch((error: unknown) => ({
+  const saved: TranscriptHandOffResult = await input.persistCurrent().catch((error: unknown) => ({
     saved: false,
-    warning: error instanceof Error ? error.message : undefined,
+    ...(error instanceof Error ? { warning: error.message } : {}),
   }));
+  if (!saved.saved && saved.changedElsewhere === true)
+    return stay(
+      "changed-elsewhere",
+      "another window added to this chat, and this window has something that is not saved there. To keep both, type /fork and then /restart: this window goes on as a chat of its own.",
+    );
   if (!saved.saved)
     return stay(
       "not-saved",
@@ -197,6 +204,7 @@ async function runRestart(input: RestartSlashCommandInput): Promise<void> {
       fromVersion: RUNNING_VERSION,
       ...(draft.length > 0 ? { draft } : {}),
       ...(fullAccessEnded ? { fullAccessEnded } : {}),
+      ...(saved.changedElsewhere === true ? { changedElsewhere: true } : {}),
     };
   };
   let name: string;
