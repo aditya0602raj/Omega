@@ -6,7 +6,7 @@ import {
   type OmegaPluginAvailability,
 } from "@omega/core";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
-import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "./plugin-store.js";
+import { omegaCliVersion, pluginIntegrityCheck, pluginRegistryPath, readPluginRegistry } from "./plugin-store.js";
 
 export interface InstalledPluginRow {
   readonly id: string;
@@ -48,13 +48,24 @@ export function installedPluginRows(
   }));
 }
 
-/** The rows of the chat's `/plugins`. The manifest is third-party text, so control characters are removed. */
-function formatInstalledPluginRows(rows: readonly InstalledPluginRow[]): readonly string[] {
-  if (rows.length === 0)
-    return ["no plugins installed · install one with: omega plugins add <dir>"];
-  return rows
+/** The state as the next start will find it. A plugin that this chat started runs on, so "NOT started" would be false about it. */
+const atNextStart = (availability: OmegaPluginAvailability): string =>
+  describeOmegaPluginAvailability(availability).replace("— NOT started:", "— will not start next time:");
+
+/**
+ * The rows of the chat's `/plugins`. The manifest is third-party text, so control characters are removed.
+ * `damage` says why the list, or a part of it, cannot be read: then an empty list does not mean "no plugins".
+ */
+export function formatInstalledPluginRows(rows: readonly InstalledPluginRow[], damage?: { readonly reason: string; readonly file: string }): readonly string[] {
+  const said =
+    damage !== undefined
+      ? [`the plugin list is damaged: ${damage.reason}. A plugin that is missing here will not start next time. File: ${damage.file}`]
+      : rows.length === 0
+        ? ["no plugins installed · install one with: omega plugins add <dir>"]
+        : [];
+  const lines = rows
     .flatMap((row) => [
-      `${row.id}@${row.version} · ${describeOmegaPluginAvailability(row.availability)}`,
+      `${row.id}@${row.version} · ${atNextStart(row.availability)}`,
       `  ${row.name}${row.servers.length > 0 ? ` · servers: ${row.servers.join(", ")}` : ""}`,
       ...(row.commands.length > 0 ? [`  commands: ${row.commands.join(", ")}`] : []),
       ...(row.unsupportedContributions.length > 0
@@ -62,13 +73,20 @@ function formatInstalledPluginRows(rows: readonly InstalledPluginRow[]): readonl
         : []),
     ])
     .map((line) => sanitizeExternalTerminalText(line).replace(/\s*[\r\n]+\s*/gu, " "));
+  return [...said, ...lines, "This is what the next start of the chat loads. What this session loaded: /mcp"];
 }
 
 /** What `/plugins` in chat reports: the rows for --json and their printed lines. */
 export function installedPluginStatus(env: NodeJS.ProcessEnv): {
   readonly rows: readonly InstalledPluginRow[];
   readonly lines: readonly string[];
+  /** Why plugins.json, or a part of it, cannot be read; absent when it can. */
+  readonly damage?: string;
 } {
-  const rows = installedPluginRows(env);
-  return { rows, lines: formatInstalledPluginRows(rows) };
+  let damage: string | undefined;
+  const { plugins } = readPluginRegistry(env, (reason) => {
+    damage = reason;
+  });
+  const rows = installedPluginRows(env, { plugins });
+  return { rows, lines: formatInstalledPluginRows(rows, damage === undefined ? undefined : { reason: damage, file: pluginRegistryPath(env) }), ...(damage !== undefined ? { damage } : {}) };
 }
