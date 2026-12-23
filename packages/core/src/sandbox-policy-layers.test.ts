@@ -137,6 +137,7 @@ describe("policyLayers says what a started program can do on this host", () => {
         );
         expect(await readFile(file, "utf8")).toBe("target");
         got[`${way}, target ${target}`] = `${said}, ${link ? "still the link" : "not the link"}`;
+        vi.unstubAllEnvs();
         await rm(home, { recursive: true, force: true });
       }
     }
