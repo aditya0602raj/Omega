@@ -31,7 +31,7 @@ The live test checks two things with real services: `--backend gateway` answers 
 
 ## Smallest working example
 
-Store an Anthropic key, list stored vendors, run an offline turn, and check the saved default model.
+Store an Anthropic key, list stored vendors, run an offline turn, and check the next chat's model.
 
 <!-- verified-by: examples/docs/chat/ch1/login.test.ts -->
 ```bash
@@ -179,7 +179,7 @@ The settings that choose a backend and its model:
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | string | the key's `project_id`, `global` | The project Vertex AI bills, and its location |
 | `OMEGA_AGENT_LOOP_MODEL` | model id | `gemini-3.5-flash` | The Vertex AI model |
 
-`--backend` and `--model` are per launch. `OMEGA_<VENDOR>_MODEL` changes one vendor's default everywhere, and `.omega/chat.config.json` changes the default for one project. A saved model only applies while you stay on the saved backend: `--backend` with another vendor uses that vendor's default model.
+`--backend` and `--model` are per launch. `OMEGA_<VENDOR>_MODEL` changes one vendor's default everywhere, and `.omega/chat.config.json` changes the default for one project. A saved model only applies while you stay on the saved backend: `--backend` with another vendor uses that vendor's default model. Signing in saves no model, so you get Omega's current default until you pick one. Earlier versions saved their default: once the provider ends it, the next chat uses and saves the current one; while it still works it stays, and an interactive chat offers a new default once if it costs no more.
 
 A key can come from four places, and the chat checks them in a fixed order (next section). Use the environment variable in CI, a key file for one machine, and `omega login` to store it once for every project.
 
@@ -224,14 +224,13 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 | `google` | `gemini-pro` | `gemini-2.5-pro` |
 | `qwen` | `qwen`, `qwen-max` | `qwen-max` |
 | `qwen` | `qwen-plus` | `qwen-plus` |
-| `qwen` | `qwen-turbo` | `qwen-turbo` |
-| `moonshot` | `kimi`, `kimi-k2` | `kimi-k2-0711-preview` |
+| `moonshot` | `kimi`, `kimi-k2` | `kimi-k3.1-pro` |
 | `zai` | `glm`, `glm-4.6` | `glm-4.6` |
 | `zai` | `glm-4.5` | `glm-4.5` |
 | `zai` | `glm-air` | `glm-4.5-air` |
 | `perplexity` | `sonar` | `sonar` |
 | `perplexity` | `sonar-pro` | `sonar-pro` |
-| `perplexity` | `sonar-reasoning` | `sonar-reasoning` |
+| `perplexity` | `sonar-reasoning` | `sonar-reasoning-pro` |
 
 Omega's model-window table assigns Claude Fable 5.1 a 1,000,000-token window when lookup reaches that entry; usable provider-declared input/context limits and an explicit `windowMax` take precedence ([Models with a window of their own](../components/context-engineering-options.md#models-with-a-window-of-their-own)). In the default flagship mode, chat's `alpha-parity-v1` context manager uses the selected provider's live limits and model route. If no usable declared, catalog or family window is found, the fallback is 180,000 tokens. A `/model` switch is reflected on the next assembly, review or window read; a changed token window or resolved model clears derived request-view cuts without rewriting the saved conversation. This sizing does not enable transcript summarization. `omega chat --lean` does not build this context-manager organ ([Long conversations](../components/short-term-memory.md#long-conversations)).
 
@@ -493,7 +492,7 @@ omega setup --answers '{"backend":"ollama","model":"qwen3"}' --apply --check --y
 
 The dry run prints the proposed `.omega/chat.config.json` and its checks; `--apply` writes the file only after the required checks pass. From then on, `omega chat` in that project uses the saved backend. A `/model` switch typed at a terminal also writes it; one from a pipe or `-p` does not.
 
-First full-screen launch in an unconfigured project opens six steps: welcome, sign in, pick AI, connect tools, learn project, done. It stays closed with `--backend`, `--no-onboarding`, `--demo`, usable stored credentials or a prior dismissal. `/getstarted` or `--onboarding` reopens it. `omega doctor` checks setup read-only.
+First full-screen launch in an unconfigured project opens six steps: welcome, sign in, pick AI, connect tools, learn project, done. Its first screen also lists sign-ins of Codex, Claude Code or a GitHub Copilot editor found on this machine; Omega reads one only when you choose its row and press Enter. While this screen is open, a sign-in finished in another window is added as a row. It stays closed with `--backend`, `--no-onboarding`, `--demo`, usable stored credentials or a prior dismissal. `/getstarted` or `--onboarding` reopens it. `omega doctor` checks setup read-only and names a found sign-in that Omega has not used yet by its kind.
 
 <details><summary>Source</summary>
 

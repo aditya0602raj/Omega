@@ -111,7 +111,7 @@
       "packages/cli/src/connect/store.ts:601-606": [{ "text": "/** Whether the store holds a credential Omega can use. */", "sha": "d201fed2db99" }],
       "packages/cli/src/connect/vendor-argument.ts:128-152": [{ "text": "/**", "sha": "0b5045d2b7c1" }],
       "packages/cli/src/connect/vendor-metadata.ts:187-205": [{ "text": "ollama: {", "sha": "c9d85402be4b" }],
-      "packages/cli/src/connect/vendor-metadata.ts:31-394": [{ "text": "export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {", "sha": "2cfbd56e3f64" }],
+      "packages/cli/src/connect/vendor-metadata.ts:31-394": [{ "text": "export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {", "sha": "bcef70b7f41f" }],
       "packages/cli/src/provider-name-refusal.ts:56-71": [{ "text": "/**", "sha": "f7bd008b3a7b" }],
       "packages/cli/src/provider-name-refusal.ts:73-104": [{ "text": "/** The longest name {@link providerNamePassesWordTest} lets a refusal show. */", "sha": "c697ac573bed" }],
       "packages/cli/src/providers/resolve-selection.ts:555-556": [{ "text": "// A subscription login (a Claude subscription, a ChatGPT account) is billed by the account's plan, not per token.", "sha": "7afdb7d47700" }],

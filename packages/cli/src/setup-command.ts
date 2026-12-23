@@ -21,6 +21,7 @@ import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVend
 import { authCommand, loginViaOAuth, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { claudeCodeSubscriptionRoute, replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./chat/claude-code-backend.js";
+import { detectReusableLoginEntries, reusableLoginDetectedNotice, type ReusableLoginEntry } from "./chat/reusable-login.js";
 import { checkCurrentModelPolicy, checkManagedLoginPolicy, loadManagedSettings } from "./chat/managed-settings.js";
 import { defaultOpenBrowser } from "./open-browser.js";
 import {
@@ -254,6 +255,15 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       return 0;
     }
   }
+  const detectedReusables: readonly ReusableLoginEntry[] =
+    interactive && namedVendor === undefined && !claudeCodeConfiguredReady
+      ? detectReusableLoginEntries({
+          ...(env.HOME?.trim() || env.USERPROFILE?.trim() ? { home: env.HOME?.trim() || env.USERPROFILE?.trim() } : {}),
+          ...(env.CODEX_HOME?.trim() ? { codexHome: env.CODEX_HOME.trim() } : {}),
+          ...(env.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: env.CLAUDE_CONFIG_DIR.trim() } : {}),
+          env
+        })
+      : [];
   if (readyLabels.length > 0) {
     const receipt = buildSetupChatOnboardingReceipt({
       ready,
@@ -280,6 +290,9 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     // No allowed backend is configured yet — guide the user through connecting one.
     // (When only policy-blocked backends were detected above, they were already reported.)
     // Keep line count aligned with doc citations.
+    if (detectedReusables.length > 0) {
+      writeOut(io, `${reusableLoginDetectedNotice(detectedReusables[0]!)}. Type "reuse" to use it (or press Enter to skip).\n`);
+    }
     writeOut(io, "No model backend is configured yet. Ways to connect:\n");
     writeOut(io, "  • API key: choose a vendor below and paste a key.\n");
     writeOut(io, "  • Claude subscription (Pro / Max): type `claude oauth` or `claude-code` (runs your local Claude Code CLI — no token stored by Omega), or run `omega login --reuse`.\n");
@@ -316,6 +329,14 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
         chosenRaw = answer;
         break;
       }
+    }
+    if (detectedReusables.length > 0 && /^(?:reuse|y|yes)$/iu.test(chosenRaw)) {
+      const firstReuse = detectedReusables[0]!.vendor;
+      if (firstReuse === "claude-code") {
+        return await runSetupClaudeCode(io, store, env, workspaceRoot, args.includes("--default") || args.includes("--set-default"), args);
+      }
+      const reuseFlag = firstReuse === "github-copilot" ? "--github-copilot" : "--openai";
+      return await authCommand(["login", reuseFlag, "--reuse"], { ...io, env, store, prompt });
     }
     if (chosenRaw.length === 0 || /^(?:skip|none|q|quit)$/iu.test(chosenRaw)) {
       writeOut(io, "Skipped. You can run `omega setup` again any time.\n");
@@ -360,6 +381,23 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       writeOut(io, "No key entered; nothing stored.\n");
       return 1;
     } const postKeyBlocked = (keyless || allowEnterOAuth) ? setupBackendPolicyBlock(env, targetModel, vendor) : undefined; if (postKeyBlocked !== undefined) { writeOut(io, postKeyBlocked); return 1; }
+    const loadedManaged = loadManagedSettings(env);
+    if (loadedManaged.failClosed === true) {
+      (io.stderr ?? io.stdout).write(
+        `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`
+      );
+      return 2;
+    }
+    const attemptOrg = valueAfter(args, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
+    const managedKeyCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+      method: "api-key",
+      provider: vendor,
+      ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+    });
+    if (!managedKeyCheck.allowed) {
+      (io.stderr ?? io.stdout).write(`Login blocked by managed settings: ${managedKeyCheck.reason}\n`);
+      return 2;
+    }
     const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
     if (verification.status === "rejected") {
       const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
@@ -496,7 +534,8 @@ function setupReadyLine(
     || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
     || defaultModelForVendor(vendor, authMode);
   const next = configured ? "omega chat" : `omega chat --backend ${vendor}`;
-  return `Ready. Model: ${model} (change with /model). Next: ${next}\n`;
+  const ended = savedOldDefaultNotice({ config, vendor, requested: undefined, used: model, standard: model, interactive: false, env });
+  return `${ended !== undefined ? `${ended}\n` : ""}Ready. Model: ${model} (change with /model). Next: ${next}\n`;
 }
 
 interface ReadySetupBackend {
@@ -1643,3 +1682,4 @@ function writeHeadlessModelPolicyBlock(
     : `omega setup: ${maskEchoedSpan(policy.reason)} Nothing written.\n`);
   return 1;
 }
+import { savedOldDefaultNotice } from "./chat/default-model-notice.js";

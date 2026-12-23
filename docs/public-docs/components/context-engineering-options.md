@@ -157,6 +157,8 @@ How a row reads its page:
 | `DeepSeek-V2-Lite`, `DeepSeek-V2-Lite-Chat` | 32,000: "Context Length" 32k | [DeepSeek-V2-Lite](https://huggingface.co/deepseek-ai/DeepSeek-V2-Lite) |
 | `claude-fable-5-1`, `anthropic.claude-fable-5-1` | 1,000,000: "Context window 1M tokens" | [Claude models overview](https://platform.claude.com/docs/en/models/overview), which gives the Bedrock id |
 | `claude-fable-5`, `anthropic.claude-fable-5` | 1,000,000: "Context window 1M tokens" | [Claude Fable 5](https://platform.claude.com/docs/en/models/fable-5/overview), which gives the Bedrock id |
+| `sarvam-105b` | 128,000: "128K tokens" | [Sarvam chat completion](https://docs.sarvam.ai/api-reference-docs/chat-completion/overview) |
+| `sarvam-105b-conversations` | 32,000: "32K tokens" | [Sarvam chat completion](https://docs.sarvam.ai/api-reference-docs/chat-completion/overview) |
 
 An OpenAI entry also matches its models' ids with a snapshot date, such as GPT-5 pro's 2025-10-06. The first DeepSeek Coder entry matches an id with `deepseek-coder-` or `deepseek-coder:` before one of its four sizes, such as `ollama:deepseek-coder:6.7b`. The DeepSeek LLM entry does the same with `deepseek-llm` and its 7b and 67b sizes. Any other id its family leaves out, such as an earlier snapshot a page does not give, takes the default.
 
@@ -181,8 +183,8 @@ export async function main() {
   const families = [
     "anthropic:claude-sonnet-4-6",
     "openai:gpt-4o-mini",
-    "xai:grok-4",
-    "deepseek:deepseek-chat"
+    "xai:grok-4.3",
+    "deepseek:deepseek-flash"
   ].map((spec) => modelContextWindow(spec)); // (4)
   return { fromModel: fromModel.window, capped: capped.window, unknown: unknown.window, families };
 }
@@ -192,7 +194,7 @@ export async function main() {
 1. From the catalog: `{ tokens: 1048576, source: "catalog" }`.
 2. `windowMax` wins: `{ tokens: 100000, source: "option" }`.
 3. A model Omega does not know: `{ tokens: 180000, source: "default" }`.
-4. The lookup on its own, each from its family: 200,000, 128,000, 131,072 and 65,536 tokens.
+4. The lookup on its own, each from its family: 200,000, 128,000, 131,072 and 1,000,000 tokens.
 
 <details><summary>Source</summary>
 

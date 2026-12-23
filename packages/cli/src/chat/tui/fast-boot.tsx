@@ -9,8 +9,7 @@ import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-ro
 import { chatPromptArgument, expandBackendModelArgument, separateFlagValues, splitAtPromptText } from "../../chat-command/launch-args.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
-import { DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
-import type { ConnectVendor } from "../../connect/store.js";
+import { CONNECT_VENDORS, DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
 import { useComposerDraft } from "./composer-draft.js";
 import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
@@ -25,6 +24,8 @@ import {
   type TuiTheme,
 } from "./theme.js";
 import { configureInstalledThemes, resolveDesignerTheme } from "./themes.js";
+import { cliVersion } from "../../cli-version.js";
+import { installCrashHook } from "../../telemetry/crash-hook.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { inputTurn, loadChatApp } from "./load-app.js";
@@ -187,10 +188,9 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
         ? (connectCfg["credentials"] as Record<string, unknown>)
         : undefined;
     if (creds !== undefined) {
-      const firstVendor = Object.keys(creds).find(
-        (v): v is ConnectVendor =>
-          v in DEFAULT_MODELS && creds[v] !== undefined && creds[v] !== null,
-      );
+      const saved = CONNECT_VENDORS.filter((v) => creds[v] !== undefined && creds[v] !== null);
+      const last = readJsonSafe(path.join(omegaDir, "chat-model-choice.json"))?.["lastVendor"];
+      const firstVendor = saved.find((v) => v === last) ?? saved[0]; // the order `storedChatChoice` applies
       if (firstVendor !== undefined) {
         backend = firstVendor;
         model = DEFAULT_MODELS[firstVendor];
@@ -714,6 +714,15 @@ export async function tryRunFastChatTui(
     { exitOnCtrlC: false },
   );
   unmountInstance = unmount;
+  // This start never passes through cli-main, which reports an uncaught error for every other command. The sender
+  // loads after the first screen, with the chat's own code that needs it anyway.
+  let crashSender: typeof import("../../telemetry/index.js") | undefined;
+  installCrashHook({ subcommand: "chat", surface: "cli", start: "fast", version: cliVersion(), workspaceRoot: seed.workspaceRoot, sender: () => crashSender });
+  setImmediate(() => {
+    void import("../../telemetry/index.js").then((loaded) => {
+      crashSender = loaded;
+    }).catch(() => undefined);
+  });
 
   let exitCode = 0;
   try {

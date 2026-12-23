@@ -14,7 +14,7 @@ import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, isCodexBackend
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { isCodexSupportedModel } from "../connect/codex-models.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
-import { isUnusedClaudeToken, type ConnectVendor } from "../connect/store.js";
+import { isUnusedClaudeToken, type ConnectCredential, type ConnectVendor } from "../connect/store.js";
 import { profileConnectStore } from "./profiles.js";
 import {
   chatProviderBackendId,
@@ -33,6 +33,7 @@ import {
 } from "./vertex-backend.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatConfig } from "./config.js";
+import { savedOldDefaultNotice } from "./default-model-notice.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
 
@@ -243,7 +244,7 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
-  options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean; readonly chatTurns?: boolean }, // chatTurns: the chat itself asks
+  options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean; /** The chat itself asks. */ readonly chatTurns?: boolean; /** Where one-line notices go in an interactive chat (default: stderr). */ readonly onNotice?: (line: string) => void },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -306,6 +307,13 @@ export async function resolveChatBackend(
 
   const vendor = chatProviderVendor(backend);
   if (vendor !== undefined) {
+    const noticeSavedOldDefault = (used: string, authMode?: ConnectCredential["authMode"]): void => {
+      const notice = savedOldDefaultNotice({
+        config: options?.config, vendor, requested: requestedModel, used, standard: defaultModelForVendor(vendor, authMode),
+        interactive: options?.onNotice !== undefined, env: io.env ?? process.env
+      });
+      if (notice !== undefined) (options?.onNotice ?? writeStderrNotice)(notice);
+    };
     // W3-14 — resolve the model credential from the ACTIVE profile's isolated store. For the default
     // profile this is the base connect store (unchanged); for a named tenant it is that tenant's own
     // `connect.json`, so one profile's run can never pick up another profile's key.
@@ -358,10 +366,12 @@ export async function resolveChatBackend(
       );
       const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, { ...stallOptions, ...modelRetryOption(resolveExplicitMaxRetries(args), env) });
       if (oneKeyProvider !== undefined) {
+        noticeSavedOldDefault(effectiveModel);
         return { ok: true, provider: oneKeyProvider, model: effectiveModel, resolvedCredentialVendor: vendor };
       }
       return { ok: false, message: resolution.reason };
     }
+    noticeSavedOldDefault(resolution.model, resolution.authMode);
     return { ok: true, provider: resolution.provider, model: resolution.model, resolvedCredentialVendor: vendor };
   }
 

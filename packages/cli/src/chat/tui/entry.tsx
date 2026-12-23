@@ -6,7 +6,7 @@ import { stopStartupProgress } from "../../startup-progress.js"; import { isRead
 import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
-import { getTelemetryClient } from "../../telemetry/index.js";
+import { getTelemetryClient, reportUnhandledRejection } from "../../telemetry/index.js";
 import { formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
@@ -37,12 +37,8 @@ import {
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
 import { ciEnvironment } from "../directory-trust-line-card.js";
 import { detectProviders } from "../onboarding-wizard.js";
-import { profileConnectStore } from "../profiles.js";
-import { vertexCredentialPresent } from "../vertex-backend.js";
-import { loadGatewayAuth } from "../../gateway-auth-store.js";
 import { requestIdeBridgeApproval } from "../../ide-command.js";
-import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
-import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
+import { defaultModelForVendor, VENDOR_PROFILES, vendorForBackend } from "../../connect/backend.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import { chatLaunchWorkspaceRoot } from "../workspace-root.js";
 import {
@@ -506,9 +502,9 @@ interface TuiRejectionProcess {
  */
 export function installTuiUnhandledRejectionHandler(
   processRef: TuiRejectionProcess = process,
-  write: (line: string) => void = (line) => { process.stderr.write(line); },
+  write: (line: string) => void = (line) => { process.stderr.write(line); }, report: (reason: unknown) => void = reportUnhandledRejection,
 ): () => void {
-  const listener = (reason: unknown): void => {
+  const listener = (reason: unknown): void => { report(reason);
     try {
       write(`${formatTuiRenderCrash(reason)}\n`);
     } catch {
@@ -662,7 +658,7 @@ export async function prepareChatTuiLaunch(
   const managedDaemonConfigured = !demo && remoteWorkspace === undefined && hasManagedTuiDaemonConfiguration(args, managedEnv);
   const managedConfig = demo || remoteWorkspace !== undefined ? undefined : resolveManagedTuiDaemon(args, managedEnv);
   const managedBearer = managedConfig === undefined ? undefined : readManagedTuiBearer(managedEnv);
-  const { managedClient, connectConfig } = await loadTuiLaunchPrerequisites(
+  const { managedClient, connectConfig: savedVendors } = await loadTuiLaunchPrerequisites(
     () => createManagedTuiClientForHealthyEndpoint(
       managedConfig,
       managedBearer,
@@ -670,44 +666,32 @@ export async function prepareChatTuiLaunch(
     ),
     () => demo
       ? Promise.resolve(undefined)
-      : profileConnectStore(managedEnv).load().catch(() => undefined),
+      : storedChatVendors(managedEnv),
   );
   // A prior machine-wide login (a usable stored credential in ~/.omega/connect.json) means the user is
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
   // stored provider when neither `--backend` nor `config.json` specifies one (Day-0 `omega setup` /
   // `omega login` -> `omega chat` must never fall back to offline `echo` + `offline echo — /login`).
+  // `storedChatChoice` picks among several the one used last, the same one line mode picks, and the
+  // chat's first line says which. A chat somewhere else (a remote workspace, a managed daemon) keeps
+  // the model of that place.
   let globalCredentialStored = false;
-  let storedDefaultVendor: ConnectVendor | undefined;
-  let storedDefaultModel: string | undefined;
-  if (connectConfig !== undefined) {
-    globalCredentialStored = hasUsableStoredCredential(connectConfig);
-    if (globalCredentialStored) {
-      const firstVendor = CONNECT_VENDORS.find((v) => {
-        const cred = connectConfig.credentials[v];
-        return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
-      });
-      if (firstVendor !== undefined) {
-        storedDefaultVendor = firstVendor;
-        storedDefaultModel = defaultModelForVendor(firstVendor, connectConfig.credentials[firstVendor]?.authMode);
-      }
+  let storedChoice: StoredChatChoice | undefined;
+  if (savedVendors !== undefined) {
+    globalCredentialStored = savedVendors.size > 0;
+    // A provider named without a model runs on its default: show that, not the "echo" placeholder.
+    const named = remoteWorkspace === undefined ? vendorForBackend(backend) : undefined;
+    if (named !== undefined && valueAfter(cfgArgs, "--model") === undefined) {
+      model = managedEnv[VENDOR_PROFILES[named].modelEnv]?.trim() || defaultModelForVendor(named, savedVendors.get(named));
+    }
+    if (remoteWorkspace === undefined && !managedDaemonConfigured) {
+      storedChoice = await storedChatChoice(cfgArgs, managedEnv);
     }
   }
-  const hasExplicitOrAutoRoute =
-    backend !== undefined ||
-    valueAfter(cfgArgs, "--model") !== undefined ||
-    loadGatewayAuth(managedEnv) !== undefined ||
-    vertexCredentialPresent(managedEnv) ||
-    Boolean(managedEnv.OMEGA_CHAT_LIVE?.trim());
-  if (
-    !demo &&
-    remoteWorkspace === undefined &&
-    !managedDaemonConfigured &&
-    !hasExplicitOrAutoRoute &&
-    storedDefaultVendor !== undefined
-  ) {
-    backend = storedDefaultVendor;
-    model = storedDefaultModel ?? "echo";
-    cfgArgs.push("--backend", storedDefaultVendor);
+  if (storedChoice !== undefined) {
+    backend = storedChoice.vendor;
+    model = defaultModelForVendor(storedChoice.vendor, storedChoice.authMode);
+    cfgArgs.push("--backend", storedChoice.vendor);
   }
   const onboarding = shouldOnboard(
     args,
@@ -822,7 +806,7 @@ export async function prepareChatTuiLaunch(
           )
     : createLiveTuiController({
         io: controllerIo,
-        args: cfgArgs,
+        args: cfgArgs, ...(storedChoice !== undefined ? { storedChoice } : {}),
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
           ? { onLifecycleEvent: (event: LiveControllerLifecycleEvent) => {
@@ -929,7 +913,7 @@ export async function prepareChatTuiLaunch(
       controller,
       initialStatus,
       theme: launchTheme,
-      onboarding,
+      onboarding, fromTerminal: true,
       // First run with nothing to talk to: the login menu opens by itself once trust is answered.
       ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
         ? { autoOpenLoginMenu: true }
@@ -1106,7 +1090,7 @@ function launchAutoOpensLoginMenu(input: {
   let reusableLoginDetected = true;
   try {
     providerConfigured = detectProviders(input.env).some((provider) => provider.configured);
-    reusableLoginDetected = detectReusableLogins().some((reuse) => authMenuOffers({ reuse }));
+    reusableLoginDetected = foundLoginOnLaunch(input.env);
   } catch {
     // A failed read must never open a menu over a setup that could have used it: stay closed.
   }
@@ -1126,8 +1110,7 @@ function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { read
 }
 
 // Imported last (imports are hoisted) so the cited line numbers above keep their place.
-import { detectReusableLogins } from "../reusable-login.js";
-import { authMenuOffers } from "./auth-menu-offers.js";
+import { foundLoginOnLaunch } from "./found-login-rows.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
@@ -1149,3 +1132,4 @@ function whenTerminalIsGone(input: TuiLifecycleInput, hangUp: () => void): () =>
     input.removeListener?.("error", onError);
   };
 }
+import { storedChatChoice, storedChatVendors, type StoredChatChoice } from "../unnamed-model.js";
