@@ -21,6 +21,7 @@ import {
 } from "../managed-settings.js";
 import { resolveChatStartupRuntime } from "../startup-runtime.js";
 import { createLiveTuiController } from "./live-controller.js";
+import { VENDOR_PROFILES } from "../../connect/backend.js";
 import type { ChatTuiController, TuiEventHandlers } from "./types.js";
 
 /**
@@ -28,7 +29,8 @@ import type { ChatTuiController, TuiEventHandlers } from "./types.js";
  * the session came to use it: a flag, a saved config, `--model auto`, a second model, or provider setup. Every
  * request goes to a stub, so `sent` is the proof: `host|model` for each call that would have left the machine.
  */
-const SLASH_MODEL = "meta-llama/Llama-3.3-70B-Instruct-Turbo"; // Together's default
+const SLASH_MODEL = "meta-llama/Llama-3.3-70B-Instruct-Turbo"; // a model Together serves
+const TOGETHER_DEFAULT = VENDOR_PROFILES.together.defaultModel;
 const deny = (...denylist: string[]) => ({ models: { denylist } });
 const allow = (...allowlist: string[]) => ({ models: { allowlist } });
 
@@ -260,7 +262,7 @@ describe("chat startup names the provider the session sends to", () => {
       ["--backend", "together"],
       undefined,
       "together",
-      `api.together.xyz|${SLASH_MODEL}`,
+      `api.together.xyz|${TOGETHER_DEFAULT}`,
     ],
     [
       "a --model together/... route",
@@ -436,18 +438,18 @@ describe("a model other than the one the chat started on", () => {
   it("auto model keeps the current model when its pick is denied", async () => {
     const prompt =
       "fix the race condition in the scheduler, refactor the module and prove it with tests";
-    const keys = { GROQ_API_KEY: "groq-stub", DEEPSEEK_API_KEY: "deepseek-stub" };
+    const keys = { DEEPSEEK_API_KEY: "deepseek-stub", XAI_API_KEY: "xai-stub" };
     const free = world({}, keys);
     await free.line(["--model", "auto"], undefined, prompt);
     const pick = free.sent.at(-1)!;
-    expect(pick).toContain("api.deepseek.com|"); // the turn moved away from the model the chat started on
+    expect(pick).toContain("api.x.ai|"); // the turn moved away from the model the chat started on
 
-    const chat = world(deny("deepseek/*"), keys);
+    const chat = world(deny("xai/*"), keys);
     const turn = await chat.line(["--model", "auto"], undefined, prompt);
     expect(turn.code).toBe(0);
     expect(turn.out).toContain("(kept ");
     expect(chat.sent.length).toBeGreaterThan(0);
-    expect(chat.sent.filter((request) => request.startsWith("api.deepseek.com"))).toEqual([]);
+    expect(chat.sent.filter((request) => request.startsWith("api.x.ai"))).toEqual([]);
   }, 60_000);
 
   it("the second model of a one-shot run is not called when the policy refuses it", async () => {
@@ -512,7 +514,7 @@ describe("choosing a provider saves nothing the policy refuses", () => {
     const chat = world(allow("corp/*", "together/*"));
     const typed = await chat.line(["--backend", "corp"], ["/getstarted use together", "/exit"]);
     expect(typed.out).toContain("ready to use");
-    expect(chat.project()).toMatchObject({ backend: "together", model: SLASH_MODEL });
+    expect(chat.project()).toMatchObject({ backend: "together", model: TOGETHER_DEFAULT });
   }, 60_000);
 
   it("/getstarted use checks the model that was named, not the provider's default", async () => {
@@ -1097,7 +1099,7 @@ describe("provider-switch refusals name the managed policy", () => {
       readFileSync(path.join(wNoPolicy.env.OMEGA_HOME!, "config.json"), "utf8"),
     ) as { backend?: string; model?: string };
     expect(userCfg.backend).toBe("together");
-    expect(userCfg.model).toBe(SLASH_MODEL);
+    expect(userCfg.model).toBe(TOGETHER_DEFAULT);
 
     // 3. With no managed policy, headless --answers preserves typed aliases/shorthands and OMEGA_ANTHROPIC_MODEL=opus prints Ready. Model: opus.
     const wAnswers = world(
@@ -1249,7 +1251,7 @@ describe("each way to a model reads the policy at that moment", () => {
     async (_name, policy) => {
       const { out, models } = await lineSwitch("together", "other-model", policy);
       expect(out).toMatch(blocked);
-      expect(models).toContain(SLASH_MODEL);
+      expect(models).toContain(TOGETHER_DEFAULT);
       expect(models).not.toContain("other-model");
     },
     60_000,
