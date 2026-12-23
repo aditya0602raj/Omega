@@ -206,6 +206,7 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
       ["--demo", "--fullscreen", "--plain", "--no-onboarding", "--workspace", workspace],
       ["--backend", "openai", "--model", "gpt-5", "--workspace", workspace],
       ["--model", "openai:gpt-5", "--workspace", workspace],
+      ["--backend=openai", "--model=gpt-5", `--workspace=${workspace}`],
     ]) {
       const handled = await tryRunFastChatTui(args, {
         env,
@@ -222,7 +223,9 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
     }
 
     expect(commandOwnsProcess()).toBe(true);
-    expect(notices).toHaveLength(4);
+    expect(notices).toHaveLength(5);
+    expect(launches[4]).toEqual(launches[2]);
+    expect(notices[4]).toEqual(notices[2]);
     expect(notices[0]?.workspaceRoot).toBe(path.resolve(workspace));
     expect(launches[3]).toContain("--backend");
     expect(launches[3]).toContain("openai");

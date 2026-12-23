@@ -6,7 +6,7 @@ import { Box, render, Text, useInput, useStdout } from "ink";
 import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
-import { chatPromptArgument, expandBackendModelArgument } from "../../chat-command/launch-args.js";
+import { chatPromptArgument, expandBackendModelArgument, separateFlagValues } from "../../chat-command/launch-args.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
@@ -536,9 +536,10 @@ function BootableChatRoot({
  * Returns `true` when handled (setting `process.exitCode`), or `false` to fall back to `cli-main.js`.
  */
 export async function tryRunFastChatTui(
-  rawArgs: readonly string[],
+  typedArgs: readonly string[],
   hooks?: FastBootRuntimeHooks,
 ): Promise<boolean> {
+  const rawArgs = separateFlagValues(typedArgs);
   const env = hooks?.env ?? process.env;
   const stdinIsTty = hooks?.stdinIsTty ?? process.stdin.isTTY === true;
   if (rawArgs.includes("--help") || rawArgs.includes("-h")) return false;

@@ -317,7 +317,9 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
     const flag = separator < 0 ? token : token.slice(0, separator);
     if (!chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS) || flag === "--continue") continue;
     const value = separator < 0 ? args[index + 1] : token.slice(separator + 1);
-    if (value === undefined || value.trim().length === 0 || (separator < 0 && value.startsWith("--"))) {
+    // `--image=--odd.png` and `--attach=` name a file (chatAttachmentArguments); no other flag reads such a value.
+    const missed = value?.startsWith("--") === true && (separator < 0 || (flag !== "--image" && flag !== "--attach"));
+    if (value === undefined || value.trim().length === 0 || missed) {
       if (!missing.includes(flag)) missing.push(flag);
     } else if (separator < 0) {
       index += 1;
