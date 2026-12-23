@@ -399,7 +399,7 @@ import {
   formatImportApplyResult,
   type ImportApplySinks,
 } from "../../import/index.js";
-import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js";
+import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js"; import { scheduleCutOffNotice, scheduleNotSavedNotice } from "../schedule-surface.js"; import { processIsGone } from "../live-sessions.js";
 import { createScheduleSurfaceBeaconWriter } from "../../schedule-daemon.js"; import { upgradeChatMemoryFile } from "../../user-data-migration.js"; import { memoryFileProblem } from "../../memory-file-problem.js"; import { answeredMemoryProblem } from "../memory-command-problem.js";
 import {
   closeSync,
@@ -5413,6 +5413,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           return false;
         },
+        onPersistenceFailure: (reason) => { handlers?.onMessage({ id: `sched-unsaved-${createIdentifierSuffix()}`, role: "system", text: scheduleNotSavedNotice(reason) }); },
         onMonitorStopped: (task, reason) => {
           handlers?.onMessage({ id: `sched-stop-${task.id}-${createIdentifierSuffix()}`, role: "system", text: `⚠ monitor ${task.id} stopped: ${reason}` });
         },
@@ -5421,6 +5422,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     }
     return schedulerService;
   };
+  // A run this window took goes on while its prompt is the running turn or still waits in the queue.
+  const settleScheduledRuns = (): void => schedulerService?.settle(({ prompt }) => (activeTurnOrigin === "scheduled" && activeTurnInput?.trim() === prompt.trim()) || turnQueue.snapshot().items.some((item) => item.input === prompt.trim()));
   // Every schedule is created through here: a command monitor is inspected by the sandbox and, when
   // it needs a person, confirmed on the approval card first (`schedule-monitor-admission.ts`).
   const admitAndSchedule = async (spec: { readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }, origin: MonitorOrigin): Promise<ScheduledTask> => {
@@ -10140,7 +10143,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const markScheduleSurfaceAlive = createScheduleSurfaceBeaconWriter({ workspaceRoot: options.workspaceRoot, surface: "tui", env: options.io.env ?? process.env });
           schedulerTimer = setInterval(() => {
             markScheduleSurfaceAlive(Date.now());
-            try { getScheduler().tick(); } catch { /* a bad task must not crash chat */ }
+            try {
+              settleScheduledRuns();
+              for (const task of getScheduler().cutOff(processIsGone)) h.onMessage({ id: `sched-cut-off-${createIdentifierSuffix()}`, role: "system", text: scheduleCutOffNotice(task) });
+              getScheduler().tick();
+            } catch { /* a bad task must not crash chat */ }
             void getScheduler().tickMonitors().catch(() => undefined); // monitor probes are async + best-effort
           }, 2_000);
           if (typeof schedulerTimer.unref === "function") schedulerTimer.unref(); // don't keep the process alive
@@ -14117,7 +14124,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             } else {
               h.onStatus({ busy: false, statusLabel: attachmentHeld ? "attachment failed" : "failed", ...operatorFields, ...contextFields });
             }
-            activeTurnOrigin = undefined;
+            activeTurnOrigin = undefined; settleScheduledRuns();
             scheduledTurnCycleNoticeShown = false;
           }
           // ── after the frame: nothing below can hold the composer ────────────────────────────────
@@ -14767,7 +14774,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       turnEpoch += 1;
       modelTurnActive = false;
       activeAutomaticTurnEffort = undefined;
-      activeTurnOrigin = undefined;
+      activeTurnOrigin = undefined; settleScheduledRuns();
       scheduledTurnCycleNoticeShown = false;
       if (!strictTaskToolCap) activeTurnToolCallBudget = undefined;
       turnToolCalls = 0;
@@ -16269,6 +16276,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         : { ok: false, note: `process ${pid} had already exited — nothing to kill.` };
     },
 
+    endScheduledRuns() {
+      schedulerService?.settle(() => false);
+    },
     fireSchedulerEvent(name: string) {
       return getScheduler().fireEvent(name);
     },

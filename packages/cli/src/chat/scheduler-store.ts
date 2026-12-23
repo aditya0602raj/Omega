@@ -3,9 +3,9 @@
  * single JSON array at `<workspaceRoot>/.omega/scheduled-tasks.json`, matching the chat-memory store convention.
  * Only a missing file reads as empty; a corrupt one is quarantined as <file>.corrupt-<ts> (data kept) and recorded on lastCorruption.
  */
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { CorruptStoreFileError, readJsonFileOrQuarantine, writeFileAtomicSync } from "@omega/core";
+import { CorruptStoreFileError, readJsonFileOrQuarantine, withFileLockSync, writeFileAtomicSync } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { InMemoryScheduledTaskStore, type ScheduledTask, type ScheduledTaskStore } from "./scheduler.js";
 
@@ -53,10 +53,10 @@ export function workspaceScheduledTaskStore(workspaceRoot: string, env?: NodeJS.
   const session = untrustedSessionSchedules.get(key);
   if (session !== undefined) {
     untrustedSessionSchedules.delete(key);
-    const held = file.load();
-    const ids = new Set(held.map((task) => task.id));
-    const carried = session.load().filter((task) => !ids.has(task.id));
-    if (carried.length > 0) file.save([...held, ...carried]);
+    const carried = session.load();
+    try {
+      if (carried.length > 0) file.mutate((held) => [...held, ...carried.filter((task) => !held.some((other) => other.id === task.id))]);
+    } catch { /* not saved */ }
   }
   return file;
 }
@@ -78,13 +78,31 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
     return Array.isArray(parsed) ? (parsed as ScheduledTask[]) : [];
   }
 
+  /** `mutate` for a caller that has nobody to tell: a failed write must not crash the live session. */
   save(tasks: readonly ScheduledTask[]): void {
+    try { this.mutate(() => tasks); } catch { /* not saved */ }
+  }
+
+  mutate(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] {
     try {
-      // A blind overwrite must never destroy a corrupt file: quarantine it first, then write atomically.
-      try { readJsonFileOrQuarantine(this.file); } catch (e) { if (!(e instanceof CorruptStoreFileError)) throw e; }
-      writeFileAtomicSync(this.file, JSON.stringify(tasks, null, 2));
-    } catch {
-      // Persistence is best-effort — a write failure must not crash the live session.
+      mkdirSync(path.dirname(this.file), { recursive: true }); // the lock lies beside the file
+      return withFileLockSync(`${this.file}.lock`, () => {
+        // load() moves a corrupt file aside first, so its bytes are never written over.
+        const held = this.load();
+        const next = change(held);
+        if (next !== held) writeFileAtomicSync(this.file, JSON.stringify(next, null, 2));
+        return next;
+      }, { timeoutMs: 1_000 });
+    } catch (error) {
+      throw new Error(`Omega cannot save .omega/scheduled-tasks.json (${whyNotSaved(error)})`, { cause: error });
     }
   }
+}
+
+function whyNotSaved(error: unknown): string {
+  const { code, message } = error as NodeJS.ErrnoException;
+  if (code === "ENOSPC" || code === "EDQUOT") return "the disk is full";
+  if (code === "EROFS") return "the disk is read-only";
+  if (code === "EACCES" || code === "EPERM") return "no permission to write there";
+  return code ?? (message.startsWith("Timed out") ? "another Omega window is using it" : "it could not be written");
 }

@@ -13,7 +13,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
 import { resolveSavedWorkflowTarget } from "./saved-workflows.js";
 import { workspaceScheduledTaskStore } from "./scheduler-store.js";
-import type { ChatCommandIo } from "./types.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
 const SCHEDULE_PROTOCOL = "omega-chat-schedule-availability/v0";
@@ -65,6 +65,9 @@ export function runLineModeSchedule(
   const store = workspaceScheduledTaskStore(workspaceRoot, env);
   const argv = line.trim().split(/\s+/).slice(1).filter((a) => a !== "--json");
   const reply = (payload: Record<string, unknown>, text: string): string => (json ? `${JSON.stringify({ schedule: payload })}\n` : `${text}\n`);
+  const change = (failure: string, apply: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[], done: string): string => {
+    try { store.mutate(apply); return done; } catch (error) { return reply({ error: `${failure}: ${(error as Error).message}` }, `${failure}: ${(error as Error).message}.`); }
+  };
   const cmd = parseScheduleCommand(argv, now);
   if (cmd.kind === "error") return reply({ error: cmd.message }, cmd.message);
   if (cmd.kind === "list") {
@@ -72,11 +75,9 @@ export function runLineModeSchedule(
     return reply({ tasks }, tasks.length === 0 ? "no scheduled tasks" : tasks.map(describeTask).join("\n"));
   }
   if (cmd.kind === "cancel") {
-    const tasks = store.load();
-    const hit = tasks.find((t) => t.id === cmd.id);
+    const hit = store.load().find((t) => t.id === cmd.id);
     if (hit === undefined) return reply({ error: `no task ${cmd.id}` }, `no task ${cmd.id}. /schedule list shows ids.`);
-    store.save(tasks.map((t) => (t.id === cmd.id ? { ...t, status: "cancelled" as const } : t)));
-    return reply({ cancelled: cmd.id }, `cancelled ${cmd.id}`);
+    return change("not cancelled", (tasks) => tasks.map((t) => (t.id === cmd.id ? { ...t, status: "cancelled" as const } : t)), reply({ cancelled: cmd.id }, `cancelled ${cmd.id}`));
   }
   if (cmd.kind === "fireEvent") {
     return reply({ error: "fire-event is interactive-only" }, "fire-event works in the interactive terminal; in line mode chain tasks with `on-event task:<id> <prompt>`.");
@@ -97,8 +98,17 @@ export function runLineModeSchedule(
   if (!lineModeSupports(task)) {
     return reply({ error: "monitor triggers need the interactive terminal" }, LINE_MODE_SCHEDULE_SCOPE);
   }
-  store.save([...store.load(), task]);
-  return reply({ scheduled: task }, `scheduled ${describeTask(task)}`);
+  return change("not scheduled", (tasks) => [...tasks, task], reply({ scheduled: task }, `scheduled ${describeTask(task)}`));
+}
+
+/** Said once while due tasks are not started because the schedule cannot be saved. */
+export function scheduleNotSavedNotice(reason: string): string {
+  return `⏰ scheduled tasks not started: ${reason}. They start on their own once it can be saved.`;
+}
+
+/** Said once by the next window of a person: this task's window was killed while the task ran or waited for its turn. */
+export function scheduleCutOffNotice(task: ScheduledTask): string {
+  return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} was cut off: its window closed before the run ended. ${task.status === "recurring" ? "Its next run stays as planned" : "It is not run again; schedule it anew if you still need it"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
 }
 
 export function createScheduleSlashCommand<Ctx>(

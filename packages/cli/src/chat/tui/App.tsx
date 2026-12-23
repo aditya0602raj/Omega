@@ -1796,8 +1796,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     };
     if (action === "delete") {
       if (tab === "schedules" && controller.cancelScheduledTask !== undefined) {
-        const cancelled = controller.cancelScheduledTask(item.id);
-        dispatch({ type: "system", text: cancelled ? `cancelled ${item.id}.` : `no scheduled task "${item.id}".` });
+        cancelSchedule(item.id);
       } else if (tab === "sessions" && item.canDelete !== false) {
         commandFor("/delete confirm");
       } else if (tab === "sessions") {
@@ -2491,6 +2490,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
   }, [controller, turnQueue]);
 
+  const cancelSchedule = (id: string, kind = ""): void => {
+    let text: string;
+    try { text = controller.cancelScheduledTask?.(id) === true ? `cancelled ${kind}${id}.` : `no scheduled task "${id}".`; } catch (error) { text = `⚠ ${(error as Error).message}`; }
+    dispatch({ type: "system", text });
+  };
+
   const decideApproval = (request: TuiApprovalRequest, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause): void => {
     approvalSubmission.decide(request, decision, cause);
   };
@@ -2585,7 +2590,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   const exitSession = (): void => {
     cancelBridgedCommands();
-    preserveDraftOnExit();
+    preserveDraftOnExit(); controller.endScheduledRuns?.();
     controller.stop();
     dispatch({ type: "exit" });
   };
@@ -3675,8 +3680,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const killSelectedProcess = (proc: RunningProcess | undefined): void => {
     if (proc === undefined) { return; }
     if (proc.kind === "scheduled" && controller.cancelScheduledTask !== undefined) {
-      controller.cancelScheduledTask(proc.id);
-      dispatch({ type: "system", text: `cancelled scheduled ${proc.id}.` });
+      cancelSchedule(proc.id, "scheduled ");
     } else if (proc.kind === "background-task" && controller.cancelBackgroundTask !== undefined) {
       controller.cancelBackgroundTask(proc.id);
       dispatch({ type: "system", text: `cancelled background task ${proc.id}.` });
@@ -5331,7 +5335,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (cmd.kind === "cancel") {
-          dispatch({ type: "system", text: controller.cancelScheduledTask(cmd.id) ? `cancelled ${cmd.id}.` : `no scheduled task "${cmd.id}".` });
+          cancelSchedule(cmd.id);
           return;
         }
         if (cmd.kind === "fireEvent") {
