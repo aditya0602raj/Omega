@@ -3285,7 +3285,7 @@ async function runChatCommand(
           filesChanged: [],
           verifyVerdict: "skipped",
           status: "failed",
-          lessons: [message.slice(0, 200)],
+          lessons: [maskForDisplay(message)], // whole; the store cuts it, and knows only the shapes of keys
           durationMs: phase1ElapsedMs,
           sessionId: liveSessionId
         }).catch(() => undefined);
@@ -3928,7 +3928,7 @@ async function resolveContinueWord(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { chatContinueWord, chatContinueWordIndex, formatContinueWordRefusal, resolveContinueWordAsTitle } from "./chat/session-switch.js";
-import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js";
+import { maskEchoedSpan, maskEchoedField, maskForDisplay } from "./environment-variable-name.js";
 import { approvedEdit, closeEarlierEdits, endRedo, notingOwnEdits, settleEdit } from "./chat/edit-history-surface.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";

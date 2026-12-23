@@ -405,7 +405,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
     }
   }, 600_000);
 
-  it("s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply names it", async () => {
+  it("s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply says how to connect", async () => {
     // Not secret-shaped: a test value, built from parts.
     const value = ["sk", "dummy", "not", "a", "real", "key", "0000"].join("-");
     const machine = freshMachine({ OPENAI_API_KEY: value });
@@ -419,8 +419,10 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       expect(recap).not.toContain("OpenAI is ready.");
       await session.type("hi");
       await session.send(ENTER);
-      const reply = await session.until("Found OPENAI_API_KEY in the environment", 60_000);
-      expect(reply).toContain("omega chat --backend openai");
+      // The message is kept; what setup said about the key is still on the screen above it.
+      const reply = await session.until("held your task (not sent to Echo)", 60_000);
+      expect(reply).toMatch(/Connect a provider with\s+\/login or \/getstarted, or switch with \/model/);
+      expect(reply).toContain("not in use — /model openai to use it.");
       expect(reply).not.toContain(value);
     } finally {
       await session.close();
