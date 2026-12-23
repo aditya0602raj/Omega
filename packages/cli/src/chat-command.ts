@@ -4023,7 +4023,7 @@ function finishChatRelaunch(io: ChatCommandIo, exitCode: number): number {
     writeOut(io, `Continue in ${relaunch.cwd} with: omega chat ${relaunch.args.map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : JSON.stringify(arg))).join(" ")}\n`);
     return exitCode;
   }
-  return runChatRelaunchSync(relaunch, { env: envBeforeTaking(io.env ?? process.env) });
+  return runChatRelaunchSync(relaunch, { env: withDroppedProfileName(envBeforeTaking(io.env ?? process.env)) });
 }
 
 /** `--worktree <name>`: make or reopen the worktree, then launch as `--workspace <worktree>`. Help passes through untouched. */
@@ -4103,3 +4103,4 @@ function noteFlagsLeftOut(typedArgs: readonly string[], launch: { readonly args:
   if (chatHelpRequested(launch.args)) return;
   for (const line of flagsLeftOutLines(typedArgs, chatWorkspaceRoot(launch.args, launch.io))) (launch.io.stderr ?? process.stderr).write(line);
 }
+import { withDroppedProfileName } from "./profile-name.js"; // appended so no line above moves

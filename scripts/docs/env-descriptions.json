@@ -745,7 +745,7 @@
     },
     "OMEGA_PROFILE": {
       "group": "Chat and the terminal CLI",
-      "description": "Named profile. A valid name other than `default` moves everything under the Omega home (credentials, keys, config, memory, sessions, MCP secrets) into `<Omega home>/profiles/<name>`, so two profiles are isolated (`packages/cli/src/connect/store.ts:211-227`)."
+      "description": "Named profile. A valid name other than `default` moves everything under the Omega home (credentials, keys, config, memory, sessions, MCP secrets) into `<Omega home>/profiles/<name>`, so two profiles are isolated (`packages/cli/src/connect/store.ts:211-227`). With a name that is not valid, a command that stores or deletes keys, or signs in or out, exits with code 2; every other command goes on as if the variable were not set and says so in one line on stderr."
     },
     "OMEGA_CHAT_LIVE": {
       "group": "Chat and the terminal CLI",
