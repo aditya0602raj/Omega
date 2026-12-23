@@ -86,7 +86,7 @@ import { vendorChatCompletionsOptions, withPdfFileParts, withVendorToolChoiceNon
 import { ModelProviderHttpError, isRefusedModelRequest, modelProviderHttpError, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
 import { forwardedCountTokens, type ModelTokenCount, type ModelTokenCountOmitted } from "./model-token-count.js";
 import { globalModelFetch } from "./model-http-fetch.js";
-import { singlePostModelFetch } from "./model-no-send.js";
+import { keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js";
 import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, trackOneKeyGatewayResponse, maskOneKeyGatewayDiagnostic, type OneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { isLocalModelBaseUrl } from "./model-stream-stall.js";
@@ -1183,7 +1183,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     declareOpenRouterAnthropicCacheDefault(this, options, Object.hasOwn(this.options, "baseUrl") && this.isDirectOpenRouter());
     declareToolWireAliasRoute(this, "chat", chatToolAliasRules);
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(Object.hasOwn(this.options, "baseUrl") ? this.options.baseUrl : undefined));
-    this.fetchImpl = nativeFormatFallbackFetch(options.fetch ?? globalModelFetch(), options, "response_format");
+    this.fetchImpl = nativeFormatFallbackFetch(keepModelFetchOnHost(options.fetch ?? globalModelFetch()), options, "response_format");
     this.requestModel = this.options.model;
     this.supports = options.pdfAsImageUrl === true || options.pdfAsFilePart === true ? ["text", "image", "file"] : ["text", "image"];
     // A provider pointed at OpenRouter reads limits as the OpenRouter route, so a routing variant
@@ -1760,9 +1760,9 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
-  /** The first streamed answer byte limit, in milliseconds. */
+  /** The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. */
   readonly firstByteTimeoutMs?: number;
-  /** The silence limit between streamed answer bytes, in milliseconds. */
+  /** The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. */
   readonly streamIdleTimeoutMs?: number;
   /** The model name sent as the request's `model` field. */
   readonly model: string;
@@ -2508,7 +2508,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(Object.hasOwn(this.options, "baseUrl") ? this.options.baseUrl : undefined));
     providerAppliedDefaultsReaders.set(this, (request, hint) => this.appliedDefaultsFor(request, hint));
     declareToolWireAliasRoute(this, "responses", chatToolAliasRules);
-    this.fetchImpl = nativeFormatFallbackFetch(options.fetch ?? globalModelFetch(), options, "text");
+    this.fetchImpl = nativeFormatFallbackFetch(keepModelFetchOnHost(options.fetch ?? globalModelFetch()), options, "text");
     this.honorsMaxOutputTokens = options.honorsMaxOutputTokens !== false;
     if (options.keepsTurnHints === true) {
       Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
@@ -3488,9 +3488,9 @@ export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOpt
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
-  /** The first streamed answer byte limit, in milliseconds. */
+  /** The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. */
   readonly firstByteTimeoutMs?: number;
-  /** The silence limit between streamed answer bytes, in milliseconds. */
+  /** The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. */
   readonly streamIdleTimeoutMs?: number;
   /** The Claude model name sent as the request's `model` field. */
   readonly model: string;
@@ -4725,7 +4725,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // Read at reserve time, after the hard budget's estimate has run: the default lifetime is gone under a hard budget.
     Object.defineProperty(this, "cacheWriteTtl", { get: () => this.cacheTtl(), enumerable: true, configurable: true });
     this.requestModel = options.model;
-    this.fetchImpl = nativeFormatFallbackFetch(strictToolsFallbackFetch(options.fetch ?? globalModelFetch(), options), options, "output_config");
+    this.fetchImpl = nativeFormatFallbackFetch(strictToolsFallbackFetch(keepModelFetchOnHost(options.fetch ?? globalModelFetch()), options), options, "output_config");
     this.hardBudget = {
       // The body counts bytes; images Anthropic fetches and PDF pages it renders are added from
       // `anthropic-media-token-bound.ts`, and a PDF that cannot be bounded is refused.
@@ -4915,7 +4915,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
    */
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskRequestWithReasoning(unmaskedRequest, 1024);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl(this.baseUrl) });
     const signal = call.signal;
     const response = await this.send(providerRequest, true, call);
     if (!response.body) {

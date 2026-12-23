@@ -15,7 +15,7 @@ import { maskModelRequestForProvider as maskModelRequestSecrets } from "./provid
 import { globalModelFetch } from "./model-http-fetch.js";
 import { modelServerEndpoints, parseGenAiServerEndpoint } from "./trace-context/active-embedding-recorder.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall, type ModelCallDeadlineOptions } from "./model-call-deadline.js";
-import { ModelStreamInterruptedError } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError } from "./model-stream-integrity.js"; import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { readAwsEventStream } from "./aws-event-stream.js";
 import { resolveAwsCredentials, resolveAwsRegion, type AwsCredentialProvider } from "./aws-credentials.js";
 import type { AwsCredentials } from "@omega/memory/backends";
@@ -193,7 +193,7 @@ export class BedrockConverseProvider implements ModelProvider {
       ? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}` : undefined)));
     this.id = options.id ?? `bedrock:${options.model}`;
     declareToolWireAliasRoute(this, "bedrock", bedrockToolAliasRules);
-    this.fetchImpl = options.fetch ?? globalModelFetch();
+    this.fetchImpl = keepModelFetchOnHost(options.fetch ?? globalModelFetch());
     this.traits = bedrockModelTraits(options.model);
     this.promptCacheSupport = bedrockPromptCacheSupport(options.model);
     const caching: unknown = Object.hasOwn(this.options, "promptCaching") ? this.options.promptCaching : undefined;
@@ -245,7 +245,7 @@ export class BedrockConverseProvider implements ModelProvider {
       yield* this.answerInOnePiece(providerRequest);
       return;
     }
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl((Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined) ?? "") });
     const signal = call.signal;
     const names = bedrockToolNameMaps(providerRequest.tools, this.id, true);
     const response = await this.send("converse-stream", this.body(providerRequest, true, names), call);
@@ -556,3 +556,4 @@ function novaSkippedPoints(request: ModelRequest): ("tools" | "lastMessage")[] {
 function declareKeepsTurnHints(provider: BedrockConverseProvider, keeps: boolean): void {
   if (keeps) Object.defineProperty(provider, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
 }
+import { keepModelFetchOnHost } from "./model-no-send.js";

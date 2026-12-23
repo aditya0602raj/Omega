@@ -282,7 +282,7 @@ export function createGoogleSearchPort(options: {
     throw new Error("createGoogleSearchPort: apiKey and cx are both required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? GOOGLE_ENDPOINT;
-  const fetchImpl: SearchFetch = options.fetchImpl ?? defaultFetch();
+  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch());
   return {
     id: "google-programmable-search",
     async search(query, opts) {
@@ -291,7 +291,7 @@ export function createGoogleSearchPort(options: {
       const params = new URLSearchParams({ key: apiKey, cx, q: query, num: String(count) });
       const res = await fetchImpl(`${endpoint}?${params.toString()}`, { headers: { Accept: "application/json" }, ...webRequestSignal() });
       if (!res.ok) {
-        throw new Error(`Google Programmable Search HTTP ${res.status}`);
+        throw await googleSearchError(res);
       }
       const body = (await res.json()) as { items?: Array<Record<string, unknown>> };
       return linkedResults(resultRecords(body.items, "Google").map((it) => ({
@@ -325,7 +325,7 @@ export function createTavilySearchPort(options: {
     throw new Error("createTavilySearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? TAVILY_ENDPOINT;
-  const fetchImpl: SearchFetch = options.fetchImpl ?? defaultFetch();
+  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch(), { keyInBody: true });
   return {
     id: "tavily-search",
     async search(query, opts) {
@@ -426,7 +426,7 @@ export function createPerplexitySearchPort(options: {
   }
   const model = options.model ?? "sonar";
   const endpoint = options.endpoint ?? PERPLEXITY_ENDPOINT;
-  const fetchImpl: SearchFetch = options.fetchImpl ?? defaultFetch();
+  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch());
   return {
     id: "perplexity-search",
     async search(query, opts) {
@@ -853,3 +853,27 @@ function missingKeyHint(keyEnvVars: readonly string[], env: Record<string, strin
   }
   return missing.join(" and ");
 }
+
+/** What a person can do now that Google is ending the API behind the `google` provider. */
+const GOOGLE_SEARCH_ENDS =
+  "Google has closed this API to new customers and ends it for everyone on 1 January 2027. To search with another provider, set its key and name it: for example TAVILY_API_KEY with OMEGA_SEARCH_PROVIDER=tavily (in code, the `preferred` option).";
+
+/**
+ * The error for a Google answer that is not 2xx. A project Google has closed the API to, a refused key or
+ * project, and an address that is gone (HTTP 404 or 410) also say that Google is ending the API and how to pick
+ * another provider. A used-up quota or any other failure keeps the status alone. Google's own text is only read
+ * to tell these apart, never repeated: it can name the project.
+ */
+async function googleSearchError(res: { readonly status: number; json(): Promise<unknown> }): Promise<Error> {
+  const failed = `Google Programmable Search HTTP ${res.status}`;
+  if (res.status === 404 || res.status === 410) return new Error(`${failed}. ${GOOGLE_SEARCH_ENDS}`);
+  if (res.status !== 400 && res.status !== 401 && res.status !== 403) return new Error(failed);
+  const answer = JSON.stringify(await res.json().catch(() => null)) ?? "";
+  if (/does not have (?:the )?access to Custom Search JSON API/i.test(answer)) {
+    return new Error(`${failed}: this Google project has no access to the Custom Search JSON API. ${GOOGLE_SEARCH_ENDS}`);
+  }
+  if (res.status === 400 ? !answer.includes('"API_KEY_INVALID"') : /"\w*LimitExceeded"/.test(answer)) return new Error(failed);
+  return new Error(`${failed}: Google refused the key in GOOGLE_SEARCH_API_KEY or its project. ${GOOGLE_SEARCH_ENDS}`);
+}
+
+import { sameHostFetch } from "./same-host-fetch.js";
