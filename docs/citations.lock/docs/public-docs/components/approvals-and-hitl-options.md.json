@@ -38,7 +38,7 @@
       "packages/core/src/runtime.ts:2460": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
       "packages/core/src/runtime.ts:7656-7743": [{ "text": "if (previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch) {", "sha": "19ab9703370a" }],
       "packages/core/src/runtime.ts:7747-7784": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "fd2ab52df888" }],
-      "packages/core/src/runtime.ts:9127-9144": [{ "text": "const isSerialCall = (call: ToolCall): boolean => {", "sha": "1afa274a8e8b" }],
+      "packages/core/src/runtime.ts:9127-9144": [{ "text": "const isSerialCall = (call: ToolCall): boolean => {", "sha": "c04736132759" }],
       "packages/core/src/types.ts:2161-2170": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],
       "packages/core/src/types.ts:2185-2191": [{ "text": "/**", "sha": "785b55eaad61" }]
     }
