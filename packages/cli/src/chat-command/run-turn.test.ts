@@ -544,9 +544,9 @@ describe("chat command turn runtime", () => {
             [started, said("Reading. "), call],
             [started, said("Cut"), retracted, said("Cut again"), retracted, said("All of it.")],
           ];
-          for (const events of requests) {
+          for (const [turn, events] of requests.entries()) {
             hooks.onTraceEvent({ kind: "model.requested", data: {} } as unknown as TraceEvent);
-            for (const event of events) hooks.onModelStreamEvent(event);
+            for (const event of events) hooks.onModelStreamEvent(event, { runId: "run-1", turn });
           }
           return makeRunOutput();
         },
