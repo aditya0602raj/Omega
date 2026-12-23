@@ -803,6 +803,7 @@ export function ApprovalOverlay({
       strayText: strayTextRef.current,
       arrivalBarrier: arrivalBarrierRef.current,
       keyHeld: clock.keyHeld(),
+      undrawn: clock.undrawn(),
       choseEarly: chosenRef.current && !clock.chose(opts[selRef.current] ?? "")
     };
     // A first Enter from before the card changed does not hold for what it says now.

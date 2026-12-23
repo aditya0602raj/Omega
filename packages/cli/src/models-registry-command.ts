@@ -1635,10 +1635,17 @@ async function editProvider(args: readonly string[], io: ModelRegistryCommandIo,
  */
 function confirmProvider(args: readonly string[], io: ModelRegistryCommandIo, out: Out): number {
   const env = io.env ?? process.env;
-  const id = positionals(args)[0];
+  const usage = "Usage: omega providers confirm <id> --base-url <address> [--json]";
+  const [id, ...rest] = positionals(args);
   const given = flagValue(args, "--base-url")?.trim() ?? "";
-  if (id === undefined || given === "")
-    throw new UsageError("Usage: omega providers confirm <id> --base-url <address> [--json]");
+  if (id === undefined || given === "") throw new UsageError(usage);
+  const known = new Set(["--base-url", "--json", "--project"]);
+  const extra = args.find((arg) => arg.startsWith("--") && !known.has(arg.split("=")[0]!));
+  if (extra !== undefined) {
+    const flag = /^--[a-z][a-z-]{0,40}(?==|$)/u.exec(extra)?.[0];
+    throw new UsageError(`Unknown option${flag !== undefined ? ` ${flag}` : ""}. ${usage}`);
+  }
+  if (rest.length > 0) throw new UsageError(`It takes one provider id. ${usage}`);
   const problem = baseUrlCharacterProblem(given) ?? baseUrlProblem(given);
   if (problem !== undefined) throw new UsageError(`--base-url ${problem}.`);
   const refuse = (reason: string): number => {
@@ -1654,7 +1661,12 @@ function confirmProvider(args: readonly string[], io: ModelRegistryCommandIo, ou
     return refuse(
       `this runs under an Omega tool call (${underToolCall}), and where a provider connects is for you to confirm, not a model`,
     );
-  const workspaceRoot = loadModelRegistry(locationOf(io)).projectRoot;
+  const { projectRoot: workspaceRoot, files } = loadModelRegistry(locationOf(io));
+  const broken = files.find(({ layer, errors }) => layer === "project" && errors.length > 0);
+  if (broken !== undefined)
+    return refuse(
+      `this project's .omega/models.json has errors: ${broken.errors.join("; ")}; fix that file first (omega models validate)`,
+    );
   const entry = projectProviderEntries(workspaceRoot, env).find((candidate) => candidate.id === id);
   if (entry === undefined)
     return refuse(`this project's .omega/models.json asks to confirm no provider "${id}"`);

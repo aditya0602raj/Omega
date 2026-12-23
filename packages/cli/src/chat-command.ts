@@ -116,7 +116,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput } from "./chat-command/launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText } from "./chat-command/launch-args.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
@@ -234,7 +234,7 @@ import {
   type ChatSlashContext
 } from "./chat/slash-command-composition.js"; import { lineModeOpensWizard } from "./chat/onboarding-wizard.js";
 import {
-  resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
+  DEFAULT_CHAT_MAX_RETRIES, resolveChatMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -512,7 +512,7 @@ export async function chatCommand(
     const { chatSendCommand } = await import("./chat/operator-send.js");
     return chatSendCommand(args.slice(1), io);
   }
-  args = separateFlagValues(args);
+  const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
@@ -534,7 +534,7 @@ export async function chatCommand(
       const changedEnv = launch.io.env !== undefined || profileResolution.env !== process.env;
       sessionIo = { ...launch.io, ...(changedEnv ? { env: profileResolution.env } : {}), profile: profileResolution.profile };
     }
-    exitCode = await runChatCommand(launch.args, sessionIo, setup);
+    exitCode = await runChatCommand(launch.args, sessionIo, setup, promptText);
   } finally {
     await setup.release?.();
   }
@@ -549,7 +549,7 @@ interface ChatSetupRelease {
 async function runChatCommand(
   args: readonly string[],
   io: ChatCommandIo,
-  setup: ChatSetupRelease
+  setup: ChatSetupRelease, promptText: readonly string[] // what followed `--`
 ): Promise<number> {
   if (chatHelpRequested(args)) {
     writeOut(io, chatHelpText());
@@ -610,7 +610,7 @@ async function runChatCommand(
       const { writeChatUnknownFlagRefusal } = await import("./chat-command/provider-flag-refusal.js");
       return writeChatUnknownFlagRefusal(io, unknownFlags, args);
     }
-    const launchRefusal = chatLaunchError(args, io.env ?? process.env, io.workspace);
+    const launchRefusal = chatLaunchError([...args, ...promptText], io.env ?? process.env, io.workspace);
     if (launchRefusal !== undefined) {
       // The exit-2 usage error goes to stderr and leaves stdout empty (a --json refusal envelope prints to stdout); the exit-1 refusals print to stdout.
       if (launchRefusal.exitCode === 2 && launchRefusal.stdout !== true) process.stderr.write(launchRefusal.message);
@@ -648,8 +648,8 @@ async function runChatCommand(
   // record is printed, and chat exits without reading stdin. It used to be dropped, so the command printed
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
   // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
-  const continued = await resolveContinueWord(expandBackendModelArgument(args), io); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
-  const promptArgument = chatPromptArgument(args);
+  const continued = await resolveContinueWord(expandBackendModelArgument(args), io, promptText); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
+  const promptArgument = chatPromptArgument([...args, ...promptText]);
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
   const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
   if (promptArgument !== undefined) {
@@ -986,7 +986,7 @@ async function runChatCommand(
   });
   const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider; const metered = modelCalls.wrapProvider(nextProvider); // a society's retry goes around the meter: each attempt is counted
-    return withChatTextToolCalling(createChatReasoningEffortProvider(withLineModelRetry(metered, resolveExplicitMaxRetries(cfgArgs), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}) }), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveExplicitMaxRetries(cfgArgs)),
+    return withChatTextToolCalling(createChatReasoningEffortProvider(withLineModelRetry(metered, resolveChatMaxRetries(cfgArgs, io.env ?? process.env) ?? (valueAfter(cfgArgs, "--backend") === "bedrock" ? DEFAULT_CHAT_MAX_RETRIES : undefined), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}) }), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveChatMaxRetries(cfgArgs, io.env ?? process.env)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
@@ -3243,7 +3243,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, message, ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, message: json ? message : withRefusedAddress(message, runError), ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3900,15 +3900,16 @@ async function continueSessionSummaries(args: readonly string[], io: ChatCommand
  */
 async function resolveContinueWord(
   args: readonly string[],
-  io: ChatCommandIo
+  io: ChatCommandIo,
+  promptText: readonly string[] // what followed `--`: a prompt beside the word
 ): Promise<{ readonly args: readonly string[]; readonly exitCode?: number }> {
   const at = chatContinueWordIndex(args);
   const word = chatContinueWord(args);
   if (word === undefined || parseChatContinueFlag(args).title !== undefined) return { args };
   const titled = [...args.slice(0, at - 1), `--continue=${word}`, ...args.slice(at + 1)];
   if (valueAfter(args, "--session") !== undefined) return { args: titled }; // the id wins and the title is ignored, as before
-  const prompt = chatPromptArgument(titled)?.text;
-  const words = prompt === undefined ? undefined : word.startsWith("-") ? `${word} ${prompt}` : chatPromptArgument(args)?.text;
+  const prompt = chatPromptArgument([...titled, ...promptText])?.text;
+  const words = prompt === undefined ? undefined : word.startsWith("-") ? `${word} ${prompt}` : chatPromptArgument([...args, ...promptText])?.text;
   let summaries: ReturnType<typeof chatSessionSummaries> | undefined; let unreadable = 0;
   try {
     summaries = await continueSessionSummaries(args, io, () => { unreadable += 1; });
@@ -4084,6 +4085,7 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
   }
   return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
 }
+import { withRefusedAddress } from "./model-network-error.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { societyCallProvider } from "./society/society-model-retry.js";
 import { createTurnResends, sendOnceAfterText, withLineModelRetry } from "./chat/chat-model-retry.js";

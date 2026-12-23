@@ -42,7 +42,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 | You need | Why |
 | --- | --- |
 | Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13), and Omega loads TypeScript through type stripping (on by default from 22.18). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
-| Windows shell prerequisites | Windows is supported through the npm route, but the agent shell currently runs Bash. Install [Git for Windows](https://git-scm.com/download/win) and use its Git Bash, or install [WSL](https://learn.microsoft.com/windows/wsl/install). MCP OAuth tokens and saved MCP secrets use Windows' current-user protection and persist normally. |
+| Windows shell prerequisites | Windows is supported through the npm route, but the agent shell currently runs Bash. Install [Git for Windows](https://git-scm.com/download/win) and use its Git Bash, or install [WSL](https://learn.microsoft.com/windows/wsl/install). Windows encrypts saved MCP OAuth tokens and secrets for your account; where it cannot, Omega saves them only in a folder that no other account can open. |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |
@@ -293,7 +293,7 @@ Chat, shared-store recall and code-worker forge embeddings have different consen
 
 <details><summary>Source</summary>
 
-The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:449-493`, `packages/cli/src/chat/backend-resolution.ts:170-177`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:37`, `packages/cli/src/chat/vertex-backend.ts:107`, `packages/cli/src/chat/vertex-backend.ts:116`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:932`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
+The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:454-498`, `packages/cli/src/chat/backend-resolution.ts:174-181`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:37`, `packages/cli/src/chat/vertex-backend.ts:107`, `packages/cli/src/chat/vertex-backend.ts:116`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:932`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
 
 </details>
 

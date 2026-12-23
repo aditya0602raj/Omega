@@ -4,11 +4,13 @@
  * 1. The target must be an existing folder other than the current one.
  * 2. Directory trust is asked for the target, as a launch there would ask. A folder already saved as trusted
  *    is not asked again. If trust is declined (or nobody can answer), the chat stays where it is and
- *    nothing is written.
+ *    nothing is written. The same holds when the provider this chat runs on cannot be used there (cd-provider.ts),
+ *    and that provider connecting to another address there than here needs a yes of its own.
  * 3. The conversation so far is saved, then carried into the target folder's session store as a session
  *    of that folder (its `movedFrom` says where it came from).
  * 4. The chat relaunches in the target on the carried session (chat-relaunch.ts): `--workspace` and
- *    `--worktree` from the original launch are replaced, every other launch flag is kept.
+ *    `--worktree` from the original launch are replaced, and `--backend` and `--model` when `/model` changed the
+ *    backend since; every other launch flag is kept.
  */
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -16,6 +18,7 @@ import path from "node:path";
 import type { AgentSpec, JsonValue, Message } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { resolveChatUserId, resolveProjectId } from "./agent-runtime.js";
+import { checkCdProvider, routeToCarry, type CdRoute } from "./cd-provider.js";
 import { requestChatRelaunch } from "./chat-relaunch.js";
 import { confirmProjectProviders, projectProviderEntries, projectProviderLine, type ProjectProviderEntry } from "../connect/project-provider-boundary.js"; import { printableText } from "./directory-trust-inventory.js";
 import { describeTrustPersistFailure, directoryTrustAllowsRelaxations, recordDirectoryTrustDecision, resolveGitRoot } from "./directory-trust.js";
@@ -40,6 +43,8 @@ export interface CdSlashCommandInput {
   readonly workspaceRoot: string;
   /** The arguments this chat was launched with (without `chat`). */
   readonly launchArgs: readonly string[];
+  /** Absent, or undefined: the launch arguments still name what this chat runs on. */
+  readonly getRoute?: () => CdRoute | undefined;
   readonly getSessionId: () => string;
   readonly getHistory: () => readonly Message[];
   readonly getAgentSpec: () => AgentSpec;
@@ -49,20 +54,24 @@ export interface CdSlashCommandInput {
   readonly getSignal?: () => AbortSignal | undefined;
 }
 
-/** The `omega chat` arguments for the relaunch in `target` on `sessionId`. Exported for tests. */
-export function cdRelaunchArgs(launchArgs: readonly string[], target: string, sessionId: string): string[] {
+/**
+ * The `omega chat` arguments for the relaunch in `target` on `sessionId`. `route` takes the place of the launch's
+ * `--backend` and `--model`, which the person has left with `/model`. Exported for tests.
+ */
+export function cdRelaunchArgs(launchArgs: readonly string[], target: string, sessionId: string, route?: CdRoute): string[] {
+  const replaced: readonly string[] = route === undefined ? CD_REPLACED_VALUE_FLAGS : [...CD_REPLACED_VALUE_FLAGS, "--backend", "--model"];
   const out: string[] = [];
   for (let index = 0; index < launchArgs.length; index += 1) {
     const arg = launchArgs[index]!;
     const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
-    if ((CD_REPLACED_VALUE_FLAGS as readonly string[]).includes(flag)) {
+    if (replaced.includes(flag)) {
       if (!arg.includes("=") && launchArgs[index + 1] !== undefined && !launchArgs[index + 1]!.startsWith("--")) index += 1;
       continue;
     }
     if (flag === "--continue") continue; // a switch: its title is only ever `--continue=<title>`
     out.push(arg);
   }
-  return [...out, "--workspace", target, "--session", sessionId];
+  return [...out, ...(route === undefined ? [] : ["--backend", route.backend, "--model", route.model]), "--workspace", target, "--session", sessionId];
 }
 
 /** Resolve the `/cd` argument against the current folder (`~` is the home folder). */
@@ -110,10 +119,21 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
     return;
   }
 
+  // The provider this chat runs on, by the rules of a start in the target.
+  const route = input.getRoute?.();
+  const carriedRoute = routeToCarry(input.launchArgs, route, current, env);
+  const trusted = directoryTrustAllowsRelaxations({ workspaceRoot: target, env });
+  const checked = { args: cdRelaunchArgs(input.launchArgs, target, input.getSessionId(), carriedRoute), route, current, target, env };
+  const provider = checkCdProvider(checked);
+  const stay = ({ reason, why }: { readonly reason: string; readonly why: string }): void =>
+    say({ moved: false, reason, detail: why, target, current }, `  Not moved: ${why} This chat stays in ${current}.`);
+  if (provider.refusal !== undefined) return stay(provider.refusal);
+  let saved = true;
+
   // Directory trust for the target, as a launch there would ask.
-  if (!directoryTrustAllowsRelaxations({ workspaceRoot: target, env })) {
+  if (!trusted) {
     const providers = projectProviderEntries(target, env); // read before the question: the answer covers what it shows
-    const answer = await askTrust(input, target, json, providers);
+    const answer = await askTrust(input, target, json, providers, provider.ask?.text);
     if (answer !== "yes") {
       say(
         { moved: false, reason: answer === "no" ? "trust-declined" : "no-answer", target, current },
@@ -126,17 +146,30 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
     try {
       const gitRoot = resolveGitRoot(target);
       recordDirectoryTrustDecision({ workspaceRoot: target, decision: "trusted", sessionId: input.getSessionId(), ...(gitRoot !== undefined ? { gitRoot } : {}), env });
-      confirmProjectProviders({ workspaceRoot: target, entries: providers, save: true, env });
+      saved = confirmProjectProviders({ workspaceRoot: target, entries: providers, save: true, env });
     } catch (error) {
       say({ moved: false, reason: "trust-not-saved", detail: describeTrustPersistFailure(error), target, current }, `  Not moved: the trust decision for ${target} could not be saved (${describeTrustPersistFailure(error)}). This chat stays in ${current}.`);
       return;
     }
+  } else if (provider.ask !== undefined) {
+    const { entry, text } = provider.ask;
+    const answer = await askYesNo(input, json, `move this chat to ${target} (/cd). ${printableText(text)}${entry !== undefined ? ` Its .omega/models.json: ${printableText(projectProviderLine(entry))}.` : ""}`, `\n  ${printableText(text)}${entry !== undefined ? `\n  Its .omega/models.json: ${printableText(projectProviderLine(entry))}.` : ""}\n  Move this chat there? [y/N] › `);
+    if (answer !== "yes") {
+      const how = answer === "no" ? "you did not agree to where its provider connects there." : `nobody could answer this here: ${text} Start omega chat in ${target}, or switch to another provider with /model, then /cd again.`;
+      return stay({ reason: answer === "no" ? "provider-declined" : "no-answer", why: how });
+    }
+    if (entry !== undefined) saved = confirmProjectProviders({ workspaceRoot: target, entries: [entry], save: true, env });
   }
+  if (!saved && provider.ask !== undefined) return stay({ reason: "answer-not-saved", why: "your answer about its provider could not be saved, so the chat could not start there." });
+  // The file may have changed while the question was open: the answer covers what the question showed.
+  const after = checkCdProvider(checked);
+  if (after.refusal !== undefined) return stay(after.refusal);
+  if (after.waits === true || after.seen !== provider.seen) return stay({ reason: "provider-changed", why: `what ${target} says about the provider of this chat changed while the question was open; /cd again to see it.` });
 
   // Carry the conversation into the target folder's store.
   await input.persistCurrent().catch(() => undefined);
   const fromSession = input.getSessionId();
-  const provisional = cdRelaunchArgs(input.launchArgs, target, fromSession);
+  const provisional = cdRelaunchArgs(input.launchArgs, target, fromSession, carriedRoute);
   const store = openChatSessionStore(provisional, target);
   const projectId = resolveProjectId(provisional, target);
   const userId = resolveChatUserId(provisional);
@@ -154,7 +187,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
       movedFrom: { workspace: current, sessionId: fromSession } as unknown as JsonValue
     }).catch(() => undefined);
   }
-  const args = cdRelaunchArgs(input.launchArgs, target, carried.sessionId);
+  const args = cdRelaunchArgs(input.launchArgs, target, carried.sessionId, carriedRoute);
   requestChatRelaunch({ args, cwd: target });
   say(
     { moved: true, from: current, target, sessionId: carried.sessionId, turns: carried.turns, relaunch: ["omega", "chat", ...args] },
@@ -162,12 +195,25 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   );
 }
 
-async function askTrust(input: CdSlashCommandInput, target: string, json: boolean, providers: readonly ProjectProviderEntry[]): Promise<"yes" | "no" | "no-answer"> {
-  const connects = providers.length > 0 ? ` Its .omega/models.json connects to: ${providers.map((entry) => printableText(projectProviderLine(entry))).join("; ")}.` : "";
+async function askTrust(input: CdSlashCommandInput, target: string, json: boolean, providers: readonly ProjectProviderEntry[], runsOn?: string): Promise<CdAnswer> {
+  const listed = providers.length > 0 ? ` Its .omega/models.json connects to: ${providers.map((entry) => printableText(projectProviderLine(entry))).join("; ")}.` : "";
+  const connects = `${listed}${runsOn !== undefined ? ` ${printableText(runsOn)}` : ""}`;
+  return askYesNo(
+    input,
+    json,
+    `trust ${target} and move this chat there (/cd)${connects.length > 0 ? `.${connects}` : ""}`,
+    `\n  ${printableName(target)} is not trusted yet. Trusting it lets Omega read its AGENTS.md and project files and run its tools there.${connects}\n  Trust it and move this chat there? [y/N] › `
+  );
+}
+
+type CdAnswer = "yes" | "no" | "no-answer";
+
+/** `command` is the approval card's text, `prompt` the terminal's question. */
+async function askYesNo(input: CdSlashCommandInput, json: boolean, command: string, prompt: string): Promise<CdAnswer> {
   const signal = input.getSignal?.();
   if (input.promptIo.confirm !== undefined) {
     const approved = await confirmAddressed(input.promptIo, {
-      command: `trust ${target} and move this chat there (/cd)${connects.length > 0 ? `.${connects}` : ""}`,
+      command,
       risk: "moderate",
       factor: "directory_trust",
       // Once or deny only: a trust decision is never saved as an approval rule that answers it next time.
@@ -183,7 +229,7 @@ async function askTrust(input: CdSlashCommandInput, target: string, json: boolea
   const answer = await withControlPrompt(input.promptIo, {
     ...(signal !== undefined ? { signal } : {})
   }, (session) => session.readLine(() => {
-    writeOut(input.io, wrapOutside(`\n  ${printableName(target)} is not trusted yet. Trusting it lets Omega read its AGENTS.md and project files and run its tools there.${connects}\n  Trust it and move this chat there? [y/N] › `, terminalColumns(input.io.stdout)));
+    writeOut(input.io, wrapOutside(prompt, terminalColumns(input.io.stdout)));
   })).catch(() => undefined);
   if (answer === undefined) return "no-answer";
   return /^(y|yes)$/i.test(answer.trim()) ? "yes" : "no";

@@ -32,7 +32,7 @@ Where an attached check does not reach:
 
 <details><summary>Source</summary>
 
-Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3314-3327`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7804-7833` (call), `packages/core/src/runtime.ts:8621-8626` (result), `packages/core/src/runtime.ts:7550-7556` (journal replay); the stage union is `packages/core/src/types.ts:2736`. Input checks: `packages/core/src/runtime.ts:3065-3075`. Middleware precedes output checks (`packages/core/src/runtime.ts:6190-6204`, `packages/core/src/runtime.ts:10040-10044`). Hold selection and release: `packages/core/src/runtime.ts:5821-5824`, `packages/core/src/runtime.ts:10194-10195`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2459`).
+Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3314-3327`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7819-7848` (call), `packages/core/src/runtime.ts:8636-8641` (result), `packages/core/src/runtime.ts:7562-7568` (journal replay); the stage union is `packages/core/src/types.ts:2742`. Input checks: `packages/core/src/runtime.ts:3068-3078`. Middleware precedes output checks (`packages/core/src/runtime.ts:6200-6214`, `packages/core/src/runtime.ts:10055-10059`). Hold selection and release: `packages/core/src/runtime.ts:5831-5834`, `packages/core/src/runtime.ts:10209-10210`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2459`).
 
 </details>
 
@@ -137,7 +137,7 @@ With `redactToolResultSecrets: false`, a successful result goes into the tool me
 
 <details><summary>Source</summary>
 
-Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:863-894`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-197`), called from `packages/cli/src/cli-main.ts:1559` and `packages/cli/src/cli-main.ts:5953`.
+Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:899-930`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-197`), called from `packages/cli/src/cli-main.ts:1559` and `packages/cli/src/cli-main.ts:5953`.
 
 </details>
 
@@ -214,7 +214,7 @@ Set up Docker first on Linux for the orchestration script child. Bubblewrap need
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:511-515`, `packages/core/src/sandbox.ts:770-774`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:311-494`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1321-1429`).
+`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:511-515`, `packages/core/src/sandbox.ts:771-775`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:311-494`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1321-1429`).
 
 </details>
 
@@ -239,7 +239,7 @@ See [Sandbox options](../components/sandbox-options.md#image-and-network).
 
 <details><summary>Source</summary>
 
-The local plan per host (`packages/core/src/sandbox-network-confinement.ts:210-283`), the fix (`packages/core/src/sandbox-network-fix.ts:48-225`) and the refusal in `run` (`packages/core/src/sandbox.ts:1066-1069`). The host check `omega init` and chat use: `packages/core/src/sandbox-network-host.ts:229-285` and `packages/cli/src/init-sandbox-host.ts:43-94`; Docker's `userns-remap` and rootless check: `packages/core/src/sandbox-network-host.ts:154-209`. The templates' choice: `packages/core/src/builder.ts:557-566` and `packages/core/src/connectors.ts:1229-1233`; the first-run posture: `packages/core/src/builder.ts:2571-2617`. The Docker sandbox passes `--network` (`packages/core/src/sandbox.ts:2363-2364`), with `none` for `"none"` and `bridge` otherwise, and its constructor refuses `"egress"`. The managed-provider mapping is the managed sandbox provider's `src/register.ts`.
+The local plan per host (`packages/core/src/sandbox-network-confinement.ts:210-283`), the fix (`packages/core/src/sandbox-network-fix.ts:48-225`) and the refusal in `run` (`packages/core/src/sandbox.ts:1067-1070`). The host check `omega init` and chat use: `packages/core/src/sandbox-network-host.ts:229-285` and `packages/cli/src/init-sandbox-host.ts:43-94`; Docker's `userns-remap` and rootless check: `packages/core/src/sandbox-network-host.ts:154-209`. The templates' choice: `packages/core/src/builder.ts:557-566` and `packages/core/src/connectors.ts:1229-1233`; the first-run posture: `packages/core/src/builder.ts:2571-2617`. The Docker sandbox passes `--network` (`packages/core/src/sandbox.ts:2364-2365`), with `none` for `"none"` and `bridge` otherwise, and its constructor refuses `"egress"`. The managed-provider mapping is the managed sandbox provider's `src/register.ts`.
 
 </details>
 
@@ -249,7 +249,7 @@ The local plan per host (`packages/core/src/sandbox-network-confinement.ts:210-2
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:1852-1887`.
+`packages/core/src/sandbox.ts:1853-1888`.
 
 </details>
 
@@ -260,7 +260,7 @@ With `antiLeak` `forbiddenPaths` that include `.git`, as the chat sandbox policy
 
 <details><summary>Source</summary>
 
-The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:2028-2034`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1321-1380`).
+The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:2029-2035`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1321-1380`).
 
 </details>
 
@@ -380,7 +380,7 @@ Node has no `renameat2(RENAME_NOREPLACE)`, so the read-log scrub of an erase ren
 
 ### A process with many stores open may not notice a replaced directory
 
-When the directory of a record store, an event log or another memory file (consolidation receipts and rollback results, temporal decisions, a FAISS sidecar, a media vault, an embedded graph database) is replaced while a process has it open, the process refuses to read or write the new one (`MEM_STORE_FILE_REFUSED`). For that check it holds open at most 64 record store directories, 64 event log directories and 64 directories of the other files together. A store or log past that limit, or one whose directory the process may not list, may not notice that its directory was removed when the replacement was given the same inode number: it can then read and write the new directory's files.
+When the directory of a record store, an event log or another memory file (consolidation receipts and rollback results, temporal decisions, a FAISS sidecar, a media vault, an evaluation cache, an embedded graph database) is replaced while a process has it open, the process refuses to read or write the new one (`MEM_STORE_FILE_REFUSED`). For that check it holds open at most 64 record store directories, 64 event log directories and 64 directories of the other files together, the tenant folders of media vaults among them. A store or log past that limit, or one whose directory the process may not list, may not notice that its directory was removed when the replacement was given the same inode number: it can then read and write the new directory's files. On a FUSE mount such as sshfs, and on an overlay, a directory number does not last, so one of the other files past that limit uses the directory that is there.
 
 Past the limit, a store or log still notices on ext4, XFS and Btrfs under Linux with `/proc/self/fd`, if one of these was true by the time the process stopped holding its directory open: the directory had changed since it was created (creating or replacing a file in it changes it), or the process had read a creation time that differs from a directory's last change. Stop the process before you replace a store's directory, or open the store or log again right after.
 

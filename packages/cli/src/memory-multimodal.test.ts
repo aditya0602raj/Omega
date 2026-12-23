@@ -85,6 +85,8 @@ describe("memory-multimodal standalone CLI command", () => {
     tempDirs.push(copy);
     cpSync(dir, copy, { recursive: true });
     const metaPath = path.join(copy, readdirSync(copy, { recursive: true }).map(String).find((file) => file.endsWith(".meta.json"))!);
+    // The folder also keeps a record of this tenant; without one it would be another tenant's folder, and the whole erase would be refused.
+    writeFileSync(path.join(path.dirname(metaPath), `${"0".repeat(64)}.meta.json`), JSON.stringify({ ...(JSON.parse(readFileSync(metaPath, "utf8")) as object), recordIds: ["another record"] }));
     writeFileSync(metaPath, JSON.stringify({ ...(JSON.parse(readFileSync(metaPath, "utf8")) as object), tenantKey: "another tenant" }));
     const partial = captureIo();
     const exitPartial = await memoryMultimodalCommand(

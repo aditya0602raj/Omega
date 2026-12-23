@@ -22,26 +22,24 @@ describe("webTurnFailure", () => {
     [
       401,
       "invalid api key",
-      502,
       /^The model endpoint refused the key \(401: invalid api key\)\. Set OMEGA_MODEL_API_KEY to a valid key, then start omega web again\. See https/,
     ],
-    [402, "pay first", 502, /no credit or quota left \(402: pay first\)/],
+    [402, "pay first", /no credit or quota left \(402: pay first\)/],
     [
       404,
       "no such model",
-      502,
       /did not find the address or the model \(404: no such model\)\. Check that OMEGA_MODEL_BASE_URL .* and that OMEGA_MODEL /,
     ],
-    [429, "slow down", 429, /limiting how often it answers \(429: slow down\)\. Wait a minute/],
-    [429, "You exceeded your current quota", 502, /no credit or quota left/],
-    [500, "exploded", 502, /failed while it answered \(500: exploded\)\. Send the message again/],
-    [503, "busy", 503, /overloaded or down \(503: busy\)/],
-    [400, "bad field", 502, /^The model endpoint refused the request \(400: bad field\)\.$/],
+    [429, "slow down", /limiting how often it answers \(429: slow down\)\. Wait a minute/],
+    [429, "You exceeded your current quota", /no credit or quota left/],
+    [500, "exploded", /failed while it answered \(500: exploded\)\. Send the message again/],
+    [503, "busy", /overloaded or down \(503: busy\)/],
+    [400, "bad field", /^The model endpoint refused the request \(400: bad field\)\.$/],
   ])(
-    "an endpoint's %d (%s) is answered with %d and says what to do",
-    (status, reason, answered, message) => {
+    "an endpoint's %d (%s) says what to do, and the status stays 500",
+    (status, reason, message) => {
       const failure = gateway(providerError(status, openaiBody(reason)));
-      expect(failure.status).toBe(answered);
+      expect(failure.status).toBe(500);
       expect(failure.message).toMatch(message);
       expect(failure.message).not.toContain("{");
     },
@@ -66,7 +64,7 @@ describe("webTurnFailure", () => {
       env: {},
     });
     expect(refused).toEqual({
-      status: 502,
+      status: 500,
       message: expect.stringMatching(/refused the request \(403: not allowed\)\.$/),
     });
   });
@@ -124,24 +122,43 @@ describe("omega web: a turn that fails", () => {
     res.end(JSON.stringify(openaiBody("no such key")));
   };
 
-  it("says what to change, with a status of its own on both chat routes, and is in the traces", async () => {
+  /** Reads a stream as a program written for the documented route does: `data:` lines, until `done` or `error`. */
+  async function readStream(answer: Response): Promise<Array<Record<string, unknown>>> {
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("content-type")).toBe("text/event-stream");
+    return (await answer.text())
+      .split("\n\n")
+      .filter((frame) => frame !== "")
+      .map((frame) => {
+        expect(frame).toMatch(/^data: /);
+        return JSON.parse(frame.slice("data: ".length)) as Record<string, unknown>;
+      });
+  }
+
+  it("says what to change: 500 on the chat route, an error frame on the stream, and both are in the traces", async () => {
     await start(refuse);
-    for (const [index, route] of ["/api/chat", "/api/chat/stream"].entries()) {
-      const answer = await call(route, { message: `question ${String(index)}`, sessionId: "s" });
-      expect(answer.status, route).toBe(502);
-      expect(((await answer.json()) as { error: string }).error).toMatch(
-        /refused the key \(401: no such key\)\. Set OMEGA_MODEL_API_KEY/,
-      );
-    }
-    const [last, first] = await traces();
-    expect(last).toMatchObject({
+    const reason = expect.stringMatching(
+      /refused the key \(401: no such key\)\. Set OMEGA_MODEL_API_KEY/,
+    );
+    const answer = await call("/api/chat", { message: "question 0", sessionId: "s" });
+    expect(answer.status).toBe(500);
+    expect(await answer.json()).toEqual({ error: reason });
+    // The stream also ends in a frame when the turn fails before its first text.
+    const streamed = await call("/api/chat/stream", { message: "question 1", sessionId: "s" });
+    expect(await readStream(streamed)).toEqual([{ error: reason }]);
+    const entry = {
+      runId: expect.stringMatching(/./),
       sessionId: "s",
-      input: "question 1",
       reply: "",
       tools: [],
-      error: expect.stringContaining("OMEGA_MODEL_API_KEY"),
-    });
-    expect(first).toMatchObject({ input: "question 0" });
+      error: reason,
+    };
+    const listed = await traces();
+    expect(listed).toMatchObject([
+      { ...entry, input: "question 1" },
+      { ...entry, input: "question 0" },
+    ]);
+    expect(listed[0]!.runId).not.toBe(listed[1]!.runId);
   });
 
   it("names the address that cannot be reached and the setting that holds it, in an eval too", async () => {
@@ -165,11 +182,12 @@ describe("omega web: a turn that fails", () => {
       );
       setTimeout(() => res.destroy(), 50);
     });
-    const answer = await call("/api/chat/stream", { message: "hello" });
-    const text = await answer.text();
-    expect(text).toContain(
-      "The connection to the model endpoint broke before the answer was complete.",
-    );
+    const frames = await readStream(await call("/api/chat/stream", { message: "hello" }));
+    expect(frames.at(-1)).toEqual({
+      error: expect.stringContaining(
+        "The connection to the model endpoint broke before the answer was complete.",
+      ),
+    });
     expect((await traces())[0]).toMatchObject({
       error: expect.stringContaining("broke before the answer was complete"),
     });

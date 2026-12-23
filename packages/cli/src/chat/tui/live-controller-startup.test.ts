@@ -475,3 +475,21 @@ describe("a chat startup that fails keeps what the user typed", () => {
     expect(chat.text()).toContain(LONG_MESSAGE);
   }, 60_000);
 });
+
+describe("an @ typed while the chat is starting", () => {
+  it("gets the folder's files once they can be read", async () => {
+    await writeFile(path.join(root, "notes.txt"), "x");
+    const chat = await launch([silentServer("silent")]);
+    // The composer asks once per folder, long before the start is done.
+    const asked = chat.live.listPathEntries!(".");
+    expect((await asked).map((entry) => entry.name)).toContain("notes.txt");
+    await chat.started;
+  }, 60_000);
+
+  it("ends with an empty list when the chat is closed first", async () => {
+    const chat = await launch([silentServer("silent")], { mcpStartupWaitMs: 40_000 });
+    const asked = chat.live.listPathEntries!(".");
+    await chat.live.shutdown?.();
+    expect(await asked).toEqual([]);
+  }, 60_000);
+});

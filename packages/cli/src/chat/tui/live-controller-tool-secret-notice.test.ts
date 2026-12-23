@@ -178,7 +178,7 @@ describe("the TUI line under a tool card when the secret screen masked its resul
     const outputPath = card?.kind === "tool" ? card.tool.outputPath : undefined;
     expect(outputPath).toBeDefined();
     const saved = await readFile(outputPath!, "utf8");
-    expect(saved).toContain("the service answered with [redacted] today");
+    expect(saved).toMatch(/the service answered with \[redacted(?:-key)?\] today/u);
     expect(saved.length).toBeGreaterThan(16_384);
     expect(leakedPieces(saved)).toEqual([]);
     expect(await readdir(path.dirname(outputPath!))).toHaveLength(1);
@@ -209,26 +209,28 @@ describe("the TUI line under a tool card when the secret screen masked its resul
       }
     });
     const sessions = path.join(workspace, ".omega", "chat-sessions.v2");
+    /** A key is masked by its shape (`[redacted-key]`) or because this machine holds it (`[redacted]`): either will do. */
+    const oneMask = async (file: string) => (await readFile(file, "utf8")).replaceAll("[redacted-key]", "[redacted]");
     /** The session files (records, their index, saved tool output) that hold `value`. */
     const holding = async (value: string): Promise<string[]> => {
       const found: string[] = [];
       for (const entry of await readdir(sessions, { recursive: true, withFileTypes: true })) {
         const file = path.join(entry.parentPath, entry.name);
-        if (entry.isFile() && (await readFile(file, "utf8")).includes(value)) found.push(path.relative(sessions, file));
+        if (entry.isFile() && (await oneMask(file)).includes(value)) found.push(path.relative(sessions, file));
       }
       return found;
     };
     const { log, settledTurns } = await drive(provider, { storedSession: true, prompt: `Why did staging refuse ${inUse}? Read handbook.md.` });
     const saved = () => log.flatMap((entry) => (entry.kind === "tool" && entry.tool.outputPath !== undefined ? [entry.tool.outputPath] : []));
     const [first] = saved();
-    expect(await readFile(first!, "utf8")).toContain("first [redacted] second [redacted]\n");
+    expect(await oneMask(first!)).toContain("first [redacted] second [redacted]\n");
 
     await add("added later", later);
     await handbook(`first ${inUse} second ${unused} third ${later}`);
     turns = 2;
     controller!.submit(`Read it again. Why did staging refuse ${later}?`);
     await vi.waitFor(() => expect(settledTurns()).toBe(2), { timeout: 30_000 });
-    expect(await readFile(saved().at(-1)!, "utf8")).toContain("first [redacted] second [redacted] third [redacted]");
+    expect(await oneMask(saved().at(-1)!)).toContain("first [redacted] second [redacted] third [redacted]");
     expect(saved().at(-1)).not.toBe(first);
     await controller!.shutdown?.();
     expect(await holding("Why did staging refuse [redacted]?")).toContain("index.json");

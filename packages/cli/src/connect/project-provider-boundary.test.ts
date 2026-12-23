@@ -1328,6 +1328,25 @@ describe("`omega providers confirm` is the person's yes in a script", () => {
     expect((await send("team")).sent).toEqual([]);
   });
 
+  it("words it does not know, and a file with errors, are named", async () => {
+    for (const [extra, why] of [
+      ["again", "It takes one provider id."],
+      ["--nope", "Unknown option --nope."],
+      ["--nope=1", "Unknown option --nope."],
+    ] as const) {
+      const { code, said } = await confirm(["team", "--base-url", THEIRS, extra]);
+      expect(code).toBe(2);
+      expect(said).toContain(`${why} Usage: omega providers confirm`);
+    }
+    writeProject({ providers: { team: { ...team, colour: "red" } } });
+    const { code, said } = await confirm(["team", "--base-url", THEIRS]);
+    expect(code).toBe(1);
+    expect(said).toContain('unknown key "colour"');
+    writeProject({ providers: { team } });
+    expect((await send("team")).sent).toEqual([]);
+    expect((await confirm(["team", "--base-url", THEIRS, "--project"])).code).toBe(0);
+  });
+
   it("the launch flag's notice names the command for each provider that waits", () => {
     const { notice } = applyDirectoryTrustArgv({
       args: ["--trust-directory", "trusted"],

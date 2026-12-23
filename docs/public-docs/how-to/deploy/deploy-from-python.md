@@ -17,7 +17,7 @@ Create, read and roll back deployments from Python, and choose their region, wit
 
 ## Before you start
 
-- Python 3.10 or newer with the client installed from a checkout: `pip install ./sdks/python/omega_client`. From PyPI, use `omega-client` after 1.9.0; older versions do not apply all the upload rules below, so do not deploy a folder with them.
+- Python 3.10 or newer with the client installed from a checkout: `pip install ./sdks/python/omega_client`. From PyPI, use `omega-client` 1.9.3 or newer, which applies the upload rules below.
 - A control plane URL and workspace token, read here from `CONTROL_PLANE` and `OMEGA_CONTROL_PLANE_TOKEN`.
 - A project folder that `omega deploy` accepts.
 
@@ -164,7 +164,7 @@ Messages do not repeat the token or the server's text; `endpoint` is set only wh
 
 <details><summary>Source</summary>
 
-The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:235-261`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:85-111`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:278-305`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:263-276`, `sdks/python/omega_client/src/omega_client/deployments.py:307-309`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:311-330`. `delete` and `logs`: `sdks/python/omega_client/src/omega_client/deployments.py:332-359`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:66-83`, `sdks/python/omega_client/src/omega_client/deployments.py:417-428`. The bundler and its limits: `sdks/python/omega_client/src/omega_client/bundle.py:340-406`. What it leaves out by name: `sdks/python/omega_client/src/omega_client/bundle.py:32-81`; by the `langgraph.json` `env` file: `sdks/python/omega_client/src/omega_client/bundle.py:97-122`; by the ignore files: `sdks/python/omega_client/src/omega_client/bundle.py:257-298`. The check of a file's text: `sdks/python/omega_client/src/omega_client/bundle.py:131-186`.
+The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:235-261`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:85-111`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:278-305`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:263-276`, `sdks/python/omega_client/src/omega_client/deployments.py:307-309`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:311-330`. `delete` and `logs`: `sdks/python/omega_client/src/omega_client/deployments.py:332-359`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:66-83`, `sdks/python/omega_client/src/omega_client/deployments.py:417-428`. The bundler and its limits: `sdks/python/omega_client/src/omega_client/bundle.py:352-422`. What it leaves out by name: `sdks/python/omega_client/src/omega_client/bundle.py:32-85`; by the `langgraph.json` `env` file: `sdks/python/omega_client/src/omega_client/bundle.py:101-126`; by the ignore files: `sdks/python/omega_client/src/omega_client/bundle.py:261-302`. The check of a file's text: `sdks/python/omega_client/src/omega_client/bundle.py:135-185`.
 
 </details>
 

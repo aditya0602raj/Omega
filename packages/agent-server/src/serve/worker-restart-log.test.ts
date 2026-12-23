@@ -75,7 +75,7 @@ describe("omega serve when its worker keeps exiting", () => {
     );
   }, 90_000);
 
-  it("names the runs an exit interrupted and a project that no longer loads", () => {
+  it("names the runs an exit interrupted, and entries or a project that no longer load", () => {
     const at = "2026-01-01T00:00:00.000Z";
     expect(
       serveWorkerLine({
@@ -88,7 +88,23 @@ describe("omega serve when its worker keeps exiting", () => {
         inFlight: 2,
       }),
     ).toBe(
-      "the project's worker (pid 7) exited on its own (code 3); 2 run(s) it was executing are interrupted and can be continued",
+      "the project's worker (pid 7) exited on its own (code 3); 2 run(s) it was executing are interrupted; continue each in Studio or with POST /studio/v1/runs/<runId>/continue",
+    );
+    const reloaded = {
+      kind: "studio.worker.reloaded",
+      at,
+      reason: "restart",
+      generation: 2,
+      pid: 8,
+      changedEntries: [],
+    } as const;
+    expect(
+      serveWorkerLine({ ...reloaded, fingerprints: { greet: null, ask: "f1", sum: null } }),
+    ).toBe(
+      "the project's worker is running again (pid 8), but these entries did not load: greet, sum. Runs of them are refused until they are repaired and omega serve is restarted",
+    );
+    expect(serveWorkerLine({ ...reloaded, fingerprints: { ask: "f1" } })).toBe(
+      "the project's worker is running again (pid 8)",
     );
     expect(
       serveWorkerLine({

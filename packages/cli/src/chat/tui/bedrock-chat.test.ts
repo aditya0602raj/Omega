@@ -4,7 +4,7 @@
  * request, which is what the account is billed for.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { encodeAwsEventStreamMessage, InMemoryMemoryStore } from "@omega/core";
@@ -114,7 +114,7 @@ function world(...replies: readonly Reply[]) {
   }) as typeof fetch;
   vi.stubGlobal("fetch", fetchStub);
   /** `omega chat` in line mode: one prompt, or typed lines when `lines` is given. */
-  const line = async (args: readonly string[], lines?: Iterable<string>) => {
+  const line = async (args: readonly string[], lines?: Iterable<string>, atTerminal = false) => {
     let out = "";
     async function* stdin() {
       yield* lines ?? [];
@@ -125,6 +125,7 @@ function world(...replies: readonly Reply[]) {
         stdout: { write: (text: string) => ((out += text), true) },
         ...(lines !== undefined ? { stdin: stdin() } : {}),
         isTty: false,
+        stdinIsTty: atTerminal,
         workspace,
         fetch: fetchStub,
         env,
@@ -342,17 +343,25 @@ describe("/model in a Bedrock chat", { timeout: 60_000 }, () => {
       expect(chat.sent).toEqual([`${OWN}/chat/completions`, `${OWN}/chat/completions`]);
       expect(out).toContain("not-switchable");
     });
-  it("line mode keeps the model for the project, and the next chat starts on it", async () => {
+  it("line mode keeps a model typed at a terminal for the project, and the next chat starts on it", async () => {
     const chat = world("whole");
-    const { out } = await chat.line(bedrock(MODEL), [`/model bedrock:${PRO}\n`, "/exit\n"]);
+    const { out } = await chat.line(bedrock(MODEL), [`/model bedrock:${PRO}\n`, "/exit\n"], true);
     expect(out).toContain("(saved for this project)");
     await chat.line([]);
     expect(chat.sent).toEqual([PRO]);
   });
+  it("line mode uses a model from piped input for that run only, and writes nothing", async () => {
+    const chat = world("whole");
+    const { out } = await chat.line(bedrock(MODEL), [`/model ${PRO}\n`, "hello\n", "/exit\n"]);
+    expect(chat.sent).toEqual([PRO]);
+    expect(out).toContain("switched");
+    expect(out).not.toContain("saved for this project");
+    expect(existsSync(path.join(chat.workspace, ".omega", "chat.config.json"))).toBe(false);
+  });
   it("line mode keeps nothing for a word that is no Bedrock id, and sends it when bedrock: is in front", async () => {
     const chat = world("whole");
     const typed = ["/model nonsense\n", "/model openai:gpt-4o\n", "hello\n"];
-    const { out } = await chat.line(bedrock(MODEL), [...typed, "/exit\n"]);
+    const { out } = await chat.line(bedrock(MODEL), [...typed, "/exit\n"], true);
     expect(out).toContain('"nonsense" is not a Bedrock model id or ARN');
     expect(out).not.toContain("saved for this project");
     await chat.line(bedrock(MODEL), ["/model bedrock:my-profile\n", "hello\n", "/exit\n"]);

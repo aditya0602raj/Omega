@@ -37,34 +37,38 @@ _DIRECTORIES = {
     ".git": "version-control", ".hg": "version-control", ".svn": "version-control",
     "secrets": "secret", ".secrets": "secret", ".ssh": "secret", ".aws": "secret", ".kube": "secret",
 }
-_SECRET_NAMES = frozenset((
-    ".npmrc", ".netrc", ".pypirc", ".htpasswd", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
-    "credentials.json", "token.json", "secrets.json", "secrets.yaml", "secrets.yml",
-    "kubeconfig", "kubeconfig.yaml", "kubeconfig.yml",
-))
+_EXCLUDED_FILES = {
+    "os": [".DS_Store", "Thumbs.db"],
+    "kept": [".env.example"],
+    "names": [
+        ".env", ".envrc", ".dev.vars", ".npmrc", ".netrc", ".pypirc", ".htpasswd",
+        "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+        "credentials.json", "token.json", "secrets.json", "secrets.yaml", "secrets.yml",
+        "kubeconfig", "kubeconfig.yaml", "kubeconfig.yml",
+    ],
+    "startsWith": [".env.", ".dev.vars."],
+    "patterns": [
+        [r"^credentials[^/]*\.json$", "i"],
+        [r"(?:^|[-_.])service[-_]?account(?:[-_.][^/]*)?\.json$", "i"],
+        [r"\.tfstate(?:\.backup)?$", "i"],
+        [r"\.tfvars(?:\.json)?$", "i"],
+        [r"\.(?:pem|key|p12|pfx|jks|keystore)$", "i"],
+    ],
+}
 # JS /i (without /u) folds ASCII only here; its $ does not allow a final newline.
-_SECRET_PATTERNS = tuple(re.compile(pattern, re.IGNORECASE | re.ASCII) for pattern in (
-    r"^credentials[^/]*\.json\Z",
-    r"\.tfstate(?:\.backup)?\Z",
-    r"\.tfvars(?:\.json)?\Z",
-    r"\.(?:pem|key|p12|pfx|jks|keystore)\Z",
-))
-_JSON_NAME = re.compile(r"\.json\Z", re.IGNORECASE | re.ASCII)
-_SERVICE_ACCOUNT = re.compile(r"(?:^|[-_.])service[-_]?account(?:[-_.]|\Z)", re.IGNORECASE | re.ASCII)
+_FILE_PATTERNS = tuple(re.compile(source.replace("$", r"\Z"), re.ASCII | (re.IGNORECASE if "i" in flags else 0))
+                       for source, flags in _EXCLUDED_FILES["patterns"])
 
 
 def file_exclusion(name):
     """Why a file is never bundled, or None when it is."""
-    if name in (".DS_Store", "Thumbs.db"):
+    if name in _EXCLUDED_FILES["os"]:
         return "os"
     lower = name.lower()
-    if (lower in (".env", ".envrc") or lower.startswith(".env.")) and lower != ".env.example":
-        return "secret"
-    if lower == ".dev.vars" or lower.startswith(".dev.vars."):
-        return "secret"
-    if lower in _SECRET_NAMES or any(pattern.search(name) for pattern in _SECRET_PATTERNS):
-        return "secret"
-    if _JSON_NAME.search(name) and _SERVICE_ACCOUNT.search(name[:-5]):
+    if lower in _EXCLUDED_FILES["kept"]:
+        return None
+    if (lower in _EXCLUDED_FILES["names"] or lower.startswith(tuple(_EXCLUDED_FILES["startsWith"]))
+            or any(pattern.search(name) for pattern in _FILE_PATTERNS)):
         return "secret"
     return None
 
@@ -298,6 +302,14 @@ def _ignored(rules, relative, is_directory):
     return ignored
 
 
+# Windows has no O_NOFOLLOW, and there the two stat calls need not give one file the same identity.
+_CHECK_OPENED = hasattr(os, "O_NOFOLLOW")
+
+
+def _open_checked(path, flags):
+    return os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+
+
 def _split_path(path):
     if not path or path.startswith("/") or any(part in ("", ".", "..") for part in path.split("/")):
         raise BundleError(f"A bundle path must be relative and plain: {json.dumps(path, ensure_ascii=False)}")
@@ -383,17 +395,21 @@ def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_
             if reason is not None:
                 excluded.append((rel, reason))
                 continue
-            total += info.st_size
-            if total > max_bytes:
-                raise BundleError(f"The project is larger than {math.floor(max_bytes / 1024 / 1024 + 0.5)} MB without its excluded files; a bundle holds source, not data.")
-            if len(entries) + 1 > max_files:
-                raise BundleError(f"The project has more than {max_files} files; a bundle holds source, not data.")
-            with open(full, "rb") as source:
+            # Read the file that was checked: one put in its place after the check is refused, not bundled.
+            with open(full, "rb", opener=_open_checked) as source:
+                opened = os.fstat(source.fileno())
+                if not stat.S_ISREG(opened.st_mode) or (_CHECK_OPENED and not os.path.samestat(opened, info)):
+                    raise BundleError("A project file changed while bundling. Retry the deploy.")
+                total += opened.st_size
+                if total > max_bytes:
+                    raise BundleError(f"The project is larger than {math.floor(max_bytes / 1024 / 1024 + 0.5)} MB without its excluded files; a bundle holds source, not data.")
+                if len(entries) + 1 > max_files:
+                    raise BundleError(f"The project has more than {max_files} files; a bundle holds source, not data.")
                 data = source.read()
             label = None if _allowed_path(rel) in allowed else _content_secret(rel, data)
             if label is not None:
                 raise BundleError(f"Refusing to bundle {rel}: it appears to contain {label}. Remove the secret from project files and pass it with --secret NAME or --env-file instead.")
-            entries.append({"path": rel, "data": data, "executable": bool(info.st_mode & 0o111)})
+            entries.append({"path": rel, "data": data, "executable": bool(opened.st_mode & 0o111)})
 
     walk(absolute, "")
     if not entries:

@@ -12,7 +12,7 @@
  */
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { isAuthError, isModelUnavailableError, isNetworkError, isQuotaError, isRateLimitError } from "./auth-error-hint.js";
-import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
+import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 import { truncateText, valueAfter } from "./utils.js";
@@ -109,7 +109,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
           ? { fix: `To go on from the part that arrived, run \`${resume} "continue"\`. To ask again, run this command again.`, next: [`${resume} "continue"`] }
           : { fix: "Run this command again.", next: [] };
       default:
-        return { fix: `Fix the cause above, ${again}.`, next: [] };
+        return { fix: isContextWindowFullError(input.message) ? "The chat, or this message, is longer than the model can read at once. Send a shorter message, or reopen the chat and type /compact." : `Fix the cause above, ${again}.`, next: [] };
     }
   })();
   return {

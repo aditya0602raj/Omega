@@ -10,7 +10,7 @@ import path from "node:path";
 import { installedCommandProblem } from "@omega/studio";
 import { chatLaunchFlagTakesValue } from "../chat-command/launch-flag-redirects.js";
 import { CHAT_TUI_VALUE_FLAGS } from "../chat-command/tui-routing.js";
-import { chatPromptArgument } from "../chat-command/launch-args.js";
+import { chatPromptArgument, splitAtPromptText } from "../chat-command/launch-args.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { cliVersion } from "../cli-version.js";
 import { requestChatRelaunch } from "./chat-relaunch.js";
@@ -51,7 +51,7 @@ export function restartArgs(
   },
 ): string[] {
   const out: string[] = [];
-  const args = chatPromptArgument(typed)?.rest ?? typed;
+  const args = chatPromptArgument(typed)?.rest ?? splitAtPromptText(typed).flags;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
     const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;

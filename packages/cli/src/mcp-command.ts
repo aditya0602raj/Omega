@@ -173,7 +173,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
         `Manage with: omega mcp get|enable|disable <name> --scope project.\n`
       : `\nThese load automatically on the next 'omega chat' (disabled servers are skipped, config kept). ` +
         `Manage with: omega mcp get|enable|disable <name>.\n`);
-    return 0;
+    for (const note of mcpStoreNotes(io.env)) out(`\nnote: ${note}\n`); return 0;
   }
 
   if (sub === "add") {
@@ -656,7 +656,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(`No MCP server '${maskEchoedField(name)}' in ${maskEchoedSpan(scope)} scope.\n`);
       return 1;
     }
-    if (sub === "logout") {
+    if (sub === "logout") { const [refused] = mcpStoreNotes(env, false); if (refused !== undefined) { out(`${refused}\n`); return 1; }
       const result: McpLogoutResult = logoutMcpServer(entry.name, env);
       out(json ? `${JSON.stringify({ protocol: "omega-mcp-logout/v1", ...result, receipt: result.receipt?.entryId ?? null })}\n` : `${mcpLogoutReceiptLine(result)}\n`);
       return 0;
@@ -673,7 +673,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       ? resolved.provider
       : { ...resolved.provider, scopes: [...new Set([...(getMcpToken(entry.name, env)?.scopes ?? []), ...resolved.provider.scopes, ...extraScopes])] };
     try {
-      const result: McpLoginResult = await loginMcpServer({
+      assertMcpTokensCanBeSaved(env); const result: McpLoginResult = await loginMcpServer({
         server: entry.name,
         provider,
         env,
@@ -1404,7 +1404,7 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";
-import { getMcpToken } from "./chat/mcp-token-store.js";
+import { assertMcpTokensCanBeSaved, getMcpToken, mcpStoreNotes } from "./chat/mcp-token-store.js";
 
 /** The refusal for a new name that cannot be loaded next to an existing one, or undefined when the name is free. */
 function nameClashRefusal(file: string, name: string, outcome: "added" | "connected"): string | undefined {

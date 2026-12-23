@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeEntityName } from "./extract.js";
-import { resolutionTokens } from "./resolve.js";
+import { createMemoryEntityResolver, resolutionTokens } from "./resolve.js";
 
 describe("the name of a graph entity", () => {
   it("loses the punctuation around it and keeps the characters inside it", () => {
@@ -21,6 +21,29 @@ describe("the name of a graph entity", () => {
       "at",
       "packages/core.",
       "t",
+    ]);
+  });
+
+  it("is found in every source that holds it, in the order they were indexed", () => {
+    const resolver = createMemoryEntityResolver();
+    const texts: [string, string][] = [
+      ["s3", "the Vega cluster was drained"],
+      ["s1", "a cluster without the name, near Vega"],
+      ["s9", "vega cluster, then Vega Cluster again"],
+      ["s2", "nothing here"],
+      ["s0", "(Vega) cluster"],
+    ];
+    for (const [id, text] of texts) resolver.indexSource(id, text);
+    const lexeme = {
+      entityId: "e1",
+      kind: "quoted" as const,
+      normalizedName: "vega cluster",
+      name: "Vega Cluster",
+    };
+    expect(resolver.resolveLexeme(lexeme).map(({ sourceId, at }) => [sourceId, at])).toEqual([
+      ["s3", 1],
+      ["s9", 0],
+      ["s0", 0],
     ]);
   });
 
