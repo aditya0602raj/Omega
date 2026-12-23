@@ -201,6 +201,16 @@ export class SwarmResultStore {
     return row === undefined ? undefined : settledOf(row);
   }
 
+  /** The settled member with this sequence, unless it ran again since: that answer has a sequence of its own. */
+  at(swarmId: string, sequence: number): SwarmSettledItem | undefined {
+    const row = this.db.get(
+      "SELECT * FROM omega_swarm_results WHERE seq = ? AND swarm_id = ?",
+      sequence,
+      swarmId,
+    );
+    return row === undefined ? undefined : settledOf(row);
+  }
+
   /** Settled members after `sequence`, oldest first: at most `limit` of them, or all. */
   after(swarmId: string, sequence: number, limit = -1): readonly SwarmSettledItem[] {
     return this.db

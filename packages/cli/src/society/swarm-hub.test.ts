@@ -74,6 +74,7 @@ describe("the planner's swarm hub client", () => {
     await expect(answer).resolves.toEqual({
       artifact: "did: do a",
       usage: { inputTokens: 5, outputTokens: 2 },
+      sequence: 1,
     });
   });
 

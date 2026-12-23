@@ -13,6 +13,7 @@ import {
   shardForKey,
   type JsonObject,
   type SocietyTreeStreamEvent,
+  type SwarmAnswerSlice,
   type TenantLeaseManager,
   type TenantLeaseStore,
   type ShardWorkQueue,
@@ -59,8 +60,9 @@ export const SWARM_PROTOCOL = "omega-swarm/v1" as const;
 export const SWARM_PREFIX = "/swarm/v1";
 export const SWARM_LEASE_WAIT_MS = 25_000;
 const MAX_BODY_BYTES = 1 << 20;
-/** A worker's transcript upload is the one larger body: up to 8 Mi characters, JSON-escaped. */
-const MAX_TRANSCRIPT_BODY_BYTES = 32 << 20;
+/** The bodies that carry a member's own text: its input, its answer, and its transcript of up to 8 Mi characters. */
+const MAX_TEXT_BODY_BYTES = 32 << 20;
+const TEXT_ROUTES: ReadonlySet<string> = new Set(["/swarm/v1/artifacts", "/swarm/v1/complete"]);
 /** One answer of the results stream; the caller asks again after the last id it got. */
 const RESULTS_PAGE = { members: 256, bytes: 8 << 20 };
 const PROGRESS_LINE_CHARS = 200;
@@ -276,6 +278,8 @@ export interface SwarmHub {
   }): SwarmHeartbeat;
   /** Settled members after the sequence `after`, in order: the first `limit` of them, or all. */
   results(swarmId: string, after?: number, limit?: number): readonly SwarmResult[];
+  /** The answers a leased member's input names, in order, from the one at `from`: a page of them. No lease reads others. */
+  answers(input: Omit<SwarmHeldLease, "workerId"> & { readonly from?: number }): readonly string[];
   appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
   createEvent(input: Parameters<SwarmBoardStore["createEvent"]>[0]): SocietyTreeStreamEvent;
   subscribeEvents(swarmId: string, view: SwarmBoardView, after?: string): SwarmBoardSubscription;
@@ -358,6 +362,25 @@ function swarmId(value: unknown): string {
   if (!/^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(id))
     throw new SwarmHubError("invalid_request", 400, "Invalid swarmId.");
   return id;
+}
+
+/** The slices of other members' answers in a member's input, which the planner put there. */
+function namedAnswers(item: WorkQueueItem): readonly SwarmAnswerSlice[] {
+  const { meshInbox } = decodeItem(item).payload;
+  const pieces = (Array.isArray(meshInbox) ? meshInbox : []) as readonly (
+    | string
+    | SwarmAnswerSlice
+  )[];
+  return pieces.filter((piece) => typeof piece !== "string");
+}
+
+/** One id in a request's path. */
+function pathId(encoded: string): string {
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    throw new SwarmHubError("invalid_request", 400, "The path holds an id that is not valid.");
+  }
 }
 
 function shardOf(value: unknown, shardCount: number): number {
@@ -1176,8 +1199,14 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     } {
       const id = swarmId(input.swarmId);
       const nodeId = text(input.nodeId, "nodeId");
+      if (nodeId.includes("/"))
+        // it would make two members' keys the same
+        throw new SwarmHubError("invalid_request", 400, "nodeId must not contain a slash.");
       const subtaskId = text(input.subtaskId, "subtaskId");
       const kind = text(input.kind, "kind");
+      const { maxAttempts = 0 } = input;
+      if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 0)
+        throw new SwarmHubError("invalid_request", 400, "maxAttempts must be a whole number.");
       if (
         input.payload === null ||
         typeof input.payload !== "object" ||
@@ -1357,6 +1386,27 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         throw new SwarmHubError("invalid_request", 400, "after must be an integer.");
       for (let shard = 0; shard < shardCount; shard += 1) settleUnkept(shardKey(id, shard));
       return results.after(id, after, limit).map(resultOf);
+    },
+
+    answers({ from = 0, ...lease }): readonly string[] {
+      const { item, meta } = heldLease(lease);
+      if (!Number.isSafeInteger(from) || from < 0)
+        throw new SwarmHubError("invalid_request", 400, "from must be a whole number.");
+      const texts: string[] = [];
+      let chars = 0;
+      let last: { readonly answer: number; readonly artifact: string } | undefined;
+      for (const slice of namedAnswers(item).slice(from)) {
+        if (last?.answer !== slice.answer) {
+          const artifact = results.at(meta.swarmId, slice.answer)?.item.result?.artifact;
+          if (typeof artifact !== "string")
+            throw new SwarmHubError("answer_gone", 410, "An answer this member needs is gone.");
+          last = { answer: slice.answer, artifact };
+        }
+        texts.push(last.artifact.slice(slice.from, slice.to));
+        chars += texts.at(-1)!.length;
+        if (chars >= RESULTS_PAGE.bytes) break;
+      }
+      return texts;
     },
 
     appendEvent(inputSwarmId, event): boolean {
@@ -1703,7 +1753,7 @@ async function handleSwarm(
       );
     const demandMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/demand$/u.exec(context.pathname);
     if (demandMatch !== null && context.method === "GET") {
-      const id = decodeURIComponent(demandMatch[1]!);
+      const id = pathId(demandMatch[1]!);
       if (!hub.authorize(id, bearer(context.req)))
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
@@ -1726,10 +1776,10 @@ async function handleSwarm(
     if (enqueueMatch !== null && context.method === "POST") {
       if (!isOperator(context, operatorToken))
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
-      const body = await readJson(context.req);
+      const body = await readJson(context.req, MAX_TEXT_BODY_BYTES);
       const labels = body.labels === undefined ? undefined : labelsOf(body.labels);
       const input = {
-        swarmId: decodeURIComponent(enqueueMatch[1]!),
+        swarmId: pathId(enqueueMatch[1]!),
         nodeId: body.nodeId,
         subtaskId: body.subtaskId,
         kind: body.kind,
@@ -1751,9 +1801,9 @@ async function handleSwarm(
     if (control !== null) {
       const actor = controlActor(context, operatorToken, approvers);
       const body = await readJson(context.req);
-      const member = control[2] === undefined ? undefined : decodeURIComponent(control[3]!);
+      const member = control[2] === undefined ? undefined : pathId(control[3]!);
       const result = hub.control({
-        swarmId: decodeURIComponent(control[1]!),
+        swarmId: pathId(control[1]!),
         scope: control[2] === undefined ? "swarm" : control[2] === "members" ? "member" : "squad",
         action: (control[4] ?? control[5]) as SwarmControlAction,
         actor,
@@ -1770,14 +1820,15 @@ async function handleSwarm(
     if (receipts !== null) {
       controlActor(context, operatorToken, approvers);
       context.req.resume();
-      jsonResponse(context, 200, { receipts: hub.receipts(decodeURIComponent(receipts[1]!)) });
+      jsonResponse(context, 200, { receipts: hub.receipts(pathId(receipts[1]!)) });
       return;
     }
     const match = /^\/swarm\/v1\/swarms\/([^/]+)\/results$/u.exec(context.pathname);
     if (match !== null && context.method === "GET") {
-      const id = decodeURIComponent(match[1]!);
-      if (!hub.authorize(id, bearer(context.req)))
-        throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
+      const id = pathId(match[1]!);
+      // every member's answer: for the planner, not for a worker, which reads what its own member needs
+      if (!isOperator(context, operatorToken))
+        throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
       context.req.resume();
       const after = new URLSearchParams(context.search ?? "").get("after");
       const results = hub.results(
@@ -1803,7 +1854,7 @@ async function handleSwarm(
     }
     const boardMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(events|members)$/u.exec(context.pathname);
     if (boardMatch !== null && context.method === "GET") {
-      const id = decodeURIComponent(boardMatch[1]!);
+      const id = pathId(boardMatch[1]!);
       if (!hub.authorize(id, bearer(context.req)))
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
@@ -1830,7 +1881,7 @@ async function handleSwarm(
       throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
     const body = await readJson(
       context.req,
-      context.pathname === "/swarm/v1/artifacts" ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES,
+      TEXT_ROUTES.has(context.pathname) ? MAX_TEXT_BODY_BYTES : MAX_BODY_BYTES,
     );
     const inputSwarm = body.swarmId;
     if (typeof inputSwarm !== "string" || !hub.authorize(inputSwarm, bearer(context.req)))
@@ -1851,6 +1902,16 @@ async function handleSwarm(
       jsonResponse(context, 200, {
         lease: lease === undefined ? null : { ...lease, item: { ...lease.item } },
       });
+      return;
+    }
+    if (context.pathname === "/swarm/v1/answers" && context.method === "POST") {
+      const texts = hub.answers({
+        swarmId: inputSwarm,
+        leaseId: body.leaseId as string,
+        fence: body.fence as number,
+        ...(body.from === undefined ? {} : { from: body.from as number }),
+      });
+      jsonResponse(context, 200, { texts });
       return;
     }
     if (context.pathname === "/swarm/v1/renew" && context.method === "POST") {

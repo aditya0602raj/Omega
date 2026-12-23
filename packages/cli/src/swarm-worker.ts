@@ -8,6 +8,7 @@ import {
   type JsonObject,
   type Message,
   type OmegaRuntime,
+  type SwarmMemberText,
   type SwarmMemberUsage,
   type TraceEvent,
   type TraceSink,
@@ -28,7 +29,7 @@ const LAST_LINE_CHARS = 200;
 const TRANSCRIPT_CHARS = 8 * 1024 * 1024;
 const ERROR_CHARS = 4_000;
 /** About the lease's length, a second apart: after that another worker has the member. */
-const COMPLETE_TRIES = 30;
+const HUB_TRIES = 30;
 
 export interface SwarmMemberOutput {
   /** The member's answer: the hub hands it back to the society as the member's artifact. */
@@ -240,11 +241,13 @@ async function runLease(
     let output: SwarmMemberOutput;
     try {
       output = await abortable(
-        options.runMember(
-          lease,
-          member.signal,
-          (update) => progress.report({ ...update, status: "running" }),
-          () => steers.take(),
+        withAnswers(hub, workerId, lease, member.signal).then((whole) =>
+          options.runMember(
+            whole,
+            member.signal,
+            (update) => progress.report({ ...update, status: "running" }),
+            () => steers.take(),
+          ),
         ),
         member.signal,
       );
@@ -305,9 +308,47 @@ async function runLease(
   }
 }
 
+/** Whether the hub gave a definite no, rather than being away, starting or busy. */
+const refusedByHub = (error: unknown): boolean =>
+  error instanceof OmegaServerHttpError && error.status < 500 && error.status !== 429;
+
+/** Ask a hub that is briefly away again while the lease may still be live; a refusal is thrown at once. */
+async function askHub<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries += 1) {
+    signal.throwIfAborted();
+    try {
+      return await call();
+    } catch (error) {
+      if (refusedByHub(error) || leaseGone(error) || tries >= HUB_TRIES) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+}
+
+/** The lease with its input whole: the answers it names are read from the hub, a page at a time. */
+async function withAnswers(
+  hub: SwarmHubClient,
+  workerId: string,
+  lease: SwarmWorkLease,
+  signal: AbortSignal,
+): Promise<SwarmWorkLease> {
+  const inbox = lease.item.payload.meshInbox as SwarmMemberText | undefined;
+  if (!Array.isArray(inbox)) return lease;
+  const pieces = inbox as Exclude<SwarmMemberText, string>;
+  const named = pieces.filter((piece) => typeof piece !== "string").length;
+  const texts: string[] = [];
+  while (texts.length < named)
+    texts.push(...(await askHub(signal, () => hub.answers(workerId, lease, texts.length, signal))));
+  let next = 0;
+  const meshInbox = pieces
+    .map((piece) => (typeof piece === "string" ? piece : texts[next++]))
+    .join("");
+  return { ...lease, item: { ...lease.item, payload: { ...lease.item.payload, meshInbox } } };
+}
+
 /**
- * Hand in a finished member. Its work is paid for, so a hub that is briefly away is asked again while the lease may still
- * be live. Returns why when the hub refuses the result itself (too large, say): running the member again would not help.
+ * Hand in a finished member: its work is paid for. Returns why when the hub refuses the result itself (too large, say):
+ * running the member again would not help.
  */
 async function completeMember(
   hub: SwarmHubClient,
@@ -316,18 +357,12 @@ async function completeMember(
   signal: AbortSignal,
   result: JsonObject,
 ): Promise<string | undefined> {
-  for (let tries = 1; ; tries += 1) {
-    signal.throwIfAborted();
-    try {
-      await hub.complete(workerId, lease, result);
-      return undefined;
-    } catch (error) {
-      if (unauthorized(error) || leaseGone(error)) throw error;
-      if (error instanceof OmegaServerHttpError && error.status < 500 && error.status !== 429)
-        return messageOf(`the hub refused the member's result: ${messageOf(error)}`);
-      if (tries >= COMPLETE_TRIES) throw error;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  try {
+    await askHub(signal, () => hub.complete(workerId, lease, result));
+    return undefined;
+  } catch (error) {
+    if (unauthorized(error) || leaseGone(error) || !refusedByHub(error)) throw error;
+    return messageOf(`the hub refused the member's result: ${messageOf(error)}`);
   }
 }
 

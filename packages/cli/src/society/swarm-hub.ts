@@ -19,9 +19,9 @@ import { SseDecoder } from "../permission-watch.js";
 export interface SwarmPlannerTarget {
   readonly serverUrl: string;
   readonly swarmId: string;
-  /** The hub's serve credential: it opens the swarm, enqueues and stops members. */
+  /** The hub's serve credential: it opens the swarm, enqueues and stops members, and reads results. */
   readonly operatorToken: string;
-  /** The swarm's own token, which its workers join with. It reads results. */
+  /** The swarm's own token, which its workers join with. */
   readonly swarmToken: string;
 }
 
@@ -114,7 +114,7 @@ export async function connectSwarmHub(
       async results(_swarm, after = -1) {
         let text: string;
         try {
-          text = await call(`${swarm}/results?after=${after}`, target.swarmToken);
+          text = await call(`${swarm}/results?after=${after}`, target.operatorToken);
         } catch (error) {
           if (transient(error)) return [];
           throw error;
