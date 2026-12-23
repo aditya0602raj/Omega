@@ -14,8 +14,6 @@ import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.j
 import { terminalQuietBefore } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 import { splitPickerChunk } from "../picker-input.js";
-import { terminalQuietBefore } from "../terminal-input-guard.js";
-import { TYPING_PAUSE_MS } from "../typing-pause.js";
 
 /** The guided-path onboarding steps, in order. */
 export const WIZARD_STEPS = ["welcome", "login", "model", "connectors", "index", "ready"] as const;
