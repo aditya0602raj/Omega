@@ -13,7 +13,19 @@ import { createMockTuiController } from "./mock-controller.js";
 import { pasteMarkers } from "./paste-markers.js";
 import { allSlashCommandEntries } from "./slash.js";
 
-export const { render, cleanup } = createTrackedInkRenderer();
+const { render, cleanup: removeViews } = createTrackedInkRenderer();
+export const cleanup = (): void => removeViews();
+
+/** The chat on a test screen, what it sent, and what it saved as its draft. */
+interface ChatView {
+  readonly stdin: { readonly write: (keys: string) => void };
+  readonly lastFrame: () => string | undefined;
+  readonly frames: readonly string[];
+  readonly unmount: () => void;
+  readonly messages: string[];
+  readonly saved: string[];
+}
+
 export const newTerminal = (): void => {
   pasteMarkers.forget();
   pasteMarkers.request(); // the test output is no terminal, so the App does not ask
@@ -49,7 +61,7 @@ function untrustedFolder() {
 export async function open({
   trust = false,
   card,
-}: { readonly trust?: boolean; readonly card?: "setup" | "login" } = {}) {
+}: { readonly trust?: boolean; readonly card?: "setup" | "login" } = {}): Promise<ChatView> {
   await allSlashCommandEntries();
   const messages: string[] = [];
   const saved: string[] = [];
@@ -89,7 +101,8 @@ export async function open({
   if (card === undefined)
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
   else await pause(900);
-  return { ...view, messages, saved };
+  const { stdin, lastFrame, frames, unmount } = view;
+  return { stdin, lastFrame, frames, unmount, messages, saved };
 }
 
 export const OPENING = [
