@@ -24,6 +24,7 @@ import {
 import os from "node:os";
 import { confinedSourceNodeCommand } from "@omega/studio";
 import { ownField } from "../own-fields.js";
+import { guardCompileCacheFrom } from "./compile-cache-guard.js";
 import type { ForgeSandbox } from "./forged-tools.js";
 import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import { teamToolClosedFiles } from "./team-tool-closed-files.js";
@@ -96,7 +97,9 @@ export function teamToolSandbox(
       return teamToolClosedFiles(root, options.env ?? process.env);
     },
     run: async (command) =>
-      (sandbox ??= wrap(new LocalSandbox(teamToolSandboxPolicy(root, options)))).run({
+      (sandbox ??= wrap(
+        guardCompileCacheFrom(new LocalSandbox(teamToolSandboxPolicy(root, options))),
+      )).run({
         ...command,
         ...ownNode(command.args),
       }),
