@@ -287,6 +287,8 @@ const MAX_PENDING_STRING_SEQ_LEN = 256;
 
 export interface StreamTerminalSanitizer {
   push(chunk: string): string;
+  /** What to show when no piece has come for a while: a waiting end of up to three characters. A longer one keeps waiting. */
+  pause(): string;
   flush(): string;
   reset(): void;
 }
@@ -366,9 +368,35 @@ function incompleteEscapeTailStart(text: string): number {
   return n;
 }
 
+/** The end of a text that a pause let through. It is checked again with what follows it, and then not shown twice. */
+function createShownEnd(): { show(end: string): string; rest(text: string): string; forget(): void } {
+  let shown = "";
+  return {
+    show(end) {
+      if (end === "") return "";
+      const more = end.slice(shown.length);
+      shown = end;
+      return more;
+    },
+    rest(text) {
+      if (shown.startsWith(text)) {
+        shown = shown.slice(text.length);
+        return "";
+      }
+      const more = text.startsWith(shown) ? text.slice(shown.length) : text;
+      shown = "";
+      return more;
+    },
+    forget() {
+      shown = "";
+    }
+  };
+}
+
 export function createStreamTerminalSanitizer(safe: (text: string) => string = safeStreamedText): StreamTerminalSanitizer {
   let pending = "";
   let known = knownValueStream({ onScreen: true }); // the end of the text waits while it can be the start of a known value
+  const afterPause = createShownEnd();
   return {
     push(chunk: string): string {
       if (chunk.length === 0) return "";
@@ -377,19 +405,28 @@ export function createStreamTerminalSanitizer(safe: (text: string) => string = s
       const ready = combined.slice(0, cut);
       pending = combined.slice(cut);
       const released = known.push(sanitizeExternalTerminalText(ready));
-      return released.length > 0 ? safe(released) : "";
+      return released.length > 0 ? afterPause.rest(safe(released)) : "";
+    },
+    pause(): string {
+      return afterPause.show(known.shortEnd());
     },
     flush(): string {
       const tail = known.push(sanitizeExternalTerminalText(pending)) + known.end();
       pending = "";
-      return tail.length > 0 ? safe(tail) : "";
+      const rest = tail.length > 0 ? afterPause.rest(safe(tail)) : "";
+      afterPause.forget();
+      return rest;
     },
     reset(): void {
       pending = "";
+      afterPause.forget();
       known = knownValueStream({ onScreen: true });
     }
   };
 }
+
+/** After this long without a new piece, a short end that waited is shown: the model can pause for minutes, for example while it writes a tool call. */
+const STREAM_PAUSE_MS = 250;
 
 /** Wrap an event sink once so every controller-originated render path receives the same treatment. */
 export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
@@ -400,6 +437,7 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
       handlers.onStreamDelta(tail);
     }
   };
+  let pause: ReturnType<typeof setTimeout> | undefined;
   return {
     ...handlers,
     onMessage: (message) => {
@@ -416,6 +454,12 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
       if (safe.length > 0) {
         handlers.onStreamDelta(safe);
       }
+      clearTimeout(pause);
+      pause = setTimeout(() => {
+        const end = streamSanitizer.pause();
+        if (end.length > 0) handlers.onStreamDelta(end);
+      }, STREAM_PAUSE_MS);
+      pause.unref();
     },
     onStreamEnd: () => {
       flushPendingStream();

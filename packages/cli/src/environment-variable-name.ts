@@ -1200,6 +1200,8 @@ export function maskKnownValuesInJson(value: unknown): unknown {
 export interface KnownValueStream {
   /** What can be written now: the end of the text waits while it can be the start of a known value. */
   push(piece: string): string;
+  /** The end of the text that waits, when it has up to three characters: too little of a value to be of use. Else nothing. */
+  shortEnd(): string;
   /** The rest. Call it before anything else is written, and at the end. */
   end(): string;
 }
@@ -1224,6 +1226,9 @@ export function knownValueStream(options: ScreenOption = {}): KnownValueStream {
         reportOutputMaskError();
         return REDACTED_PLACEHOLDER;
       }
+    },
+    shortEnd() {
+      return held.length > ECHO_PREFIX_FLOOR ? "" : held;
     },
     end() {
       const rest = held;
