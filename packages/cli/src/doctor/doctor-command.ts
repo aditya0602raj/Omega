@@ -231,9 +231,9 @@ export async function runDoctorCommand(
   if (fix && fixable.length > 0) {
     for (const r of fixable) {
       if (r.fix.kind === "set-chat-backend") {
-        const outcome = applyChatBackendFix(chatConfigPath, r.fix.vendor);
+        const outcome = applyChatBackendFix(chatConfigPath, r.fix.vendor, readChatConfigScopes(workspaceRoot, env).user);
         fixLines.push(outcome.ok
-          ? `  ✓ fixed: ${r.fix.description} → wrote ${r.fix.vendor}/${outcome.model}${outcome.backupPath !== undefined ? ` (backed up to ${outcome.backupPath})` : ""}`
+          ? `  ✓ fixed: ${r.fix.description} → wrote ${r.fix.vendor}${outcome.model !== undefined ? `/${outcome.model}` : ", no model saved"}${outcome.backupPath !== undefined ? ` (backed up to ${outcome.backupPath})` : ""}`
           : `  ✗ could not fix: ${r.fix.description} — ${outcome.error ?? "unknown error"}`);
       }
     }

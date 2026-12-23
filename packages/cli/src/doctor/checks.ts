@@ -218,7 +218,7 @@ export interface DoctorChatConfig {
 /**
  * The echo-trap check: chat pinned to the offline "echo" model. When an AI is connected that's the
  * bug that makes Omega look broken (fake replies) → offer the data fix; the fix descriptor carries
- * only the vendor — fixes.ts resolves the CURRENT default model at write time.
+ * only the vendor — fixes.ts decides at write time whether the CURRENT default model has to be saved.
  */
 export function checkChatBackend(config: DoctorChatConfig | undefined, connectedVendor: string | undefined): DoctorCheckResult {
   const base = { id: "chat-backend", group: "model" as const, label: "chat default model", expected: "a real vendor backend (echo is the offline stub)" };

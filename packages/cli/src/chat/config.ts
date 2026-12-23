@@ -753,7 +753,7 @@ function hasSetupStamp(config: ChatConfig, raw: Record<string, unknown> | undefi
  * the default, so the user's model for another provider does not go there; a project file a person wrote still gets it.
  * A project that names its own model has no use for a note about the user's.
  */
-function userConfigBeside(user: ChatConfig, project: ChatConfig, projectRaw: Record<string, unknown> | undefined): ChatConfig {
+export function userConfigBeside(user: ChatConfig, project: ChatConfig, projectRaw: Record<string, unknown> | undefined): ChatConfig {
   const { model, savedOldDefault, ...rest } = user;
   if (project.model !== undefined) return { ...rest, ...(model !== undefined ? { model } : {}) };
   const otherProvider = project.backend !== undefined &&
