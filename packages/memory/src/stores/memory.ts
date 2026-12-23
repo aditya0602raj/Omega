@@ -775,7 +775,7 @@ async function memoryDispatchDomain(): Promise<string | undefined> {
 /** Only proven local process death releases a lease, never age or a failed lookup. */
 async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefined): Promise<boolean> {
   let owner: string;
-  try { owner = await readlink(lock); }
+  try { owner = await readMemoryDispatchOwner(lock); }
   catch (cause) {
     const code = (cause as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return true;
@@ -792,7 +792,7 @@ async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefi
   try { await mkdir(claim, { mode: 0o700 }); }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code === "EEXIST") return false; throw cause; }
   try {
-    if (await readlink(lock) === owner) await unlink(lock);
+    if (await readMemoryDispatchOwner(lock) === owner) await unlink(lock);
     return true;
   } catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
   finally { await rmdir(claim); }
@@ -819,7 +819,7 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
   let delayMs = 1;
   for (;;) {
     if (signal?.aborted) throw aborted();
-    try { await symlink(owner, lock); break; }
+    try { await takeMemoryDispatchLease(owner, lock); break; }
     catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
       const released = await reapDeadMemoryDispatchOwner(lock, domain);
@@ -19460,4 +19460,26 @@ async function applySingleRecordConsolidationCandidateIfCurrent(
     return undefined;
   }
   return await target.hook.applyRecordCas(expectedRecord, nextRecord, options);
+}
+
+/**
+ * Windows refuses a symlink (EPERM) without Developer Mode or elevation. A junction needs neither, and like a symlink
+ * it never replaces or follows what holds the name. Windows also answers EPERM for a name another process is just
+ * releasing, so the junction gets a few short retries; a directory that stays unwritable still fails with EPERM.
+ */
+async function takeMemoryDispatchLease(owner: string, lock: string): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try { await symlink(owner, lock, attempt === 1 ? undefined : "junction"); return; }
+    catch (cause) {
+      if (process.platform !== "win32" || (cause as NodeJS.ErrnoException).code !== "EPERM" || attempt > 5) throw cause;
+      if (attempt > 1) await waitForMemoryDispatchTurn(attempt);
+    }
+  }
+}
+
+/** Node makes a junction's target absolute, so on Windows the owner is the last segment. A lease Windows will not open yet has no known owner. */
+async function readMemoryDispatchOwner(lock: string): Promise<string> {
+  if (process.platform !== "win32") return await readlink(lock);
+  try { return path.win32.basename(await readlink(lock)); }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "EPERM") return ""; throw cause; }
 }
