@@ -5,7 +5,7 @@ import type { ModelProvider } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { type OutputJsonSchema, compileOutputSchema, outputSchemaErrors } from "./output-schema.js";
-import { validateJsonAgainstOutputSchema } from "./structured-io.js";
+import { brokenSchemaLine, validateJsonAgainstOutputSchema } from "./structured-io.js";
 
 const cleanup: string[] = [];
 
@@ -191,7 +191,11 @@ describe("the answer 1.9 accepts and the whole schema refuses", () => {
     [{ prefixItems: [{ type: "string" }] }, [1], ["prefixItems at $/0"]],
     [{ if: { required: ["a"] }, then: { required: ["b"] } }, { a: 1 }, ["then at $/b"]],
     [{ dependentRequired: { a: ["b"] } }, { a: 1 }, ["dependentRequired at $/b"]],
-    [{ propertyNames: { maxLength: 1 }, uniqueItems: true }, { long: 1 }, ["propertyNames at $/long"]],
+    [
+      { propertyNames: { maxLength: 1 }, uniqueItems: true },
+      { long: 1 },
+      ["propertyNames at $/long"],
+    ],
     [{ minimum: 1, exclusiveMinimum: true }, 1, ["exclusiveMinimum at $"]],
   ])("%j", (schema, answer, places) => {
     const check = validateJsonAgainstOutputSchema(JSON.stringify(answer), schema);
@@ -201,20 +205,39 @@ describe("the answer 1.9 accepts and the whole schema refuses", () => {
     });
   });
 
-  it("keeps what 1.9 refused, and takes an answer that fits where 1.9 misread the schema", () => {
-    const tree = { type: "object", properties: { child: { $ref: "#" } } };
-    expect(validateJsonAgainstOutputSchema('{"child":{}}', tree)).toEqual({
-      ok: true,
-      value: { child: {} },
-    });
-    expect(validateJsonAgainstOutputSchema('{"child":1}', tree)).toMatchObject({ ok: false });
+  it("keeps what 1.9 refused, in its words", () => {
     expect(validateJsonAgainstOutputSchema("1", { uniqueItems: true, type: "array" })).toEqual({
       ok: false,
       errors: ["$: expected type array"],
     });
   });
+  it.each<[OutputJsonSchema, unknown]>([
+    [
+      { type: "object", properties: { kids: { type: "array", items: { $ref: "#" } } } },
+      { kids: [{ kids: [] }] },
+    ],
+    [
+      { patternProperties: { "^x_": { type: "string" } }, additionalProperties: false },
+      { x_a: "b" },
+    ],
+    [{ $ref: "#/$defs/a%20b", $defs: { "a b": { type: "object" } } }, {}],
+    [{ type: "string", pattern: "^\\d+\\-\\d+$" }, "1-2"],
+    [{ $ref: "#/$defs/l", $defs: { l: { $ref: "#/$defs/l" } } }, {}],
+    [{ not: { format: "email" } }, "abc"],
+  ])("keeps the refusal of 1.9 where it misread the schema: %j", (schema, answer) => {
+    expect(validateJsonAgainstOutputSchema(JSON.stringify(answer), schema)).toMatchObject({
+      ok: false,
+      errors: [expect.any(String)],
+    });
+  });
+  it("writes control characters in a name out, so the line stays one line", () => {
+    const schema = { additionalProperties: { type: "array", uniqueItems: true } };
+    const check = validateJsonAgainstOutputSchema('{"a\\u001b[31mX\\nY":[1,1]}', schema);
+    const line = brokenSchemaLine((check.ok && check.broken) || []);
+    expect(line).toContain("uniqueItems at $/a\\u001b[31mX\\u000aY (");
+    expect(line).toMatch(/^[ -~]+\n$/u);
+  });
 });
-
 describe("omega chat --output-schema", () => {
   const unique = {
     type: "object",

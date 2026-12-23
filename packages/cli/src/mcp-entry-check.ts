@@ -15,7 +15,8 @@ export function mcpUrlProblem(
 ): string | undefined {
   const address = url.trim();
   // What the client can call as typed is fine: `http:127.0.0.1:4401/mcp` too.
-  if (URL.canParse(address) && /^(?:https?|wss?):$/u.test(new URL(address).protocol)) return undefined;
+  if (URL.canParse(address) && /^(?:https?|wss?):$/u.test(new URL(address).protocol))
+    return undefined;
   if (!/^(?:https?|wss?):\/\//iu.test(address)) {
     const scheme = /^([a-z][a-z0-9+.-]*):(?!\d)/iu.exec(address)?.[1];
     if (scheme !== undefined)

@@ -60,7 +60,10 @@ describe("omega chat with a --trust-directory value it cannot read", () => {
   it.each([
     [["--trust-directory", "trust"], 'must be trusted or reduced, got "trust"'],
     [["--trust-directory=maybe"], 'must be trusted or reduced, got "maybe"'],
-    [["--trust-directory", "trusted", "--trust-directory=reduced"], "two different decisions: trusted, reduced"],
+    [
+      ["--trust-directory", "trusted", "--trust-directory=reduced"],
+      "two different decisions: trusted, reduced",
+    ],
   ])("%j runs as in 1.9, takes no trust from it and says so on stderr", async (flags, reason) => {
     const run = await launch([...flags, "--json"]);
     expect(run).toMatchObject({ code: 0, calls: 1, saved: undefined });

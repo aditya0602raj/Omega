@@ -69,7 +69,11 @@ describe("omega chat --input-format jsonl roles", () => {
   );
 
   it("sends user lines and lines with no role", async () => {
-    const run = await pipe([{ role: "user", content: [{ text: "a" }] }, { content: "b" }, { role: "User", content: "c" }]);
+    const run = await pipe([
+      { role: "user", content: [{ text: "a" }] },
+      { content: "b" },
+      { role: "User", content: "c" },
+    ]);
     expect(run).toMatchObject({ code: 0, inputs: ["a", "b", "c"] });
     expect(run.stderr).not.toContain("has the role");
   });

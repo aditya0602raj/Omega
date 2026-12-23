@@ -382,24 +382,21 @@ describe("placeholders for the credentials of an MCP server", () => {
     "npx srv |\n  -k |\n  VALUE |\n  --port 80",
     "mysql |\n  -u root |\n  -pVALUE app",
     'bash -c "srv --token |\n VALUE"',
-  ])(
-    "replaces the value of an option, and keeps the rest, in a line that goes on: %j",
-    (line) => {
-      const source = line.replaceAll("|", "\\").replaceAll("VALUE", "pwFAKE");
-      servers({ s: { command: "sh", args: ["-c", source] } });
-      const result = written().s!.args![1]!;
-      const [, before = "", name = "", after = ""] = /^([\s\S]*)(\$\{S_\w+\})([\s\S]*)$/u.exec(
-        result,
-      )!;
-      expect(replaced().names).toEqual([name.slice(2, -1)]);
-      // Put back by hand, the value gives the command that was migrated.
-      expect(source.startsWith(before)).toBe(true);
-      expect(source.endsWith(after)).toBe(true);
-      expect(source.slice(before.length, source.length - after.length)).toMatch(
-        /^(?:\\\n)?pwFAKE(?:\\\npwFAKE)?$/u,
-      );
-    },
-  );
+  ])("replaces the value of an option, and keeps the rest, in a line that goes on: %j", (line) => {
+    const source = line.replaceAll("|", "\\").replaceAll("VALUE", "pwFAKE");
+    servers({ s: { command: "sh", args: ["-c", source] } });
+    const result = written().s!.args![1]!;
+    const [, before = "", name = "", after = ""] = /^([\s\S]*)(\$\{S_\w+\})([\s\S]*)$/u.exec(
+      result,
+    )!;
+    expect(replaced().names).toEqual([name.slice(2, -1)]);
+    // Put back by hand, the value gives the command that was migrated.
+    expect(source.startsWith(before)).toBe(true);
+    expect(source.endsWith(after)).toBe(true);
+    expect(source.slice(before.length, source.length - after.length)).toMatch(
+      /^(?:\\\n)?pwFAKE(?:\\\npwFAKE)?$/u,
+    );
+  });
 
   it("keeps a line that goes on and has no credential as it was", () => {
     const line = "srv --token-limit \\\n 5 --port \\\n  80 a\\\nb \\; c\\ d \\\n";
@@ -411,7 +408,6 @@ describe("placeholders for the credentials of an MCP server", () => {
     servers({ s: { command: "API_TOKEN=pwFAKE srv --port 80" } });
     expect(written().s!.command).toBe("API_TOKEN=${S_API_TOKEN} srv --port 80");
   });
-
 });
 describe("omega migrate keeps credentials out of what it prints and writes", () => {
   let root: string;
@@ -463,9 +459,7 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     );
     const frame = view.lastFrame()!;
     view.unmount();
-    expect(frame.replace(/[\s│]/gu, "")).toContain(
-      `run-${"long-name-".repeat(20)}x`,
-    );
+    expect(frame.replace(/[\s│]/gu, "")).toContain(`run-${"long-name-".repeat(20)}x`);
     expect(frame).not.toContain("pwFAKE");
     expect(frame).toContain("2 more items are not shown here");
   });

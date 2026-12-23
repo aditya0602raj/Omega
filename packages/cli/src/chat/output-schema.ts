@@ -266,7 +266,11 @@ interface FoundError {
 }
 const keyOf = ({ place, message }: FoundError): string => `${place}\n${message}`;
 
-function findErrors(value: unknown, schema: OutputJsonSchema, leftOut?: string): readonly FoundError[] {
+function findErrors(
+  value: unknown,
+  schema: OutputJsonSchema,
+  leftOut?: string,
+): readonly FoundError[] {
   try {
     return validateAgainstSchema(value, compileOutputSchema(schema, leftOut).schema).errors.map(
       ({ path, message }) => ({ place: `$${path}`, message }),

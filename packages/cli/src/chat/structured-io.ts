@@ -3,6 +3,7 @@ import path from "node:path";
 import { cutForDisplay } from "../display-cut.js";
 import { schemaErrorsOf1x } from "./output-schema-1x.js";
 import { type OutputJsonSchema, compileOutputSchema, namedSchemaErrors } from "./output-schema.js";
+import { printableLine } from "./terminal-text-sanitizer.js";
 
 export type ChatInputFormat = "text" | "jsonl";
 
@@ -201,7 +202,7 @@ export function brokenSchemaLine(broken: readonly string[]): string {
 }
 
 function listed(parts: readonly string[]): string {
-  const named = parts.slice(0, MOST_NAMED).map((part) => cutForDisplay(part, 200));
+  const named = parts.slice(0, MOST_NAMED).map((part) => cutForDisplay(printableLine(part), 200));
   const more = parts.length > MOST_NAMED ? `; and ${parts.length - MOST_NAMED} more` : "";
   return `${named.join("; ")}${more}`;
 }
@@ -215,8 +216,8 @@ export function formatOutputSchemaPromptInstruction(schema: OutputJsonSchema): s
 }
 
 /**
- * Only what 1.9 checked refuses an answer. `broken` names the rest of what does not fit: the answer counts, and stderr
- * says so. An answer that fits the whole schema counts too where 1.9 misread the schema.
+ * What 1.9 refused is refused, also where it misread the schema. `broken` names the rest of what does not fit: the answer
+ * counts, and stderr says so.
  */
 export function validateJsonAgainstOutputSchema(
   rawText: string,
@@ -232,8 +233,8 @@ export function validateJsonAgainstOutputSchema(
     const detail = err instanceof Error ? err.message : "invalid JSON";
     return { ok: false, errors: [`Output is not valid JSON (${detail}).`] };
   }
-  const broken = namedSchemaErrors(parsed, schema);
-  if (broken.length === 0) return { ok: true, value: parsed };
   const errors = schemaErrorsOf1x(parsed, schema);
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: parsed, broken };
+  if (errors.length > 0) return { ok: false, errors };
+  const broken = namedSchemaErrors(parsed, schema);
+  return broken.length > 0 ? { ok: true, value: parsed, broken } : { ok: true, value: parsed };
 }
