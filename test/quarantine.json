@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 49,
+  "maxEntries": 48,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -319,20 +319,6 @@
       "package": "packages/cli",
       "file": "src/chat/tui/live-controller.test.ts",
       "reason": "Fails on main and terminates its own process group (`process.kill(-pid)`) on Linux, so it runs isolated in quarantine until fixed.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/live-viewport.test.tsx",
-      "tests": [
-        "live-viewport: row estimates match what Ink paints markdown bodies at 40 columns",
-        "live-viewport: row estimates match what Ink paints markdown bodies at 60 columns",
-        "live-viewport: row estimates match what Ink paints markdown bodies at 80 columns",
-        "live-viewport: row estimates match what Ink paints markdown bodies at 100 columns"
-      ],
-      "reason": "Fails on main (4 of 15 tests fail). First failure: live-viewport: row estimates match what Ink paints markdown bodies at 40 columns: AssertionError: expected { …(2) } to deeply equal { …(2) }",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
