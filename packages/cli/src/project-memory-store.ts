@@ -25,6 +25,7 @@ import {
   dreamScheduleNotice,
   foreignMemoryHold,
   foreignMemoryNotice,
+  foreignMemoryRefusal,
   memoryEncryptionHold,
   memoryEncryptionHoldNotice,
   memoryHasNoKeyYet,
@@ -212,7 +213,8 @@ export function openMemoryFile(
 ): FileMemoryStore {
   const hold = memoryFileHold(filePath);
   if (hold === "came-with-project") {
-    if (!asked) throw new MemoryFileHeldError("trusted-came-with-project");
+    if (!asked)
+      throw new MemoryFileHeldError("trusted-came-with-project", foreignMemoryRefusal(filePath));
     return openForeignMemory(filePath, options);
   }
   return hold === undefined

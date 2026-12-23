@@ -297,6 +297,24 @@ export function foreignMemoryNotice(
     ? `${what} It is not used, and nothing is saved in it,${trust}.${named}`
     : `${what} It is not used, and nothing is saved in it.${named}`;
 }
+/** A path as one word of a command to paste: a folder that came from elsewhere can have any name. */
+function asWord(file: string): string {
+  if (process.platform === "win32") return `"${file}"`; // no Windows file name holds one
+  return /^[\w@%+=:,./-]+$/u.test(file) ? file : `'${file.split("'").join("'\\''")}'`;
+}
+/** Why a command that hands a memory to a model and was given no file does not start, with both ways on in words to paste. */
+export function foreignMemoryRefusal(
+  filePath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const file = path.resolve(filePath);
+  const noted = ownMemoryKeysCanBeNoted(env);
+  const what = noted
+    ? `The memory in ${file} came with this project or from another computer`
+    : `Omega cannot tell whether the memory in ${file} is yours, because it cannot write its own notes in ${connectBaseHomeDir(env)}`;
+  const trust = noted ? `, or trust the folder once with ${trustCommandFor(file, env)}` : "";
+  return `${what}. So it is not used, and nothing in it was changed. To use it, start this command with \`--store ${asWord(file)}\`${trust}.`;
+}
 /** The one line that says why the memory file was left as it is, what that means now, and every step that changes it. */
 export function memoryEncryptionHoldNotice(
   filePath: string,

@@ -185,8 +185,16 @@ describe("a memory that came with a folder nobody has trusted", () => {
     await memoryFromElsewhere(memory);
     writeFileSync(`${memory}.dreams.json`, JSON.stringify({ receipts: [{ dreamId: "d1" }] }));
     const before = state();
-    await expect(main(RECALL)).rejects.toThrow(MemoryFileHeldError);
-    await expect(main(["memory", "proxy", "--port", "0"])).rejects.toThrow(MemoryFileHeldError);
+    for (const command of [RECALL, ["memory", "proxy", "--port", "0"]]) {
+      const refusal = await main(command).catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(MemoryFileHeldError);
+      const named = path.resolve(".omega", "memory.json");
+      expect(String(refusal)).toContain(
+        `\`--store ${process.platform === "win32" ? `"${named}"` : named}\``,
+      );
+      expect(String(refusal)).toContain("`omega permissions trust-directory trusted`");
+    }
+    expect(printed).toBe("");
     expect(printed).not.toContain(FACT);
     expect(state()).toEqual(before);
     await main([...RECALL, "--store", memory]); // named: used
