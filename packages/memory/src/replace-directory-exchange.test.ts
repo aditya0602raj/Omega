@@ -1406,6 +1406,23 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
       if (bos === "a folder") expect(files(c.bos)).toEqual(before);
     });
 
+  /** The tenant folders, and the files in them, that this process holds open. */
+  const held = () =>
+    readdirSync("/proc/self/fd").flatMap((fd) => {
+      try {
+        const at = readlinkSync(`/proc/self/fd/${fd}`);
+        return at.startsWith(`${top}${path.sep}`) && at.includes("_no_ws") ? [at] : [];
+      } catch {
+        return []; // the descriptor of this listing
+      }
+    });
+  /** Give the folder another number, as a network mount or an overlay does once it dropped the folder from its cache. */
+  const renumber = (folder: string) => {
+    cpSync(folder, `${folder}.new`, { recursive: true });
+    renameSync(folder, path.join(top, path.basename(folder)));
+    renameSync(`${folder}.new`, folder);
+  };
+
   for (const off of [false, true])
     it(`another process saves the same file right after a save or an erase, and its file gets the number of the one just gone${off ? " (without /proc/self/fd)" : ""}: every call works`, async () => {
       seam.procOff = off;
@@ -1445,30 +1462,17 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
       const ext4 = statfsSync(top).type === 0xef53;
       if (off) expect(given).toBe(0);
       else if (ext4) expect(given).toBeGreaterThan(0);
+      seam.procOff = false;
+      expect(held().sort()).toEqual([c.anas, c.bos].sort()); // no file is still open
     });
 
   it("a tenant folder is remembered only while it is held open, 64 of them in the process: where folder numbers do not last, no tenant is locked out", async () => {
     const vault = await open(ana);
-    const held = () =>
-      readdirSync("/proc/self/fd").flatMap((fd) => {
-        try {
-          const at = readlinkSync(`/proc/self/fd/${fd}`);
-          return at.startsWith(`${top}${path.sep}`) && at.includes("_no_ws") ? [at] : [];
-        } catch {
-          return []; // the descriptor of this listing
-        }
-      });
     const metas: Meta[] = [];
     for (let n = 0; n < 70; n += 1)
       metas.push(await vault.put({ tenant: tenantOf(`u${n}`), bytes: image(), recordIds: ["r"] }));
     const folders = metas.map((meta) => folderOf(ana, meta));
     expect(held().sort()).toEqual(folders.slice(6).sort());
-    /** The folder with another number, as after a network mount or an overlay dropped it from its cache. */
-    const renumber = (folder: string) => {
-      cpSync(folder, `${folder}.new`, { recursive: true });
-      renameSync(folder, path.join(top, path.basename(folder)));
-      renameSync(`${folder}.new`, folder);
-    };
     renumber(folders[0]!);
     expect((await vault.get(metas[0]!.artifactRef, tenantOf("u0"))).bytes).toEqual(image());
     expect((await vault.eraseForRecords(["r"], tenantOf("u0"))).erasedArtifactRefs).toHaveLength(1);
@@ -1497,7 +1501,7 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
   });
 
   it.skipIf(process.getuid?.() === 0)(
-    "a tenant folder that may be written but not listed: a file is stored with its record",
+    "a tenant folder that may be written but not listed: a file is stored with its record, and the folder, which cannot be held open, is not remembered",
     async () => {
       const vault = await open(ana);
       const tenant = tenantOf("ana");
@@ -1507,6 +1511,11 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
         const { artifactRef } = await vault.put({ tenant, bytes: image(1), recordIds: ["r1"] });
         expect((await vault.get(artifactRef, tenant)).meta.recordIds).toEqual(["r1"]);
         expect(await vault.eraseArtifact(artifactRef, tenant)).toBe(true);
+        const later = await open(ana);
+        const kept = await later.put({ tenant, bytes: image() });
+        chmodSync(folder, 0o700);
+        renumber(folder);
+        expect((await later.get(kept.artifactRef, tenant)).bytes).toEqual(image());
       } finally {
         chmodSync(folder, 0o700);
       }
