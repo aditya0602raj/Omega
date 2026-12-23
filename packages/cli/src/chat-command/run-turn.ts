@@ -71,7 +71,7 @@ export interface ChatCommandTurnRuntimeInput {
   readonly activity: ChatActiveTurnActivity;
   readonly io: ChatCommandIo;
   readonly json: boolean;
-  readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "askedAgain" | "trace" | "model" | "close">;
+  readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "askedAgain" | "trace" | "model" | "heldBack" | "close">;
   /** Set when the answer waits for a check before it is printed: `io` is then the one that keeps it back. */
   readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw">;
   /** Keep masked tool-call arguments on the turn record (default true). */
@@ -195,7 +195,7 @@ export async function runChatCommandTurnRuntime(
           if (input.eventStream !== undefined) {
             // Core also delivers generate() as synthetic started/delta/completed callbacks.
             // Forward released completion boundaries, but not synthetic deltas as live text.
-            if (!context || context.runId !== foregroundRunId || context.provisional === true) return;
+            if (!context || context.runId !== foregroundRunId) return; if (context.provisional === true) { if (event.kind !== "model.stream.delta" || context.streaming === true) input.eventStream.heldBack(event); return; }
             if ((event.kind === "model.stream.delta" && context.streaming === true) ||
                 event.kind === "model.stream.completed" || event.kind === "model.stream.retracted") {
               input.eventStream.model(event);

@@ -84,6 +84,7 @@ export function formatRecentEditDiffs(
       protocol: DIFF_PROTOCOL,
       generatedAt: new Date().toISOString(),
       count: rows.length,
+      max: Math.max(5, rows.length), // never fewer than `count`: 1.x scripts read it as the most rows there can be
       ...(requestedPath !== undefined ? { path: requestedPath } : {}),
       diff: rows,
       review: buildDiffReviewGuidance(rows.length),

@@ -41,6 +41,55 @@ describe("event stream projection", () => {
     expect(records.at(-1)).toMatchObject({ type: "run.finished", status: "failed" });
   });
 
+  describe("an answer that is held back because it may be sent back", () => {
+    const part = (content: string) => ({ kind: "model.stream.delta", content }) as const;
+
+    it("is printed once, as a part, when the run fails in it", () => {
+      const { stream, trace, records, text } = capture();
+      trace("model.requested");
+      stream.heldBack(part("A part of "));
+      stream.heldBack({ kind: "model.stream.retracted" });
+      stream.retried(2);
+      stream.heldBack(part("Another part "));
+      stream.heldBack(part("of the ans"));
+      stream.heldBack({ kind: "model.stream.retracted" }); // sent a third time, and nothing came
+      trace("run.failed");
+      expect(text()).toBe("");
+      stream.finish("failed", undefined, "provider stopped");
+      stream.finish("failed", undefined, "again");
+      expect(text()).toBe("Another part of the ans");
+      expect(records.map(row => row.type)).toEqual(["run.started", "run.retry", "model.delta", "model.delta", "run.finished"]);
+    });
+
+    it.each(["completed", "interrupted"] as const)("is not printed when the run is %s", status => {
+      const { stream, trace, text } = capture();
+      trace("model.requested");
+      stream.heldBack(part("private draft"));
+      stream.finish(status);
+      expect(text()).toBe("");
+    });
+
+    it("is not printed when it came whole, because a check may have refused it", () => {
+      const { stream, trace, text } = capture();
+      trace("model.requested");
+      stream.heldBack(part("refused draft"));
+      stream.heldBack({ kind: "model.stream.completed" });
+      trace("model.requested");
+      trace("run.failed");
+      stream.finish("failed", undefined, "provider stopped");
+      expect(text()).toBe("");
+    });
+
+    it("is screened like every other text", () => {
+      const { stream, trace, text } = capture();
+      trace("model.requested");
+      stream.heldBack(part(`key ${["AKIA", "ABCDEFGH23456789"].join("")} end`));
+      stream.finish("failed", undefined, "provider stopped");
+      expect(text()).toContain("key ");
+      expect(text()).not.toContain("ABCDEFGH23456789");
+    });
+  });
+
   it.each(["basic", "secret", "token"])("streams ordinary prose after the word %s before completion", word => {
     const { stream, push, text } = capture();
     const prose = `This is a ${word} example. `;

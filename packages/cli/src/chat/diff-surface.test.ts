@@ -59,6 +59,7 @@ describe("formatRecentEditDiffs — themed /diff layout (Phase 7 scale-out)", ()
     };
 
     expect(receipt.count).toBe(6);
+    expect(receipt).toMatchObject({ max: 6 });
     expect(receipt.diff.map((row) => row.path)).toEqual(many.map((delta) => delta.path));
   });
 
@@ -74,7 +75,7 @@ describe("formatRecentEditDiffs — themed /diff layout (Phase 7 scale-out)", ()
     command.run("/diff src/new.ts --json", undefined as never);
 
     const receipt = JSON.parse(out.text()) as { path: string; count: number; diff: Array<{ path: string }> };
-    expect(receipt).toMatchObject({ path: "src/new.ts", count: 1, diff: [{ path: "src/new.ts" }] });
+    expect(receipt).toMatchObject({ path: "src/new.ts", count: 1, max: 5, diff: [{ path: "src/new.ts" }] });
   });
 
   it("keeps every edit when one file changed more than once", () => {
