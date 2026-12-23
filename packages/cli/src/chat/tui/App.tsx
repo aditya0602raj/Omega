@@ -354,7 +354,7 @@ export interface ChatAppProps {
   /** Test seam: how long an approval decision may go unacknowledged (defaults to 15s). */
   readonly approvalSubmitTimeoutMs?: number;
   /** Draft typed during fast-boot before the full controller finished hydrating. */
-  readonly initialDraft?: string;
+  readonly initialDraft?: string; /** Started by a person in a terminal, who may have typed ahead: the setup guide ignores Enter in its first moment. */ readonly fromTerminal?: boolean;
   /** Prompts submitted during fast-boot before the full controller finished hydrating. */
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
@@ -570,7 +570,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -894,7 +894,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     setProcesses(rows);
     return rows;
   };
-  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
+  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const loginMenuUnaskedRef = useRef(false); const keyFieldUnaskedRef = useRef(false); const keyFieldTextRef = useRef(""); const openLoginMenuUnasked = (): void => { loginMenuUnaskedRef.current = true; keyFieldTextRef.current = ""; setAuthOverlayOpen(true); }; const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
   const [gatewayAuth, setGatewayAuth] = useState<StoredGatewayAuth | undefined>(() => loadGatewayAuth(env));
   const [gatewayBillingSnap, setGatewayBillingSnap] = useState(() => getLatestGatewayBillingSnapshot());
   const [creditsOverlay, setCreditsOverlay] = useState<GatewayCreditsResponse | undefined>(undefined);
@@ -971,7 +971,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // The launch card blocks the controller's start (below): it starts once the card is answered. Undefined with no launch card.
   const [launchTrustGate] = useState(() => (launchTrustCeremony !== undefined ? launchTrustAnswerSignal() : undefined));
   const [trustCommand, setTrustCommand] = useState<(TrustCommandCard & { readonly ceremony: TrustCeremonyModel }) | undefined>(undefined);
-  const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: FIRST_RUN_LOGIN_MENU_LINE }); setAuthOverlayOpen(true); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
+  const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: FIRST_RUN_LOGIN_MENU_LINE }); openLoginMenuUnasked(); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
   // Phase MCP 3b — when set, the masked MCP-secret overlay is open for this env var.
   const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined);
   // W4-02 — the open live-preview configurator (`/theme`, `/skin`, or the busy-spinner picker), or
@@ -4817,7 +4817,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(remoteOrigin !== undefined ? { remoteOrigin } : {})}
           {...(onboardingNotice !== undefined ? { notice: onboardingNotice } : {})}
           onStepChange={() => setOnboardingNotice(undefined)}
-          {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : {})}
+          {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : fromTerminal ? { openedItself: true } : {})}
           onStateChange={(next) => { wizardStateRef.current = next; }}
           onStrayInput={captureOverlayDraft}
           onCommand={submitWizardCommand}
@@ -5210,12 +5210,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           columns={cols}
           {...(reusableLoginOfferLine !== undefined ? { reusableOffer: reusableLoginOfferLine } : {})}
+          {...(loginMenuUnaskedRef.current ? { openedItself: true, typedBefore: composerDraft.hasNonWhitespace() } : {})}
           onCancel={() => {
+            loginMenuUnaskedRef.current = false;
             setAuthOverlayOpen(false);
             setApiKeyPick(undefined);
           }}
           onStrayInput={(text) => setInput((draft) => draft + text)}
+          onKeyText={(text) => { keyFieldTextRef.current += text; }}
           onChoose={(method: AuthMethod) => {
+            keyFieldUnaskedRef.current = loginMenuUnaskedRef.current;
+            loginMenuUnaskedRef.current = false;
             setAuthOverlayOpen(false);
             // Enforce managed auth policy (forceLoginMethod, allowedLoginMethods, allowedProviders, forceOrgId).
             {
@@ -5257,7 +5262,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             const reopenAfterFailure = (what: string): void => {
               if (state.onboarding) {
                 dispatch({ type: "system", text: `${what} Pick another way to connect below.` });
-                setAuthOverlayOpen(true);
+                openLoginMenuUnasked();
               } else {
                 dispatch({ type: "system", text: `${what} /login to try another way.` });
               }
@@ -5439,7 +5444,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   const what = r.reason ?? "The sign-in timed out; nothing was stored.";
                   if (state.onboarding) {
                     dispatch({ type: "system", text: `${what} Pick a way to try again below.` });
-                    setAuthOverlayOpen(true);
+                    openLoginMenuUnasked();
                   } else {
                     dispatch({ type: "system", text: `${what} Type /login to try again (it starts a fresh sign-in), or use an API key.` });
                   }
@@ -5448,7 +5453,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (r.declined === true) {
                   // Declined on the card: back to the menu with one line, inside onboarding or not.
                   dispatch({ type: "system", text: `${r.reason ?? TERMS_DECLINED_LINE} Pick another way to connect below.` });
-                  setAuthOverlayOpen(true);
+                  openLoginMenuUnasked();
                   return;
                 }
                 const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
@@ -5494,9 +5499,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <ApiKeyOverlay
           theme={theme}
           columns={cols}
+          {...(keyFieldUnaskedRef.current && apiKeyPick === undefined
+            ? { openedItself: true, takeEarlyText: () => { const text = keyFieldTextRef.current; keyFieldTextRef.current = ""; return text; } }
+            : {})}
           {...(apiKeyPick !== undefined ? { vendor: apiKeyPick.vendor } : {})}
           {...(apiKeyPick?.modelId !== undefined ? { switchTo: apiKeyPick.modelId } : {})}
           onCancel={() => {
+            keyFieldUnaskedRef.current = false;
             setApiKeyOverlayOpen(false);
             if (apiKeyPick !== undefined) {
               setApiKeyPick(undefined);
@@ -5504,6 +5513,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             }
           }}
           onSubmit={(vendor, key) => {
+            keyFieldUnaskedRef.current = false;
             const pick = apiKeyPick?.vendor === vendor ? apiKeyPick : undefined;
             setApiKeyPick(undefined);
             setApiKeyOverlayOpen(false);
@@ -5512,7 +5522,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               if (!r.ok && r.notice !== undefined) {
                 // Not stored, and why (an anthropic key over a quarantined Claude subscription token).
                 dispatch({ type: "system", text: r.notice });
-                if (state.onboarding) setAuthOverlayOpen(true); // keep wizard progress — back to the method menu
+                if (state.onboarding) openLoginMenuUnasked(); // keep wizard progress — back to the method menu
                 return;
               }
               const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
@@ -5525,7 +5535,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 const why = signInFailureText(r.reason, safeTuiError("TUI-AUTH-002", "Saving the key"));
                 if (state.onboarding) {
                   dispatch({ type: "system", text: `${why} Pick another way to connect below.` });
-                  setAuthOverlayOpen(true); // keep wizard progress — back to the method menu
+                  openLoginMenuUnasked(); // keep wizard progress — back to the method menu
                 } else {
                   dispatch({ type: "system", text: `${why} /login to try another way.` });
                 }
@@ -5576,7 +5586,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // No floating rejection: mirror the !r.ok failure copy so a store/IO throw reads the same.
               if (state.onboarding) {
                 dispatch({ type: "system", text: `${safeTuiError("TUI-AUTH-002", "Saving the key")} Pick another way to connect below.` });
-                setAuthOverlayOpen(true); // keep wizard progress — back to the method menu
+                openLoginMenuUnasked(); // keep wizard progress — back to the method menu
               } else {
                 dispatch({ type: "system", text: `${safeTuiError("TUI-AUTH-002", "Saving the key")} /login to try another way.` });
               }
