@@ -58558,7 +58558,7 @@ export const omegaAgentSpecSchema: {
                 };
                 trustLevel: {
                     type: string;
-                    enum: ("local" | "trusted" | "review_required" | "external")[];
+                    enum: ("external" | "local" | "trusted" | "review_required")[];
                 };
                 trustDomain: {
                     type: string;
@@ -107561,6 +107561,9 @@ export interface WorldModel {
         nll: number;
     };
 }
+
+// @public
+export function wrappedProviderForDetection(wrapper: object, checkInheritedLink?: (holder: object, layers: readonly object[]) => void): object | undefined;
 
 // @public
 export type WrappedTurnOutcome<R, C> = AdmittedTurnOutcome<R, C> | HeldTurnOutcome<C>;

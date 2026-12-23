@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6763,
+      "valueCount": 6764,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -7142,6 +7142,7 @@
         "workflowWithSendInstances",
         "workspaceIsHostVisible",
         "workspaceSupportsExecHarvest",
+        "wrappedProviderForDetection",
         "writeAcceptedConversationFacts",
         "writeAuditChainAnchor",
         "writeFileAtomicSync",

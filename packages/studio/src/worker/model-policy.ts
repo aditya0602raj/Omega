@@ -13,6 +13,7 @@ import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   type ModelProvider,
   type ProviderRegistry,
+  wrappedProviderForDetection,
 } from "@omega/core";
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import type { StudioWorkflowFixture } from "../server.js";
@@ -136,12 +137,17 @@ function servedModel(registry: Registry, id: string): Served {
     if (seen.has(model)) return model;
     seen.add(model);
     const { requestModel, route } = model;
+    if (typeof name !== "string" && requestModel === undefined && route === undefined)
+      throw new Error("a provider without an id or a requested model");
     found.push({
       id: name,
       ...(requestModel === undefined ? {} : { requestModel }),
       ...(route === undefined ? {} : { route }),
     });
     model[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]?.((inner) => look(inner, inner.id));
+    // A budget over a layer with its own `generate` lists nothing; Omega's wrappers record what they wrap.
+    const wrapped = wrappedProviderForDetection(model) as ModelProvider | undefined;
+    if (wrapped !== undefined) look(wrapped, wrapped.id);
     return model;
   };
   try {
