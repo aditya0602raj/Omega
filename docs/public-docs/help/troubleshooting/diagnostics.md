@@ -110,7 +110,7 @@ $ omega doctor
 ```text
 $ omega doctor
   …
-    ▲ chat default model · chat pinned to the offline 'echo' model while anthropic is connected — replies are fake · backend from ./.omega/chat.config.json · model from ~/.omega/config.json · fix: omega doctor --fix
+    ▲ chat default model · chat pinned to the offline 'echo' model while anthropic is connected — replies are fake · backend from ./.omega/chat.config.json · fix: omega doctor --fix
   …
   1 fixable issue — re-run `omega doctor --fix` to repair:
     • point the chat default at anthropic (currently claude-opus-5-5) in project config ./.omega/chat.config.json
@@ -119,21 +119,20 @@ $ omega doctor
 
 $ omega doctor --fix
   …
-    ✓ chat default model · backend=anthropic · model=claude-opus-5-5 · backend from ./.omega/chat.config.json · model from ./.omega/chat.config.json
+    ✓ chat default model · backend=anthropic · model=(default) · backend from ./.omega/chat.config.json
   …
-  ✓ fixed: point the chat default at anthropic (currently claude-opus-5-5) in project config ./.omega/chat.config.json → wrote anthropic/claude-opus-5-5 (backed up to ./.omega/chat.config.json.bak)
+  ✓ fixed: point the chat default at anthropic (currently claude-opus-5-5) in project config ./.omega/chat.config.json → wrote anthropic, no model saved (backed up to ./.omega/chat.config.json.bak)
   …
 
 $ cat .omega/chat.config.json
 {
-  "backend": "anthropic",
-  "model": "claude-opus-5-5"
+  "backend": "anthropic"
 }
 ```
 
 **Why.** `echo` repeats your message instead of calling a model, so chat looks broken.
 
-**Fix.** The `omega doctor --fix` command sets `backend` and `model` to the connected vendor and its current default model. It first copies an existing project config to `chat.config.json.bak`; otherwise it creates a project override without a backup. It keeps your other settings. This is the only repair `--fix` makes.
+**Fix.** The `omega doctor --fix` command sets `backend` to the connected vendor and removes `model`, so chat uses that vendor's default model, also when a later version has a newer one. If `~/.omega/config.json` names `echo` or a model that may belong to another vendor, it saves the current default instead, because that model would otherwise apply. It first copies an existing project config to `chat.config.json.bak`; otherwise it creates a project override without a backup. It keeps your other settings. This is the only repair `--fix` makes.
 
 **Related:** [omega doctor](../../reference/cli/doctor.md)
 
