@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5324,
+    "filesScanned": 5327,
     "variables": 685,
     "documented": 531,
     "undocumented": 154,
@@ -11,7 +11,7 @@
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 146,
     "readSites": 735,
-    "namedSites": 888
+    "namedSites": 889
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -5406,12 +5406,12 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/project-data-gate.ts:144",
+        "packages/cli/src/project-data-gate.ts:151",
         "packages/cli/src/user-data-migration.ts:236",
         "packages/cli/src/user-data-migration.ts:468"
       ],
       "named": [
-        "packages/cli/src/project-data-gate.ts:143",
+        "packages/cli/src/project-data-gate.ts:150",
         "packages/cli/src/user-data-migration-probe.ts:54"
       ],
       "literals": []
@@ -5430,8 +5430,9 @@
         "packages/memory/src/stores/memory-file-encryption.ts:298"
       ],
       "named": [
-        "packages/cli/src/project-data-gate.ts:212",
-        "packages/cli/src/project-data-gate.ts:238",
+        "packages/cli/src/project-data-gate.ts:219",
+        "packages/cli/src/project-data-gate.ts:245",
+        "packages/cli/src/project-data-gate.ts:391",
         "packages/memory/src/stores/memory-file-encryption.ts:38"
       ],
       "literals": [
