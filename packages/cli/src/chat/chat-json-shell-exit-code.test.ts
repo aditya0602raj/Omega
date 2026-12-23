@@ -65,9 +65,9 @@ describe("a shell command in the omega chat --json turn record", () => {
     ]);
   });
 
-  it("carries exit code 0 of a command that passed", async () => {
+  it("keeps the summary of 1.9.0 for a command that passed, and adds exit code 0", async () => {
     expect(await shellTurn("true")).toEqual([
-      { id: "call-1", name: "shell", ok: true, summary: "exit 0", exitCode: 0 },
+      { id: "call-1", name: "shell", ok: true, summary: "ok", exitCode: 0 },
     ]);
   });
 });
