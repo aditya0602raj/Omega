@@ -17,8 +17,8 @@ import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 
 import {
-  assertPrivateFileWriteSupported, PrivateFileUnsafePathError, PrivateFileUnsupportedPlatformError,
-  readPrivateFile, writePrivateFileAtomic
+  PrivateFileUnsafePathError,
+  readPrivateFile, takeTurnsOnWindows, writePrivateFileAtomic
 } from "./private-file-write.js";
 
 const SECRETS_FILE = "mcp-secrets.json";
@@ -28,7 +28,7 @@ export function mcpSecretsPath(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 function prepareSecretsHome(file: string): void {
-  // Keep the existing platform-specific read/write refusals before any filesystem changes.
+  // Windows has no modes: the private reader and writer check the rights of the folder themselves.
   if (process.platform === "win32") return;
   let fd: number | undefined;
   try {
@@ -89,18 +89,6 @@ function readAll(file: string): Record<string, string> {
   }
 }
 
-function credentialWrite<T>(operation: () => T): T {
-  try {
-    assertPrivateFileWriteSupported();
-    return operation();
-  } catch (error) {
-    if (error instanceof PrivateFileUnsupportedPlatformError) {
-      error.message = "saving this credential isn't supported on Windows in this release";
-    }
-    throw error;
-  }
-}
-
 function writeAll(file: string, secrets: Record<string, string>): void {
   // Intentional credential store: no content-screening policy applies here.
   writePrivateFileAtomic(file, `${JSON.stringify(secrets, null, 2)}\n`);
@@ -108,8 +96,8 @@ function writeAll(file: string, secrets: Record<string, string>): void {
 
 /** Store (or replace) the secret for `envVarName`. The value is never logged. */
 export function setMcpSecret(envVarName: string, value: string, env: NodeJS.ProcessEnv = process.env): void {
-  return credentialWrite(() => {
-    const file = mcpSecretsPath(env);
+  const file = mcpSecretsPath(env);
+  return takeTurnsOnWindows(file, () => {
     const all = readAll(file);
     all[envVarName] = value;
     writeAll(file, all);
@@ -129,8 +117,8 @@ export function mcpSecretNames(env: NodeJS.ProcessEnv = process.env): readonly s
 
 /** Remove a stored secret. Returns true if one was removed. */
 export function deleteMcpSecret(envVarName: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  return credentialWrite(() => {
-    const file = mcpSecretsPath(env);
+  const file = mcpSecretsPath(env);
+  return takeTurnsOnWindows(file, () => {
     const all = readAll(file);
     if (!(envVarName in all)) return false;
     delete all[envVarName];

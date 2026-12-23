@@ -474,7 +474,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       return 2;
     }
     try {
-      const result: McpLoginResult = await loginMcpServer({
+      assertMcpTokensCanBeSaved(env); const result: McpLoginResult = await loginMcpServer({
         server: entry.name,
         provider: resolved.provider,
         env,
@@ -907,3 +907,4 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";
+import { assertMcpTokensCanBeSaved } from "./chat/mcp-token-store.js";
