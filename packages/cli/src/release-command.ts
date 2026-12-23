@@ -588,7 +588,7 @@ async function releaseCreate(args: string[], io: ReleaseCommandIo, evidenceReade
     ...modelRoutePolicies.map(formatModelRoutePolicyLine),
     ...workflowCommunicationPolicies.map(formatWorkflowCommunicationPolicyLine)
   ]);
-  return release.status === "blocked" ? 1 : 0;
+  return verdictCode(release.status === "blocked" ? 1 : 0);
 }
 
 async function releaseCreateRemote(args: string[], io: ReleaseCommandIo, evidenceReader: ReleaseEvidenceReader): Promise<number> {
@@ -1236,7 +1236,7 @@ async function releaseOnlineEvals(args: string[], io: ReleaseCommandIo): Promise
     await writeJsonFile(out, payload);
   }
   output(io, args, payload, [formatAgentReleaseOnlineEvalWindow(window)]);
-  return window.status === "failed" ? 1 : 0;
+  return verdictCode(window.status === "failed" ? 1 : 0);
 }
 
 async function releaseOnlineEvalWorker(args: string[], io: ReleaseCommandIo): Promise<void> {
@@ -4895,3 +4895,4 @@ function knownOptimizationLimits<Limits>(
 import { verifyOmegaEvidenceIntegrity, type OmegaEvidenceIntegrityState } from "@omega/core";
 import { withMaskedEvidenceIntegrity } from "./environment-variable-name.js";
 import { ownField } from "./own-fields.js";
+import { verdictCode } from "./telemetry/exit-reason.js";

@@ -525,7 +525,7 @@ export async function chatCommand(
     // same folder never stops a launch: a person's chat says so once it is registered (anotherChatNotice in
     // chat/live-sessions.ts), and a script's prints nothing more.
     const launch = await applyChatWorktreeLaunch(args, io);
-    if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
+    if (launch.exitCode !== undefined) return exitFor("usage", launch.exitCode); // --worktree <name>
     sessionIo = launch.io;
     if (!chatHelpRequested(launch.args)) {
       const profileResolution = resolveChatProfileEnvironment(
@@ -581,7 +581,7 @@ async function runChatCommand(
       const msg = formatUnsupportedChatSpendFlagError(unsupportedSpendFlags);
       if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: msg.trim() })}\n`);
       else writeOut(io, msg);
-      return 1;
+      return exitFor("usage", 1);
     }
   }
 
@@ -599,7 +599,7 @@ async function runChatCommand(
     const cvLaunch = parseContractVerifierLaunchArgs(verifyTreeLaunch.strippedArgs);
     if (verifyTreeLaunch.error !== undefined || cvLaunch.error !== undefined) {
       process.stderr.write(verifyTreeLaunch.error ?? cvLaunch.error!);
-      return 2;
+      return exitFor("usage", 2);
     }
     args = cvLaunch.strippedArgs; launchedContractVerifier = cvLaunch.setting;
     if (verifyTreeLaunch.mode !== undefined || cvLaunch.setting !== undefined) {
@@ -610,14 +610,14 @@ async function runChatCommand(
     const unknownFlags = unknownChatTuiFlags(args, io.env ?? process.env);
     if (unknownFlags.includes("--provider")) {
       const { writeChatUnknownFlagRefusal } = await import("./chat-command/provider-flag-refusal.js");
-      return writeChatUnknownFlagRefusal(io, unknownFlags, args);
+      return exitFor("usage", writeChatUnknownFlagRefusal(io, unknownFlags, args));
     }
     const launchRefusal = chatLaunchError([...args, ...promptText], io.env ?? process.env, io.workspace);
     if (launchRefusal !== undefined) {
       // The exit-2 usage error goes to stderr and leaves stdout empty (a --json refusal envelope prints to stdout); the exit-1 refusals print to stdout.
       if (launchRefusal.exitCode === 2 && launchRefusal.stdout !== true) process.stderr.write(launchRefusal.message);
       else writeOut(io, launchRefusal.message);
-      return launchRefusal.exitCode;
+      return exitFor("usage", launchRefusal.exitCode);
     }
   }
 
@@ -625,35 +625,35 @@ async function runChatCommand(
   if (timeoutSpec.error !== undefined) {
     if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: timeoutSpec.error })}\n`);
     else (io.stderr ?? process.stderr).write(`${timeoutSpec.error}\n`);
-    return 2;
+    return exitFor("usage", 2);
   }
-  const trustFlagRefused = refuseMalformedTrustFlag(args, io); if (trustFlagRefused !== undefined) return trustFlagRefused; const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
+  const trustFlagRefused = refuseMalformedTrustFlag(args, io); if (trustFlagRefused !== undefined) return exitFor("usage", trustFlagRefused); const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
   if (hardBudgetFlag.error !== undefined) {
     if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: hardBudgetFlag.error })}\n`);
     else process.stderr.write(`${hardBudgetFlag.error}\n`);
-    return 2;
+    return exitFor("usage", 2);
   }
   const inputFormatFlag = parseChatInputFormatFlag(args);
   if (inputFormatFlag.error !== undefined) {
     if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: inputFormatFlag.error })}\n`);
     else process.stderr.write(`${inputFormatFlag.error}\n`);
-    return 2;
+    return exitFor("usage", 2);
   }
   const outputSchemaFlag = loadOutputSchemaFlag(args, chatWorkspaceRoot(args, io));
   if (outputSchemaFlag.error !== undefined) {
     if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: outputSchemaFlag.error })}\n`);
     else process.stderr.write(`${outputSchemaFlag.error}\n`);
-    return 2;
+    return exitFor("usage", 2);
   }
 
   // A prompt given as an argument (`omega chat --json "hello"`) is one turn: it runs, its reply or JSON
   // record is printed, and chat exits without reading stdin. It used to be dropped, so the command printed
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
   // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
-  const continued = await resolveContinueWord(expandBackendModelArgument(args), io, promptText); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
+  const continued = await resolveContinueWord(expandBackendModelArgument(args), io, promptText); if (continued.exitCode !== undefined) return exitFor("usage", continued.exitCode); args = continued.args; // `--continue "<a session's title>"`
   const promptArgument = chatPromptArgument([...args, ...promptText]);
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
-  const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
+  const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return exitFor("usage", 2); } // a usage error, as chatLaunchError's exit 2
   if (promptArgument !== undefined) {
     args = promptArgument.rest;
     io = { ...io, stdin: singleTurnInput(promptArgument.text), oneShot: true }; // read by every surface below (ChatCommandIo.oneShot)
@@ -680,7 +680,7 @@ async function runChatCommand(
   {
     const resolved = await resolveContinueSessionArgs(args, io);
     if (resolved.exitCode !== undefined) {
-      return resolved.exitCode;
+      return exitFor("usage", resolved.exitCode);
     }
     args = resolved.args;
   }
@@ -2257,7 +2257,7 @@ async function runChatCommand(
       return handled; } catch (error) {
       // Ctrl-C stopped the command: the chat goes on. A JSON caller still gets the failure.
       if (!json && command.signal.aborted) { writeOut(io, `\n  \u2298 ${slashName ?? "command"} stopped\n`); return true; }
-      if (!answeredMemoryProblem(error, line, { io, json, endsChat: true })) throw error; oneShotFailed ||= oneShot; pipedCommandFailed ||= !stdinIsTerminal; return true; // exits 1
+      if (!answeredMemoryProblem(error, line, { io, json, endsChat: true })) throw error; noteExitError(error); oneShotFailed ||= oneShot; pipedCommandFailed ||= !stdinIsTerminal; return true; // exits 1
     } finally {
       liveSlashCommands.delete(command);
     }
@@ -3315,7 +3315,7 @@ async function runChatCommand(
         responseDetail: "failed",
         readiness: "blocked"
       });
-      lastTurnFailed = true;
+      lastTurnFailed = true; noteExitError(runError);
       await emitLineModeNotification("turn-failed", reducedStop?.message ?? message);
       oneShotFailed = oneShot || reducedStop !== undefined;
       if (!stdinIsTerminal) failedPipedTurns.push(turn);
@@ -3602,7 +3602,7 @@ async function runChatCommand(
     }
     // The same one-line caveat the TUI shows beside an answer the interactive verifier delivered
     // but could not confirm (interactive-verification.ts). The transcript keeps it beside the answer (answer-caveat.ts).
-    const verificationCaveat = json ? undefined : formatVerificationCaveat(run); const contractFailure = contractVerificationFailure(run); if (contractFailure !== undefined) answerCheckFailed = true; // the answer stands, the exit code says the check failed
+    const verificationCaveat = json ? undefined : formatVerificationCaveat(run); const contractFailure = contractVerificationFailure(run); if (contractFailure !== undefined) { answerCheckFailed = true; noteExitReason("check_failed"); } // the answer stands, the exit code says the check failed
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);
     }
@@ -4105,3 +4105,4 @@ async function tellClearedBrowserProfile(
 }
 import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/text-tool-calling-provider.js";
 import { rememberSavedValues } from "./saved-text-masking.js";
+import { exitFor, noteExitError, noteExitReason } from "./telemetry/exit-reason.js";
