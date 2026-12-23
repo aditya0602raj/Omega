@@ -14,7 +14,7 @@ import path from "node:path";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import type { ChatAttachmentRef } from "../chat/attachment-input.js";
 import { chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
-import { CHAT_TUI_VALUE_FLAGS } from "./tui-routing.js";
+import { CHAT_TUI_BOOL_FLAGS, CHAT_TUI_VALUE_FLAGS } from "./tui-routing.js";
 
 export interface ChatPromptArgument {
   /** The prompt: the positional tokens joined with single spaces. */
@@ -46,19 +46,19 @@ export function splitAtPromptText(args: readonly string[]): {
 
 /**
  * The launch arguments with each `--flag=value` of a chat flag that takes a value as the two arguments `--flag value`,
- * the form every reader of them knows. An empty value, and one that starts with `--`, stay as they are for
- * `chatLaunchError` to refuse. What follows `--` is prompt text.
+ * the form every reader of them knows. Up to 1.9 chat accepted the joined form and ignored it for most flags, so a value
+ * that cannot be used, or that would open more than it says ({@link flagValueLeftOut}), is taken out: a script that ran
+ * with it still runs, and so is one whose flag is there in two words too. `--session=<id>` and `--continue=<title>` stay as
+ * typed: they count only for a saved session ({@link joinedSession}). What follows `--` is prompt text.
  */
 export function separateFlagValues(args: readonly string[]): readonly string[] {
   const { flags, promptText } = splitAtPromptText(args);
   return [
     ...flags.flatMap((token) => {
-      const equals = token.indexOf("=");
-      const flag = token.slice(0, Math.max(equals, 0));
-      const value = token.slice(equals + 1);
-      return chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS) && value !== "" && !value.startsWith("--")
-        ? [flag, value]
-        : [token];
+      const joined = joinedFlagValue(flags, token);
+      if (joined === undefined) return [token];
+      if (joined.twice || flagValueLeftOut(joined) !== undefined) return [];
+      return joined.flag === "--session" ? [token] : [joined.flag, joined.value];
     }),
     ...promptText,
   ];
@@ -198,3 +198,113 @@ export function expandBackendModelArgument(args: readonly string[]): readonly st
   }
   return [...args.slice(0, index), "--backend", match[1]!, "--model", match[2]!, ...args.slice(index + 2)];
 }
+
+interface JoinedFlagValue { readonly flag: string; readonly value: string; /** Two words give the flag too, and they win. */ readonly twice: boolean }
+
+/**
+ * Flags chat accepted and ignored in the joined form up to 1.9, so `--max-turns=--json` ran. Every other flag was read or
+ * refused in that form: `chatLaunchError` still refuses a value of theirs that starts with `--`. A new flag stays off this list.
+ */
+const JOINED_IGNORED_BEFORE: ReadonlySet<string> = new Set([
+  "--backend", "--model", "--session", "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
+  "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd", "--trust-directory", "--forged-tool-store",
+  "--mcp", "--workspace-server", "--workspace-server-url", "--workspace-server-api-key-env", "--workspace-api-key-env",
+  "--server-api-key-env", "--brain-dir", "--context-repair-policy-record-store", "--context-store", "--org", "--atif-path",
+  "--effort", "--reasoning-effort", "--context-window", "--max-output-tokens",
+]);
+
+/** The flag and value of a `--flag=value` token, or undefined when it stays as typed: an empty value, or a flag 1.9 did not ignore with a refused value or given twice. */
+function joinedFlagValue(flags: readonly string[], token: string): JoinedFlagValue | undefined {
+  const match = /^(--[a-z-]+)=(.*\S.*)$/su.exec(token);
+  if (match === null || !chatLaunchFlagTakesValue(match[1]!, CHAT_TUI_VALUE_FLAGS)) return undefined;
+  const joined = { flag: match[1]!, value: match[2]!, twice: flags.includes(match[1]!) };
+  return !JOINED_IGNORED_BEFORE.has(joined.flag) && (joined.twice || joined.value.startsWith("--")) ? undefined : joined;
+}
+
+const isWhole = (value: string): boolean => Number.isSafeInteger(Number(value)) && Number(value) >= 1;
+const isAboveZero = (value: string): boolean => Number.isFinite(Number(value)) && Number(value) > 0;
+const WHOLE = [isWhole, "it takes a whole number of 1 or more", "=<n>"] as const;
+const ABOVE_ZERO = [isAboveZero, "it takes a number above 0", "=<n>"] as const;
+const FILE = [canHoldFile, "that file cannot be written", "=<file>"] as const;
+const TWO_WORDS = "chat reads this flag in two words only";
+
+/** True when `value` is no folder and the folder that is to hold it (or the first one above it that exists) can be written. */
+function canHoldFile(value: string): boolean {
+  try {
+    const file = path.resolve(value);
+    if (existsSync(file) && statSync(file).isDirectory()) return false;
+    let folder = path.dirname(file);
+    while (!existsSync(folder)) folder = path.dirname(folder);
+    accessSync(folder, constants.W_OK);
+    return statSync(folder).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** True when the file reads as the store its name says: a SQLite database, else JSON. A broken one ends the first turn. */
+function readsAsStore(value: string): boolean {
+  try {
+    const text = readFileSync(value, "latin1");
+    if ([".sqlite", ".sqlite3", ".db"].includes(path.extname(value).toLowerCase())) return text === "" || text.startsWith("SQLite format 3");
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What each flag needs of a joined value: the check, why a value is left out, and how to write it. */
+const JOINED_VALUE_RULES = new Map<string, readonly [usable: (value: string) => boolean, why: string, form: string]>([
+  ["--max-turns", WHOLE], ["--context-window", WHOLE],
+  ["--token-budget", ABOVE_ZERO], ["--cost-budget-usd", ABOVE_ZERO],
+  ["--max-retries", [(value) => Number.isFinite(Number(value)) && Number(value) >= 0, "it takes a number of 0 or more", "=<n>"]],
+  ["--memory-store", FILE], ["--session-store", FILE], ["--atif-path", FILE],
+  ["--context-store", [(value) => canHoldFile(value) && (!existsSync(value) || readsAsStore(value)), "that file cannot be read or written as a store", "=<file>"]],
+  ["--context-repair-policy-record-store", [readsAsStore, "that file does not exist or is no store", "=<file>"]],
+  // The first two open another folder, or load tools; a vendor refuses the others when the model does not take them, and
+  // the model is not known here. Only the two-word form, which chat always read, does that.
+  ["--workspace", [() => false, TWO_WORDS, " <dir>"]], ["--forged-tool-store", [() => false, TWO_WORDS, " <file>"]],
+  ["--effort", [() => false, TWO_WORDS, " <level>"]], ["--reasoning-effort", [() => false, TWO_WORDS, " <level>"]],
+  ["--max-output-tokens", [() => false, TWO_WORDS, " <n>"]],
+]);
+
+function flagValueLeftOut(joined: JoinedFlagValue): { readonly why: string; readonly form: string } | undefined {
+  const rule = JOINED_VALUE_RULES.get(joined.flag);
+  if (joined.value.startsWith("--")) return { why: "its value reads as another flag", form: `${joined.flag}${rule?.[2] ?? "=<value>"}` };
+  return rule === undefined || rule[0](joined.value) ? undefined : { why: rule[1], form: `${joined.flag}${rule[2]}` };
+}
+
+/**
+ * One stderr line for each `--flag=value` this launch does not use: a value {@link separateFlagValues} takes out, and a
+ * switch, which chat reads without a value only (`--preaction-deny=true` protects nothing). The value is not repeated.
+ */
+export function flagsLeftOutLines(args: readonly string[], workspace: string): readonly string[] {
+  const { flags } = splitAtPromptText(args);
+  return flags.flatMap((token) => {
+    const name = token.slice(0, Math.max(token.indexOf("="), 0));
+    if (CHAT_TUI_BOOL_FLAGS.includes(name) && name !== "--continue" && !flags.includes(name)) {
+      return regExpTest(/=(?:false|0|no|off)$/iu, token) ? [] : [`omega chat: ${name}=<value> is not on: this flag takes no value. Write ${name}.\n`];
+    }
+    const joined = joinedFlagValue(flags, token);
+    const left = joined === undefined || joined.twice ? undefined : flagValueLeftOut(joined);
+    if (left === undefined) return [];
+    const folder = name === "--workspace" ? ` This chat works in ${workspace}.` : "";
+    return [`omega chat: ${name}=<value> was left out: ${left.why}.${folder} Write ${left.form}.\n`];
+  });
+}
+
+/** `--session=<id>` out of the arguments, and whether `--continue=<title>` is there: chat uses each only when it names a saved session. */
+export function joinedSession(args: readonly string[]): { readonly args: readonly string[]; readonly id?: string; readonly titled: boolean } {
+  const token = args.includes("--session") ? undefined : args.find((arg) => joinedFlagValue(args, arg)?.flag === "--session");
+  const titled = args.some((arg) => arg.startsWith("--continue=") && arg.slice("--continue=".length).trim() !== "");
+  return token === undefined ? { args, titled } : { args: args.filter((arg) => !arg.startsWith("--session=")), id: joinedFlagValue(args, token)!.value.trim(), titled };
+}
+
+export const JOINED_SESSION_LEFT_OUT =
+  "omega chat: --session=<id> was left out: no saved session of this project has that id, or --continue is there too. Write --session <id>.\n";
+export const JOINED_TITLE_LEFT_OUT = "omega chat: --continue=<title> was left out, so this is a new session:";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
+import { regExpTest } from "../own-fields.js";

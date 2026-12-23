@@ -253,7 +253,7 @@ export function resolveContinueTarget(
   return { kind: "no-match", requested, candidates: titled.slice(0, 5) };
 }
 
-/** Human/JSON copy for a failed `--continue="title"` resolution (the process exits without starting). */
+/** Human/JSON copy for a failed `--continue="title"` resolution, which starts a new session (chat-command.ts). */
 export function formatContinueResolutionFailure(
   resolution: Extract<ChatContinueResolution, { kind: "no-match" | "ambiguous" }>,
   json: boolean

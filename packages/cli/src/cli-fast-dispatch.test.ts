@@ -220,9 +220,8 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
     const otherMem = path.join(otherWs, ".omega", "chat-memory.json");
     await seedLegacyPlaintextMemory(otherMem, "Workspace passed via flag.");
     expect(resolveChatWorkspaceFlag(["--workspace", otherWs], freshWs)).toBe(path.resolve(otherWs));
-    expect(resolveChatWorkspaceFlag([`--workspace=${otherWs}`], freshWs)).toBe(
-      path.resolve(otherWs),
-    );
+    // Chat leaves the joined form out and works in the current folder, so nothing in the other one is moved.
+    expect(resolveChatWorkspaceFlag([`--workspace=${otherWs}`], freshWs)).toBe(path.resolve(freshWs));
     // Its files change only once it is trusted, so until then there is nothing to step aside for.
     expect(shouldStepAsideForChatFastBoot(["--workspace", otherWs], env, freshWs)).toBe(false);
     recordDirectoryTrustDecision({ workspaceRoot: otherWs, decision: "trusted", sessionId: "test", env });

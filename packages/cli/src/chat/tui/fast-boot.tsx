@@ -6,7 +6,7 @@ import { Box, render, Text, useInput, useStdin, useStdout } from "ink";
 import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
-import { chatPromptArgument, expandBackendModelArgument, separateFlagValues, splitAtPromptText } from "../../chat-command/launch-args.js";
+import { chatPromptArgument, expandBackendModelArgument, flagsLeftOutLines, separateFlagValues, splitAtPromptText } from "../../chat-command/launch-args.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { CONNECT_VENDORS, DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
@@ -611,7 +611,7 @@ export async function tryRunFastChatTui(
   hooks?: FastBootRuntimeHooks,
 ): Promise<boolean> {
   const { flags: rawArgs, promptText } = splitAtPromptText(separateFlagValues(typedArgs));
-  if (promptText.length > 0) return false; // a prompt is one turn, which chatCommand runs
+  if (promptText.length > 0 || flagsLeftOutLines(typedArgs, "").length > 0) return false; // chatCommand runs a prompt, and names a flag it leaves out
   const env = hooks?.env ?? process.env;
   const stdinIsTty = hooks?.stdinIsTty ?? process.stdin.isTTY === true;
   if (rawArgs.includes("--help") || rawArgs.includes("-h")) return false;
