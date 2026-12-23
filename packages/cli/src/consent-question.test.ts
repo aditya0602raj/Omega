@@ -3,12 +3,13 @@
  * changes while the question is open, every row of the preview is on the screen while Omega waits, before a yes counts. The
  * screen is read from a headless terminal: first with a made answer, then with the real CLI in a real pseudo-terminal.
  */
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { Terminal } from "@xterm/headless";
 import { afterAll, describe, expect, it } from "vitest";
 import { CONSENT_SCROLL_UP } from "./consent-text.js";
@@ -144,6 +145,8 @@ type Step = readonly [string, ...(string | number)[]];
 type Size = readonly [columns: number, rows: number];
 /** Reads the preview to its end, one Enter for each screen, up to the question itself. A small window has a hundred screens. */
 const READ: Step = ["read", READ_ON.slice(-20), ANSWER, 300];
+/** The same after a change of the window's size. The old question is drawn once more then; only a new one turns this mode on. */
+const READ_AGAIN: readonly Step[] = [["wait", "\u001b[?2004h", 30], READ];
 /** Room for all of the text, also with the lines it has where no sandbox works: the next Enter answers the question itself. */
 const TALL: Step = ["resize", 90, 200];
 
@@ -208,12 +211,11 @@ async function drive(
     rows: first[1],
     steps: [READ, ...steps],
   };
-  const result = spawnSync("python3", ["-I", DRIVER, JSON.stringify(spec)], {
-    encoding: "utf8",
+  const { stdout } = await promisify(execFile)("python3", ["-I", DRIVER, JSON.stringify(spec)], {
     timeout: 380_000,
     maxBuffer: 64 * 1024 * 1024,
-  });
-  const parsed = JSON.parse(result.stdout) as {
+  }).catch((error: { readonly stdout: string }) => error); // It ends with 1 when a wait failed, and says which.
+  const parsed = JSON.parse(stdout) as {
     ok: boolean;
     failedWait: string | null;
     marks: number[];
@@ -250,7 +252,7 @@ async function drive(
   };
 }
 
-const resizeTo = ([columns, rows]: Size): Step[] => [["resize", columns, rows], READ];
+const resizeTo = ([columns, rows]: Size): Step[] => [["resize", columns, rows], ...READ_AGAIN];
 const sizeName = ([columns, rows]: Size): string => `${columns}x${rows}`;
 
 /** The whole of each command and prompt command was on the screens, and the question is the last thing on them. */
@@ -281,7 +283,8 @@ function expectRead(screens: readonly string[][], item: Case, where: string): vo
   expect(compact(screens.at(-1)!.join("")).endsWith(`@1.0.0?${ANSWER}`), where).toBe(true);
 }
 
-describe("omega plugins add in a pseudo-terminal", () => {
+// Every test starts the CLI and then mostly waits for it, so a few of them run at a time.
+describe.concurrent("omega plugins add in a pseudo-terminal", () => {
   const SIZES: readonly Size[] = [
     [80, 24],
     [40, 24],
@@ -312,7 +315,7 @@ describe("omega plugins add in a pseudo-terminal", () => {
     const before = await drive(
       CASES[1]!,
       [80, 40],
-      [["send", "y"], TALL, ["quiet", 0.8, 10], ["send", "\\r"], ["quiet", 0.8, 10], ["mark"]],
+      [["send", "y"], TALL, ...READ_AGAIN, ["send", "\\r"], ["wait", "ended with", 30]],
     );
     expect(before.raw).toContain("Nothing was installed.");
     expect(before.installed).toBe(false);
@@ -321,10 +324,9 @@ describe("omega plugins add in a pseudo-terminal", () => {
       [80, 40],
       [
         ["resize", 80, 12],
-        READ,
+        ...READ_AGAIN,
         ["send", "y\\r"],
-        ["wait", "Installed acme.fmt@1.0.0", 20],
-        ["mark"],
+        ["wait", "Installed acme.fmt@1.0.0", 30],
       ],
     );
     expect(after.installed).toBe(true);
@@ -345,8 +347,7 @@ describe("omega plugins add in a pseudo-terminal", () => {
           ["resize", 80, 12],
           ["sleep", ms / 1000],
           ["send", key],
-          ["wait", "ended with 1", 10],
-          ["mark"],
+          ["wait", "ended with 1", 30],
         ],
       );
       expect(raw).toMatch(/Nothing was installed\.|Aborted with Ctrl\+/u);
@@ -365,10 +366,9 @@ describe("omega plugins add in a pseudo-terminal", () => {
           TALL,
           ["sleep", ms / 1000],
           ["send", "y"],
-          ["quiet", 0.8, 10],
+          ...READ_AGAIN,
           ["send", "\\r"],
-          ["quiet", 0.8, 10],
-          ["mark"],
+          ["wait", "ended with", 30],
         ],
       );
       expect(typed.raw).toContain("Nothing was installed.");
