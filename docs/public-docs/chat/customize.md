@@ -286,7 +286,7 @@ The keys, as `/keys` lists them:
 
 | Keys | Anywhere |
 | --- | --- |
-| `⌃Z` | suspend to the shell; `fg` resumes the TUI |
+| `⌃Z` | suspend to the shell; `fg` resumes the TUI. Without a shell to return to, undo in the draft |
 | `⌃C` | interrupt the turn · clear the draft · exit when idle (press twice) |
 | `⌃P` | command palette |
 | `⌃T` | transcript pager — full tool output · /copy · /raw |

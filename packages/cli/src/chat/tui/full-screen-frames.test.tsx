@@ -333,6 +333,7 @@ describe("full-screen frames", () => {
     vi.spyOn(process, "kill").mockReturnValue(true); // the stop itself
     const onResume = vi.fn();
     suspendTuiToShell({
+      canResume: () => true,
       stdout,
       isRawModeSupported: true,
       setRawMode: () => {},
@@ -370,6 +371,7 @@ describe("full-screen frames", () => {
       instance.rerender(<Held lines={filled(columns, rows).reverse()} />);
     vi.spyOn(process, "kill").mockReturnValue(true); // the stop itself
     suspendTuiToShell({
+      canResume: () => true,
       stdout,
       isRawModeSupported: true,
       setRawMode: () => {},
@@ -587,6 +589,7 @@ describe("full-screen chat", () => {
     vi.spyOn(process, "kill").mockReturnValue(true);
     stdout.write(`${ESC}[?25l`);
     suspendTuiToShell({
+      canResume: () => true,
       stdout,
       isRawModeSupported: true,
       setRawMode: () => {},
