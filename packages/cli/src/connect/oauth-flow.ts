@@ -747,8 +747,8 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
     ...fetchSignal
   }));
   if (!startResp.ok) {
-    const detail = await safeText(startResp, []);
-    throw new OAuthError(`device authorization failed: ${startResp.status} ${detail}`, startResp.status);
+    const reason = await providerReason(startResp);
+    throw new OAuthError(`the provider did not start the device sign-in (HTTP ${startResp.status})${reason !== undefined ? `: ${reason}` : "."}`, startResp.status);
   }
   const started = (await tokenResponseJson(
     startResp,
@@ -1432,3 +1432,4 @@ function validateOpenAiChatGptIdToken(idToken: string | undefined, expectedNonce
 // Token endpoint error bodies are screened, then cut for display. Imported last (hoisted) so the lines above keep their numbers.
 import { screenedTokenErrorText, tokenResponseJson } from "./token-error-body.js";
 import { tokenRequestFetch } from "./token-request-fetch.js";
+import { providerReason } from "./provider-reason.js";
