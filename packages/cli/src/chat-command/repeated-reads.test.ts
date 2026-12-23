@@ -24,7 +24,8 @@ class WatchingProvider implements ModelProvider {
   readonly id = "fixture-watching";
   readonly supports = ["text"] as const;
   calls = 0;
-  transcript = "";
+  /** Whether any request carried the refusal; later requests can leave older tool results out. */
+  refused = false;
   constructor(
     private readonly file: string,
     private readonly changesAfter: number,
@@ -33,7 +34,7 @@ class WatchingProvider implements ModelProvider {
   async generate(request: ModelRequest): Promise<ModelResponse> {
     const seen = JSON.stringify(request.messages);
     if (!seen.includes("watch the state")) return { content: "VERDICT: CORRECT" };
-    this.transcript = seen;
+    this.refused ||= seen.includes(REFUSED);
     if (this.calls === this.changesAfter) writeFileSync(this.file, "all-done\n");
     if (seen.includes("all-done") || this.calls >= 10)
       return { content: `finished after ${this.calls} reads` };
@@ -55,7 +56,7 @@ async function watch(changesAfter: number, args: string[], terminal: boolean, st
   const provider = new WatchingProvider(file, changesAfter);
   const chunks: string[] = [];
   const code = await chatCommand(["--yolo", "--trust-directory", "trusted", ...args], {
-    stdout: { isTTY: terminal, write: (value: string) => (chunks.push(value), true) },
+    stdout: { isTTY: terminal, write: (value: string) => chunks.push(value) > 0 },
     stderr: { write: () => true },
     isTty: terminal,
     color: false,
@@ -77,7 +78,7 @@ async function watch(changesAfter: number, args: string[], terminal: boolean, st
         }
       : {}),
   });
-  return { stdout: chunks.join(""), transcript: provider.transcript, reads: provider.calls, code };
+  return { stdout: chunks.join(""), refused: provider.refused, reads: provider.calls, code };
 }
 
 describe("a file that is read again until it changes", () => {
@@ -90,7 +91,8 @@ describe("a file that is read again until it changes", () => {
       const run = await watch(changesAfter, [...args], false, stdin);
       expect(run.reads).toBe(changesAfter + 1);
       expect(run.stdout).toContain(`finished after ${changesAfter + 1} reads`);
-      expect(run.stdout + run.transcript).not.toContain(REFUSED);
+      expect(run.refused).toBe(false);
+      expect(run.stdout).not.toContain(REFUSED);
       expect(run.code).toBe(0);
     }
   });
@@ -99,7 +101,7 @@ describe("a file that is read again until it changes", () => {
     for (const changesAfter of [2, 4, 5]) {
       const run = await watch(changesAfter, ["watch the state"], true);
       expect(run.reads).toBe(changesAfter + 1);
-      expect(run.transcript.includes(REFUSED)).toBe(changesAfter > 2);
+      expect(run.refused).toBe(changesAfter > 2);
     }
   });
 });
