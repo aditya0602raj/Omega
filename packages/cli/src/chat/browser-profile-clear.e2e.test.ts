@@ -104,6 +104,9 @@ async function setup() {
 
 const SAVE = "/browser profile save";
 const CLEAR = "/browser profile clear";
+const NOTICE =
+  "The browser profile was cleared in another chat; what you signed in to here is not saved.";
+const timesTold = (text: string) => text.split(NOTICE).length - 1;
 
 describe.skipIf(!chromiumExecutableAvailable())("/browser profile clear in a whole chat", () => {
   it("the login stays removed when the chat that used it ends, and a later chat starts signed out", async () => {
@@ -111,6 +114,7 @@ describe.skipIf(!chromiumExecutableAvailable())("/browser profile clear in a who
     const { text } = await chat(`Open ${site.base}/set/old`, SAVE, CLEAR);
     expect(text).toContain("Saved browser profile work.");
     expect(text).toContain("Cleared browser profile work.");
+    expect(timesTold(text)).toBe(0);
     expect(existsSync(file)).toBe(false);
 
     await chat(`Open ${site.base}/later`);
@@ -124,7 +128,7 @@ describe.skipIf(!chromiumExecutableAvailable())("/browser profile clear in a who
     await site.holding;
     await chat(CLEAR);
     site.release();
-    await other;
+    expect(timesTold((await other).text)).toBe(1);
     expect(site.cookies["/hold"]).toBe("old=1");
     expect(existsSync(file)).toBe(false);
   }, 180_000);
@@ -154,7 +158,10 @@ describe.skipIf(!chromiumExecutableAvailable())("/browser profile clear in a who
     const { text } = await chat(CLEAR);
     expect(text).toContain("Cleared browser profile work.");
     site.release();
-    expect((await other).text).toContain(
+    const told = (await other).text;
+    expect(told).toContain(`${NOTICE} /browser close starts a fresh one.`);
+    expect(timesTold(told)).toBe(1);
+    expect(told).toContain(
       "Not saved: browser profile work was cleared after this browser opened.",
     );
     expect(site.cookies["/hold"]).toBe("old=1");
