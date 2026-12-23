@@ -48,6 +48,27 @@ export function mentionEnterWaits(token: string, matches: readonly string[], wal
 }
 
 /**
+ * What a key typed behind an Enter that still waits for the folder does with it. Esc, Ctrl-C, erasing and
+ * moving the cursor take it back ("back"). Another Enter, or an arrow in the list, leaves it waiting
+ * ("wait"). Any other key means the person has gone on, so the message goes out before that key does what
+ * it does ("send"): text is the next message, and Ctrl-R must not find the old draft under its search.
+ */
+export function keyBehindEnter(input: string, key: SlashMenuKey & MovingKey, typed: boolean): "back" | "wait" | "send" {
+  if (key.escape || (key.ctrl && input === "c")) return "back";
+  if (key.backspace || key.delete || key.leftArrow || key.rightArrow) return "back";
+  if (key.ctrl && key.return && !key.shift) return "wait"; // Enter where Ctrl+Enter submits
+  if (key.ctrl || key.meta || key.tab || (key.return && key.shift)) return "send";
+  return typed ? "send" : "wait";
+}
+interface MovingKey {
+  readonly ctrl?: boolean;
+  readonly backspace?: boolean;
+  readonly delete?: boolean;
+  readonly leftArrow?: boolean;
+  readonly rightArrow?: boolean;
+}
+
+/**
  * Should Enter SEND rather than apply the highlighted row? Yes when the typed `@token` already is that
  * file, character for character. The list is filled by an asynchronous directory read, so a user who
  * typed `@README.md` and pressed Enter as the list landed used to get `@README.md ` re-inserted and

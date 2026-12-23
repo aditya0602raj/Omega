@@ -1140,6 +1140,33 @@ describe("Composer — keys that arrive in one read, before the list for them is
     expect(view.onSubmit).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["an arrow behind the Enter", [`see @src/main.ts\r${DOWN}`]],
+    ["an arrow on a draft that was cleared and typed again", [`see @src/main.ts${DOWN}`, "\x15", "see @src/main.ts\r"]],
+  ])("the file list: %s does not keep a whole name", async (_name, writes) => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    for (const keys of writes) view.stdin.write(keys);
+    (await asked()).list([...SRC, { name: "main.tsx", kind: "file" }]);
+    await vi.waitFor(() => expect(view.onSubmit).toHaveBeenCalledWith("see @src/main.ts"));
+  });
+
+  it("the file list: a draft that the chat put in the place of the first one is not sent by its Enter", async () => {
+    const { listPathEntries, asked } = heldFolder();
+    const onSubmit = vi.fn();
+    const ui = (value: string) => (
+      <Composer theme={defaultTuiTheme} value={value} onChange={() => {}} onSubmit={onSubmit} listPathEntries={listPathEntries} />
+    );
+    const view = render(ui("ask @bob"));
+    const folder = await asked();
+    view.stdin.write("\r");
+    view.rerender(ui("ask @tom"));
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("@tom"));
+    folder.list([]);
+    await pause(30);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("the file list: Enter sends a package name whose folder does not exist by itself", async () => {
     const { listPathEntries, asked } = heldFolder();
     const view = mount({ listPathEntries });
@@ -1171,6 +1198,38 @@ describe("Composer — keys that arrive in one read, before the list for them is
     expect(view.draft()).toBe("and then this");
     view.stdin.write("\r");
     await vi.waitFor(() => expect(view.onSubmit.mock.calls).toEqual([["ask @bob"], ["and then this"]]));
+  });
+
+  it("the file list: Ctrl-R behind the Enter searches the history, and the message is sent first", async () => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries, history: ["first one", "second one"] });
+    view.stdin.write("see @src/main.ts\r");
+    const folder = await asked();
+    view.stdin.write("\x12");
+    expect(view.onSubmit.mock.calls).toEqual([["see @src/main.ts"]]);
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("(reverse-i-search)"));
+    folder.list(SRC);
+    view.stdin.write("fir\r");
+    await vi.waitFor(() => expect(view.draft()).toBe("first one"));
+    expect(view.onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["Tab", "\t", ""],
+    ["Ctrl-P", "\x10", ""],
+    ["Ctrl-U", "\x15", ""],
+    ["Shift+Enter", "\x1b[13;2u", "\n"],
+    ["a paste", "\x1b[200~more\x1b[201~", "more"],
+  ])("the file list: %s behind the Enter comes after the message", async (_name, key, draft) => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write("ask @bob\r");
+    const folder = await asked();
+    view.stdin.write(key);
+    folder.list([]);
+    await pause(30);
+    expect(view.onSubmit.mock.calls).toEqual([["ask @bob"]]);
+    expect(view.draft()).toBe(draft);
   });
 
   it.each([
