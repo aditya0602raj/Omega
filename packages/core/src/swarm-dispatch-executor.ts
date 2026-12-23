@@ -318,7 +318,7 @@ export interface SwarmHubPort {
     /** Aborted when the planner stops waiting for the item. */
     readonly signal?: AbortSignal;
   }): unknown;
-  /** Settled items after `after` in sequence order. A rejection fails every waiting member. */
+  /** Settled items after `after` in sequence order, all or the first of them. A rejection fails every waiting member. */
   results(
     swarmId: string,
     after?: number,
@@ -415,7 +415,9 @@ export function createSwarmHubDispatchClient(
       else deliver(entry);
     }
     reader.following = reader.waiters.size > 0;
-    if (reader.following) setTimeout(() => void read(swarmId, reader), pollMs);
+    // Results came: more may be waiting on the hub's next page.
+    const pause = entries.length > 0 ? 0 : pollMs;
+    if (reader.following) setTimeout(() => void read(swarmId, reader), pause);
   };
 
   return {

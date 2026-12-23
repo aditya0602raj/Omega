@@ -83,6 +83,34 @@ describe("the swarm routes over HTTP", () => {
     expect(await response.json()).toMatchObject({ error: { code: "body_too_large" } });
   });
 
+  it("answers results a page at a time, so a long run is never one body", async () => {
+    const hub = await withSwarm();
+    const settle = async (subtaskId: string, artifact: string): Promise<void> => {
+      hub.hub.enqueue({ swarmId: "alpha", nodeId: "n", subtaskId, kind: "k", payload: {} });
+      const { leaseId, fence } = (await hub.hub.lease({
+        swarmId: "alpha",
+        workerId: "w",
+        waitMs: 0,
+      }))!;
+      hub.hub.complete({ swarmId: "alpha", leaseId, fence, result: { artifact } });
+    };
+    const page = async (after: number): Promise<number[]> => {
+      const response = await fetch(`${hub.url}/swarm/v1/swarms/alpha/results?after=${after}`, {
+        headers: { authorization: "Bearer swarm-token" },
+      });
+      return [...(await response.text()).matchAll(/^id: (\d+)$/gmu)].map((id) => Number(id[1]));
+    };
+    for (let index = 0; index < 300; index += 1) await settle(`m-${index}`, "done");
+    const first = await page(-1);
+    expect(first).toHaveLength(256);
+    const rest = await page(first.at(-1)!);
+    expect(rest).toHaveLength(44);
+    expect(new Set([...first, ...rest]).size).toBe(300);
+
+    for (let index = 0; index < 4; index += 1) await settle(`large-${index}`, "x".repeat(5 << 20));
+    expect(await page(rest.at(-1)!)).toHaveLength(2); // 8 MiB is passed by the second of 5 MiB
+  });
+
   it("trusts a proxy's https only when the operator set an https public origin, and never the Host", async () => {
     const lease = async (origin: string | undefined, headers: Record<string, string>) =>
       (await post(await withSwarm(origin), "lease", { waitMs: 0 }, headers)).status;

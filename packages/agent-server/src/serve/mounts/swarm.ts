@@ -61,6 +61,8 @@ export const SWARM_LEASE_WAIT_MS = 25_000;
 const MAX_BODY_BYTES = 1 << 20;
 /** A worker's transcript upload is the one larger body: up to 8 Mi characters, JSON-escaped. */
 const MAX_TRANSCRIPT_BODY_BYTES = 32 << 20;
+/** One answer of the results stream; the caller asks again after the last id it got. */
+const RESULTS_PAGE = { members: 256, bytes: 8 << 20 };
 const PROGRESS_LINE_CHARS = 200;
 /**
  * A worker sends a member's progress at most once per {@link SWARM_BOARD_MEMBER_DELTA_MS}; the hub stores and shows at
@@ -265,7 +267,8 @@ export interface SwarmHub {
       readonly ack?: readonly number[];
     }[];
   }): SwarmHeartbeat;
-  results(swarmId: string, after?: number): readonly SwarmResult[];
+  /** Settled members after the sequence `after`, in order: the first `limit` of them, or all. */
+  results(swarmId: string, after?: number, limit?: number): readonly SwarmResult[];
   appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
   createEvent(input: Parameters<SwarmBoardStore["createEvent"]>[0]): SocietyTreeStreamEvent;
   subscribeEvents(swarmId: string, view: SwarmBoardView, after?: string): SwarmBoardSubscription;
@@ -1340,12 +1343,12 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       };
     },
 
-    results(inputSwarmId, after = -1): readonly SwarmResult[] {
+    results(inputSwarmId, after = -1, limit): readonly SwarmResult[] {
       const id = swarmId(inputSwarmId);
       if (!Number.isSafeInteger(after))
         throw new SwarmHubError("invalid_request", 400, "after must be an integer.");
       for (let shard = 0; shard < shardCount; shard += 1) settleUnkept(shardKey(id, shard));
-      return results.after(id, after).map(resultOf);
+      return results.after(id, after, limit).map(resultOf);
     },
 
     appendEvent(inputSwarmId, event): boolean {
@@ -1769,17 +1772,24 @@ async function handleSwarm(
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
       const after = new URLSearchParams(context.search ?? "").get("after");
-      const results = hub.results(id, after === null || after.trim() === "" ? -1 : Number(after));
+      const results = hub.results(
+        id,
+        after === null || after.trim() === "" ? -1 : Number(after),
+        RESULTS_PAGE.members,
+      );
       if (context.res.headersSent === false)
         context.res.writeHead(200, {
           ...headers,
           "content-type": "text/event-stream",
           connection: "keep-alive",
         });
-      for (const result of results)
-        context.res.write(
-          `id: ${result.sequence}\nevent: result\ndata: ${JSON.stringify(result)}\n\n`,
-        );
+      let bytes = 0;
+      for (const result of results) {
+        const event = `id: ${result.sequence}\nevent: result\ndata: ${JSON.stringify(result)}\n\n`;
+        context.res.write(event);
+        bytes += event.length;
+        if (bytes >= RESULTS_PAGE.bytes) break;
+      }
       context.res.end();
       return;
     }

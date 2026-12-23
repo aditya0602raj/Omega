@@ -201,12 +201,14 @@ export class SwarmResultStore {
     return row === undefined ? undefined : settledOf(row);
   }
 
-  after(swarmId: string, sequence: number): readonly SwarmSettledItem[] {
+  /** Settled members after `sequence`, oldest first: at most `limit` of them, or all. */
+  after(swarmId: string, sequence: number, limit = -1): readonly SwarmSettledItem[] {
     return this.db
       .all(
-        "SELECT * FROM omega_swarm_results WHERE swarm_id = ? AND seq > ? ORDER BY seq",
+        "SELECT * FROM omega_swarm_results WHERE swarm_id = ? AND seq > ? ORDER BY seq LIMIT ?",
         swarmId,
         sequence,
+        limit,
       )
       .map(settledOf);
   }
