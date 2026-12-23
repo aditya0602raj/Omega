@@ -89,7 +89,7 @@
     },
     "OMEGA_OPENAI_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend openai` when `--model` is not passed: `gpt-6.2-sol` with an API key, `gpt-6-luna` when signed in with a ChatGPT account (Codex OAuth) (`packages/cli/src/connect/backend.ts:80-83`, `:111-117`, `packages/cli/src/connect/vendor-metadata.ts:43-45`)."
+      "description": "Model for `omega chat --backend openai` when `--model` is not passed: `gpt-6.2-sol` with an API key, `gpt-6-luna` when signed in with a ChatGPT account (Codex OAuth) (`packages/cli/src/connect/backend.ts:81-84`, `:111-117`, `packages/cli/src/connect/vendor-metadata.ts:43-45`)."
     },
     "GEMINI_API_KEY": {
       "group": "Model endpoints",

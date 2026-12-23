@@ -189,9 +189,9 @@ run or its historical measurements.
 
 ```
 caller
-  → put(record)                                  ``packages/memory/src/stores/memory.ts:3350-3365`` (in-memory) / packages/memory/src/stores/memory.ts:4047-4063 (file)
-  → createMemoryRecord                           ````````````packages/memory/src/stores/memory.ts:11185````````````      id + createdAt + updatedAt
-  → assertPersistableMemoryRecord                ```````````packages/memory/src/stores/memory.ts:11226```````````      the write/read symmetry gate
+  → put(record)                                  ``packages/memory/src/stores/memory.ts:3351-3366`` (in-memory) / packages/memory/src/stores/memory.ts:4048-4064 (file)
+  → createMemoryRecord                           ````````````packages/memory/src/stores/memory.ts:11186````````````      id + createdAt + updatedAt
+  → assertPersistableMemoryRecord                ```````````packages/memory/src/stores/memory.ts:11227```````````      the write/read symmetry gate
 ```
 
 Fenced citations were the last species added, and adding them was the single

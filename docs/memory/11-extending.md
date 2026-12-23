@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11825-11832
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11826-11833
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -1052,7 +1052,7 @@ export interface MemoryStore {                                    // packages/me
   delete(id: string, opts?): Promise<boolean>;                    // :282
 }
 
-export interface MemoryConnector extends MemoryStore { … }        // packages/memory/src/stores/memory.ts:3009-3054
+export interface MemoryConnector extends MemoryStore { … }        // packages/memory/src/stores/memory.ts:3010-3055
 ```
 
 `MemoryConnector` adds fourteen more methods — blocks, links, the operation log,

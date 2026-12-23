@@ -3,6 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/pause-for-human-approval.md": {
+      "packages/cli/src/agent-model-providers.ts:38-75": [{ "text": "export async function agentModelProviders(", "sha": "1e6b72c6d610" }],
       "packages/cli/src/cli-main.ts:5085-5243": [{ "text": "function delegatedWorkMailboxStorePath(args: string[]): string {", "sha": "a92aca39efe4" }],
       "packages/cli/src/cli-main.ts:5200-5215": [{ "text": "return;", "sha": "505d18cd51f4" }],
       "packages/cli/src/cli-main.ts:7762-7771": [{ "text": "sandboxMode,", "sha": "832bfcd0dcd6" }],
