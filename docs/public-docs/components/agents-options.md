@@ -23,7 +23,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 | --- | --- | --- | --- | --- |
 | `run` | [`OmegaAppRunOptions`](#omegaapprunoptions) | No | — | Per-run options forwarded to `app.run`: identity (`sessionId`, `userId`, `orgId`, `workspaceId`), `model`, `metadata`, `history`, `signal`, `maxHandoffs`, `maxToolCalls`, `toolCallBudget`, `toolErrors`, `toolRetry`, `completionContract`, `journal` (it replaces the top-level `journal` for that run), and the run hooks (`onModelStreamEvent`, `onModelResponse`, `onModelFailure`, `onToolPlan`, `onSelectedToolPlan`, `onToolExecutionStarted`, `onToolExecutionSettled`, `onToolResult`, `onTurnCommitted`, `onToolApprovalPending`). |
 | `providerFromModel` | `(model: string) => ModelProvider` | No | — | Builds the provider for a `vendor:model` string when no `providers` are given. When absent, `createProviderFromModel`. Override it in tests, or to build providers your own way. |
-| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults the provider `runAgent` builds from a model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. `false` turns every one of them off. It is passed to `createProviderFromModel` as `providerDefaults`, takes the place of the agent's own `providerDefaults`, and is ignored when `providers` or `providerFromModel` is given. |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults the provider `runAgent` builds from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. `false` turns every one of them off; `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier. It is passed to `createProviderFromModel`, takes the place of the agent's own `providerDefaults`, and is ignored when `providers` or `providerFromModel` is given. |
 | `streaming` | `"off"` \| `"auto"` \| `"required"` | No | `"auto"` | How model calls are made. `"auto"` streams whenever the provider has `stream()` and otherwise calls `generate()`. `"off"` uses `generate()` for every call, so stream callbacks receive nothing. `"required"` refuses a provider without `stream()` before calling it. |
 | `proceduralInstructionApprovals` | `Pick<…>` | No | — | Host-owned, read-only human review authority. Tool or agent JSON and record metadata are not valid sources. |
 | `store` | `WorkflowStore` | No | — | Cross-thread JSON store injected into agent tools. Each run requires a valid orgId and workspaceId; the tools receive a view bound to those checked ids, not the unpartitioned host store. Independent of ranked memory and the tool journal. Absent by default. |
@@ -119,7 +119,7 @@ Use `providerDefaults` when `runAgent` builds a provider from a `vendor:model` s
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7230`, `packages/core/src/models.ts:7266`, `packages/core/src/models.ts:7302-7316`.
+`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7204`, `packages/core/src/models.ts:7240`, `packages/core/src/models.ts:7276-7290`.
 
 </details>
 
@@ -127,7 +127,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:2458`, `packages/core/src/runtime.ts:10496-10524`, `packages/core/src/openai-responses-state.ts:107-133`, `packages/core/src/models.ts:3194-3208`.
+`packages/core/src/runtime.ts:2458`, `packages/core/src/runtime.ts:10496-10524`, `packages/core/src/openai-responses-state.ts:107-133`, `packages/core/src/models.ts:3165-3177`.
 
 </details>
 
@@ -1826,7 +1826,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/runtime.ts:1465-1470`, `packages/core/src/framework.ts:4558-4564`, `packages/core/src/runtime.ts:5462`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1700-1702`, `packages/core/src/models.ts:5523-5538`, `packages/core/src/models.ts:3383-3385`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/runtime.ts:1465-1470`, `packages/core/src/framework.ts:4558-4564`, `packages/core/src/runtime.ts:5462`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1700-1702`, `packages/core/src/models.ts:5492-5507`, `packages/core/src/models.ts:3352-3354`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -1980,7 +1980,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:608-611`, `packages/core/src/runtime.ts:1465-1470`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:1885-1893`, `packages/core/src/framework.ts:4635-4641`, `packages/core/src/runtime.ts:5462`, `packages/core/src/models.ts:5278-5283`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:608-611`, `packages/core/src/runtime.ts:1465-1470`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:1885-1893`, `packages/core/src/framework.ts:4635-4641`, `packages/core/src/runtime.ts:5462`, `packages/core/src/models.ts:5247-5252`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -2141,7 +2141,7 @@ Use `deniedTools` to exclude named tools from one agent, even with `toolAccess: 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaults: `packages/core/src/models.ts:5266`, `packages/core/src/models.ts:5311-5317`, `packages/core/src/models.ts:5533-5542`; retained hints: `packages/core/src/runtime.ts:12762-12772`; validation: `packages/core/src/schema.ts:1397`, `packages/core/src/schema.ts:2629-2633`.
+Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaults: `packages/core/src/models.ts:5235`, `packages/core/src/models.ts:5280-5286`, `packages/core/src/models.ts:5502-5511`; retained hints: `packages/core/src/runtime.ts:12762-12772`; validation: `packages/core/src/schema.ts:1397`, `packages/core/src/schema.ts:2629-2633`.
 
 </details>
 

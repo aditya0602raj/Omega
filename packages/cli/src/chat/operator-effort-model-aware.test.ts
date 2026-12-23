@@ -144,13 +144,16 @@ describe("/fast with the model known", () => {
     expect(h.state.fastTier).toBeUndefined();
   });
 
-  it("OpenAI's API reports priority as the route default until the operator chooses", () => {
+  it("OpenAI's API runs at the standard tier until the operator turns priority on", () => {
     const h = harness({ model: "gpt-5.5", vendor: "openai", authMode: "apiKey" });
     const status = JSON.parse(h.run("/fast status --json")) as { fast: Record<string, unknown> };
     expect(status.fast).toMatchObject({
-      status: "on",
-      fastTier: { label: "priority processing", on: true, source: "route-default" },
+      status: "off",
+      fastTier: { label: "priority processing", on: false, source: "route-default" },
     });
+    expect(h.state.fastTier).toBeUndefined();
+    expect(h.run("/fast on")).toContain("priority processing");
+    expect(h.state.fastTier).toBe(true);
     expect(h.run("/fast off")).toContain(
       "priority processing off for gpt-5.5: standard speed and price.",
     );

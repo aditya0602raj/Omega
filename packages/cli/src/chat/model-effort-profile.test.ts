@@ -153,10 +153,10 @@ describe("chatModelEffortProfile: fast tiers by route", () => {
     expect(chatModelEffortProfile({ model: "claude-opus-5-5" }).fast).toBeUndefined();
   });
 
-  it("OpenAI: priority processing on the API (on by default there), the Fast tier on the ChatGPT-account backend", () => {
+  it("OpenAI: priority processing on the API (off until it is asked for), the Fast tier on the ChatGPT-account backend", () => {
     expect(
       chatModelEffortProfile({ model: "gpt-5.5", vendor: "openai", authMode: "apiKey" }).fast,
-    ).toMatchObject({ kind: "openai-priority", defaultOn: true });
+    ).toMatchObject({ kind: "openai-priority", defaultOn: false });
     expect(
       chatModelEffortProfile({ model: "gpt-6-luna", vendor: "openai", authMode: "oauth" }).fast,
     ).toMatchObject({ kind: "codex-fast", defaultOn: false });
@@ -177,14 +177,14 @@ describe("chatModelEffortProfile: fast tiers by route", () => {
     ).toBeUndefined();
   });
 
-  it("OpenAI's API: a model with no effort setting still has the priority tier the provider sends by default", () => {
+  it("OpenAI's API: a model with no effort setting still has the priority tier to choose", () => {
     const gpt4o = chatModelEffortProfile({ model: "gpt-4o", vendor: "openai", authMode: "apiKey" });
     expect(gpt4o.levels).toEqual([]);
-    expect(gpt4o.fast).toMatchObject({ kind: "openai-priority", defaultOn: true });
+    expect(gpt4o.fast).toMatchObject({ kind: "openai-priority", defaultOn: false });
+    expect(chatRequestSpeed(settings(), gpt4o)).toBeUndefined();
+    expect(chatRequestSpeed(settings({ fastTier: true }), gpt4o)).toBe("fast");
     expect(chatRequestSpeed(settings({ fastTier: false }), gpt4o)).toBe("standard");
-    expect(chatEffortStartNotice(settings(), gpt4o)).toMatch(
-      /priority processing is on by default on this route/,
-    );
+    expect(chatEffortStartNotice(settings(), gpt4o)).toBeUndefined();
     // Elsewhere a model with no effort setting has no tier either.
     expect(
       chatModelEffortProfile({ model: "gpt-4o", vendor: "openai", authMode: "oauth" }).fast,
@@ -379,9 +379,9 @@ describe("fitting, memory and fallback", () => {
 });
 
 describe("fast tier state", () => {
-  it("the route default holds until the operator chooses; the request speed is sent only after a choice", () => {
+  it("the fast tier stays off until the operator chooses; the request speed is sent only after a choice", () => {
     const api = chatModelEffortProfile({ model: "gpt-5.5", vendor: "openai", authMode: "apiKey" });
-    expect(chatFastTierOn(settings(), api)).toBe(true);
+    expect(chatFastTierOn(settings(), api)).toBe(false);
     expect(chatRequestSpeed(settings(), api)).toBeUndefined();
     expect(chatRequestSpeed(settings({ fastTier: false }), api)).toBe("standard");
     const opus = chatModelEffortProfile({ model: "claude-opus-5-5", vendor: "anthropic" });
@@ -454,7 +454,9 @@ describe("what the operator reads", () => {
   });
 
   it("a route that bills a faster tier by default says so once, until the operator chooses", () => {
-    const api = chatModelEffortProfile({ model: "gpt-5.5", vendor: "openai", authMode: "apiKey" });
+    const standard = chatModelEffortProfile({ model: "gpt-5.5", vendor: "openai", authMode: "apiKey" });
+    expect(chatEffortStartNotice(settings(), standard)).toBeUndefined();
+    const api = { ...standard, fast: { ...standard.fast!, defaultOn: true } };
     expect(chatEffortStartNotice(settings(), api)).toMatch(
       /^priority processing is on by default on this route .*\/fast off uses the standard tier\.$/,
     );

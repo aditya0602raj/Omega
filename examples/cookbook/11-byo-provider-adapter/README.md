@@ -353,7 +353,7 @@ Any failed gate makes the status `failed`. Otherwise any `warning` or `skipped` 
 
 <details><summary>Source</summary>
 
-The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6888-6990`. The single smoke call: `packages/core/src/models.ts:6634`. The challenge: `packages/core/src/models.ts:9872-9902`. The exact match: `packages/core/src/models.ts:9864-9870`. The status rule: `packages/core/src/models.ts:7598-7608`. The redaction: `packages/core/src/models.ts:7620-7637`.
+The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6857-6959`. The single smoke call: `packages/core/src/models.ts:6603`. The challenge: `packages/core/src/models.ts:9847-9877`. The exact match: `packages/core/src/models.ts:9839-9845`. The status rule: `packages/core/src/models.ts:7573-7583`. The redaction: `packages/core/src/models.ts:7595-7612`.
 
 </details>
 

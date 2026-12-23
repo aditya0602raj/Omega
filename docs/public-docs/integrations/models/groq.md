@@ -42,7 +42,7 @@ Run agents on models that Groq hosts by writing `groq:<model>` as the agent's mo
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:7081`. Temperature and the output cap: `packages/core/src/runtime.ts:5463-5465`, `packages/core/src/runtime.ts:5439-5446`, `packages/core/src/models.ts:1714-1719`. The provider the prefix builds: `packages/core/src/models.ts:7359-7377`. What the provider supports and how it bills: `packages/core/src/models.ts:1142-1147`. Tool names: `packages/core/src/models.ts:8241-8261`. Images: `packages/core/src/models.ts:7832-7841`. Declines: `packages/core/src/models.ts:1329-1335`, `packages/core/src/models.ts:9130-9139`. Usage: `packages/core/src/models.ts:8790-8858`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5438-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` with a `json_schema` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1654-1722`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:7050`. Temperature and the output cap: `packages/core/src/runtime.ts:5463-5465`, `packages/core/src/runtime.ts:5439-5446`, `packages/core/src/models.ts:1714-1719`. The provider the prefix builds: `packages/core/src/models.ts:7333-7351`. What the provider supports and how it bills: `packages/core/src/models.ts:1142-1147`. Tool names: `packages/core/src/models.ts:8216-8236`. Images: `packages/core/src/models.ts:7807-7816`. Declines: `packages/core/src/models.ts:1329-1335`, `packages/core/src/models.ts:9105-9114`. Usage: `packages/core/src/models.ts:8765-8833`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5438-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` with a `json_schema` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1654-1722`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -98,7 +98,7 @@ stand-in saw: POST /openai/v1/chat/completions, model openai/gpt-oss-120b, the k
 
 <details><summary>Source</summary>
 
-The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7336-7337`, `packages/core/src/models.ts:1263-1266`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
+The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7310-7311`, `packages/core/src/models.ts:1263-1266`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
 
 </details>
 
@@ -192,7 +192,7 @@ GROQ_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mode
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name. Only `false` is accepted. `providerDefaults: false` turns every one of them off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name and takes only `false`, and `serviceTier` also `"priority"`, which asks for OpenAI's faster, higher-priced tier; no tier is sent by default. `providerDefaults: false` turns every default off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort of every request this provider sends (for example `"low"`, `"medium"` or `"high"`), passed to the provider this builds: `reasoning: { effort }` for `openai:` models, `reasoning_effort` for `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. Every other prefix ignores it, as does a model the one-key gateway routes. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. On OpenAI's own API the reasoning summary (`reasoning.summary: "auto"`) follows it; `providerDefaults: { reasoningSummary: false }` leaves the summary out. A value that is not a non-empty string throws `TypeError`. |
 | `reasoningModel` | `boolean` | No | — | `true` when the `openai:` model reasons with no effort set: the request then asks for the reasoning summary on OpenAI's own API, and, with `store: false`, for the encrypted reasoning. See `StructuredResponsesOptions.reasoningModel`. Other prefixes ignore it. A value that is not `true` or `false` throws `TypeError`. |
 | `openRouter` | `ChatCompletionsCompatibleOptions["openRouter"]` | No | — | Native openrouter: controls require the direct route; gateway selection throws. Other vendors ignore them. |
@@ -218,13 +218,13 @@ GROQ_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mode
 
 `CreateProviderFromModelOptions.reasoningEffort` is unset by default. Set it (for example to `"low"`) to send `reasoning_effort` on every request of this provider, for a model that reasons; an agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. `CreateProviderFromModelOptions.reasoningModel` applies to `openai:` only, and this prefix ignores it. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`.
 
-`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
+`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored. `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier on an `openai:` model; no tier is sent otherwise. Any other value throws a `TypeError`.
 
 `CreateProviderFromModelOptions.openRouter` is unset by default and configures provider selection and native model fallbacks only for direct `openrouter:` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7298-7321`, `packages/core/src/models.ts:7327-7332`, `packages/core/src/models.ts:7277-7283`.
+`packages/core/src/models.ts:7272-7295`, `packages/core/src/models.ts:7301-7306`, `packages/core/src/models.ts:7251-7257`.
 
 </details>
 
@@ -271,7 +271,7 @@ The test checks the `Authorization` header of each request: the vault key over t
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:7094-7219`, `packages/core/src/models.ts:7077-7087`, `packages/core/src/models.ts:7336-7337`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2989-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:826-830`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10234-10280`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The options and where the key is read: `packages/core/src/models.ts:7064-7193`, `packages/core/src/models.ts:7046-7056`, `packages/core/src/models.ts:7310-7311`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2989-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:826-830`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10209-10255`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 
@@ -356,7 +356,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`. The retry: `packages/core/src/models.ts:7251`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:81`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. The decline: `packages/core/src/models.ts:1329-1335`, `packages/core/src/models.ts:9130-9139`. The budget: `packages/core/src/spend-budget.ts:1017-1024`. The modality check: `packages/core/src/runtime.ts:10545-10548`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
+The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`. The retry: `packages/core/src/models.ts:7225`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:81`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. The decline: `packages/core/src/models.ts:1329-1335`, `packages/core/src/models.ts:9105-9114`. The budget: `packages/core/src/spend-budget.ts:1017-1024`. The modality check: `packages/core/src/runtime.ts:10545-10548`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
 
 </details>
 
@@ -376,7 +376,7 @@ The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The recovery from a refused tool call: `packages/core/src/tool-choice-none-recovery.ts:1-15`, `packages/core/src/tool-choice-none-recovery.ts:57-96`; every direct route applies it: `packages/core/src/models.ts:7246-7248`, `packages/cli/src/connect/backend.ts:1833-1843`, `packages/cli/src/providers/resolve-selection.ts:471-481`. The body fields the provider can send: `packages/core/src/models.ts:1654-1722`; `max_tokens` from the request's limit or `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`, the limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5439-5446`, `packages/core/src/runtime.ts:5482-5484`; `top_p` from `modelSettings.topP`: `packages/core/src/runtime.ts:5466`, `packages/core/src/chat-completions-sampling.ts:18-50`. What it reads from a reply: `packages/core/src/models.ts:1320-1376`, `packages/core/src/models.ts:8975-9081`. The error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`.
+The recovery from a refused tool call: `packages/core/src/tool-choice-none-recovery.ts:1-15`, `packages/core/src/tool-choice-none-recovery.ts:57-96`; every direct route applies it: `packages/core/src/models.ts:7220-7222`, `packages/cli/src/connect/backend.ts:1833-1843`, `packages/cli/src/providers/resolve-selection.ts:471-481`. The body fields the provider can send: `packages/core/src/models.ts:1654-1722`; `max_tokens` from the request's limit or `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`, the limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5439-5446`, `packages/core/src/runtime.ts:5482-5484`; `top_p` from `modelSettings.topP`: `packages/core/src/runtime.ts:5466`, `packages/core/src/chat-completions-sampling.ts:18-50`. What it reads from a reply: `packages/core/src/models.ts:1320-1376`, `packages/core/src/models.ts:8950-9056`. The error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`.
 
 </details>
 

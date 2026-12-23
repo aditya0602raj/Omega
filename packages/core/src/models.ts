@@ -1916,18 +1916,15 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    * name for priority) or `"scale"` (not confirmed against OpenAI's current docs, so it is still accepted). Any other
    * value is a TypeError. The tier that served each answer is in `response.metadata.serviceTier`.
    *
-   * Unset, the provider sends `"priority"` when `baseUrl` is OpenAI's own API (`https://api.openai.com`) and no hard
-   * spend budget is attached; any other `baseUrl` (Azure, a compatible server) sends nothing. Priority is billed at
-   * OpenAI's priority rate, above the model's standard rate, and answers with the tier that served it. A 400 that names
-   * `service_tier` is retried once without the field, and the provider then stops sending it. `false` sends nothing, on
-   * every route: the request is the one a provider without this option sends, and no metadata is added.
+   * Unset or `false`, the provider sends no tier, on every route, and adds no metadata: OpenAI bills the model's standard
+   * rate, unless the OpenAI project itself is set to another tier. `"priority"` answers faster and is billed at OpenAI's
+   * priority rate, above the standard rate. A request's own `speed` wins over this option.
    *
    * `flex` is cheaper and slower, and answers 429 "Resource Unavailable" when it lacks capacity; that error is retried
    * by the retry wrapper `createProviderFromModel` adds. `priority` and `fast` cost more. A hard spend budget refuses
    * every explicit tier but `default`, because the price table has one rate per model and `auto` can be served at a
    * priority rate when the OpenAI project enables it; use a soft budget. A provider with no `serviceTier` is not
-   * refused, and under a hard budget it sends no default tier; a project-level priority setting is outside what a hard
-   * budget can price.
+   * refused; a project-level priority setting is outside what a hard budget can price.
    */
   readonly serviceTier?: "auto" | "default" | "flex" | "priority" | "fast" | "scale" | false;
   /**
@@ -2458,10 +2455,6 @@ export class StructuredResponsesProvider implements ModelProvider {
   private readonly mcp: OpenAIResponsesMcpConfig | undefined;
   /** Set once the API refused `reasoning.summary` for this organization; later requests leave it out. */
   private summaryRefused = false;
-  /** Set once a hard spend budget has estimated for this provider: the default service tier is not sent from then on. */
-  private hardBudgeted = false;
-  /** Set once the API refused the default service tier: it is not sent from then on. */
-  private defaultTierRefused = false;
 
   /**
    * `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is
@@ -2506,7 +2499,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       this.limits = options.limits;
     }
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(Object.hasOwn(this.options, "baseUrl") ? this.options.baseUrl : undefined));
-    providerAppliedDefaultsReaders.set(this, (request, hint) => this.appliedDefaultsFor(request, hint));
+    providerAppliedDefaultsReaders.set(this, (request) => this.appliedDefaultsFor(request));
     declareToolWireAliasRoute(this, "responses", chatToolAliasRules);
     this.fetchImpl = nativeFormatFallbackFetch(options.fetch ?? globalModelFetch(), options, "text");
     this.honorsMaxOutputTokens = options.honorsMaxOutputTokens !== false;
@@ -2515,8 +2508,6 @@ export class StructuredResponsesProvider implements ModelProvider {
     }
     this.hardBudget = {
       estimateInputTokens: (request: ModelRequest, estimateOptions?: { readonly requiresUsdPricing?: boolean }) => {
-        // A hard budget prices the model's standard rate: the unset default tier is not sent from here on.
-        this.hardBudgeted = true;
         const tier = this.explicitTier();
         if (tier !== undefined && tier !== "default") {
           throw new Error(`Hard budgets cannot price OpenAI's ${String(tier)} service tier (serviceTier on ${this.id}): its rate differs from the model's price. Use serviceTier "default" (or leave it unset), or a soft budget.`);
@@ -2703,8 +2694,7 @@ export class StructuredResponsesProvider implements ModelProvider {
    * Posts the request. A 400 naming `prompt_cache_retention` is sent once more without that field, a 400 or 404
    * naming `previous_response_id` once more with the whole history, and a 400 refusing `reasoning.summary` for an
    * organization that is not verified for it once more without the summary (the provider leaves it out from then on).
-   * A 400 that names `service_tier` on a request that carried the default tier is sent once more without it, in the
-   * same way. Each retry drops only its own field, so they can all happen, one time each, for one call. A failure that
+   * Each retry drops only its own field, so they can all happen, one time each, for one call. A failure that
    * carries one-key gateway evidence of a dispatched, unknown, final or refused attempt is thrown as it came and not
    * sent again. Each MCP server's secrets are resolved into the outgoing body only, and are removed from any error.
    */
@@ -2719,12 +2709,10 @@ export class StructuredResponsesProvider implements ModelProvider {
     let dropRetention = false;
     let dropChain = false;
     let summaryRetried = false;
-    let tierRetried = false;
     let secrets: readonly string[] = [];
     try {
       for (;;) {
         const sendsSummary = this.reasoningSummaryValue(providerRequest) !== undefined;
-        const sentDefaultTier = readRequestSpeed(providerRequest) === undefined && this.explicitTier() === undefined && this.defaultTier() !== undefined;
         const body = this.responsesBodyFor(providerRequest, stream, { dropRetention, dropChain }, extraInput, true);
         const resolved = await this.withMcpSecrets(body.body);
         secrets = resolved.secrets;
@@ -2750,11 +2738,6 @@ export class StructuredResponsesProvider implements ModelProvider {
         if (!summaryRetried && sendsSummary && ownField(this.options, "reasoningSummary") === undefined && isReasoningSummaryRefusal(error)) {
           summaryRetried = true;
           this.summaryRefused = true;
-          continue;
-        }
-        if (!tierRetried && sentDefaultTier && ownField(error, "status") === 400 && /service_tier/i.test(error.message)) {
-          tierRetried = true;
-          this.defaultTierRefused = true;
           continue;
         }
         throw withKeyErrorMessage(this, error, maskDiagnostic, secrets);
@@ -2953,32 +2936,25 @@ export class StructuredResponsesProvider implements ModelProvider {
     return typeof tier === "string" ? tier : undefined;
   }
 
-  /** Whether the unset `serviceTier` sends `priority`: OpenAI's own API, no hard budget, not refused. */
-  private defaultTier(): "priority" | undefined {
-    return ownField(this.options, "serviceTier") === undefined && !this.hardBudgeted && !this.defaultTierRefused &&
-      isOpenAiApiBaseUrl(this.options.baseUrl) ? "priority" : undefined;
-  }
-
-  /** The tier the next request sends: the caller's, else the default, else none. */
-  private activeTier(): string | undefined {
-    return this.explicitTier() ?? this.defaultTier();
-  }
-
   /**
-   * The tier `request` sends. Its `speed` wins over the provider's tier: `"fast"` sends `priority`, and `"standard"`
-   * sends `default` where the provider would otherwise send a priority tier (and the provider's tier, or none, elsewhere).
+   * The tier `request` sends, or none. Its `speed` wins over the provider's tier: `"fast"` sends `priority`, and
+   * `"standard"` sends `default` in place of a priority tier and, on OpenAI's own API, in place of no tier, so a
+   * project set to priority does not decide it. Any other tier of the provider stays.
    */
   private requestTier(request: ModelRequest): string | undefined {
     const speed = readRequestSpeed(request);
-    const active = this.activeTier();
+    const tier = this.explicitTier();
     if (speed === "fast") return "priority";
-    if (speed === "standard") return active === "priority" || active === "fast" ? "default" : active;
-    return active;
+    if (speed === "standard") {
+      const unset = ownField(this.options, "serviceTier") === undefined && isOpenAiApiBaseUrl(this.options.baseUrl);
+      return tier === "priority" || tier === "fast" || unset ? "default" : tier;
+    }
+    return tier;
   }
 
   /**
    * The response with the tier that served it in `metadata.serviceTier`; unchanged unless a tier was sent (the
-   * `serviceTier` option, the provider's default tier, or the request's `speed`).
+   * `serviceTier` option or the request's `speed`).
    */
   private withServedTier(response: ModelResponse, served: unknown, request: ModelRequest): ModelResponse {
     if (this.requestTier(request) === undefined || typeof served !== "string") return response;
@@ -3164,21 +3140,17 @@ export class StructuredResponsesProvider implements ModelProvider {
   /**
    * Which provider defaults this request carries, read from the body this provider builds for it: the reasoning summary
    * mode, the service tier, the types of the tools OpenAI runs itself, and the defaults a `false` option turned off on OpenAI's own API.
-   * Under a hard spend budget the default tier is not sent, so it is not reported.
+   * No tier is a default, so one that is reported was asked for.
    */
-  private appliedDefaultsFor(request: ModelRequest, hint: { readonly hardBudget: boolean }): ReturnType<ProviderAppliedDefaultsReader> {
+  private appliedDefaultsFor(request: ModelRequest): ReturnType<ProviderAppliedDefaultsReader> {
     const { body } = this.responsesBodyFor(request, true, {});
     const tools = Array.isArray(body.tools) ? body.tools : [];
     const serverSide = tools.filter((entry) => isObject(entry) && typeof ownField(entry, "type") === "string" && ownField(entry, "type") !== "function" && ownField(entry, "type") !== "custom")
       .map((entry) => String(ownField(entry, "type")));
     const reasoning = ownField(body, "reasoning");
     const summary = isObject(reasoning) && typeof ownField(reasoning, "summary") === "string" ? String(ownField(reasoning, "summary")) : undefined;
-    const sentTier = typeof ownField(body, "service_tier") === "string" ? String(ownField(body, "service_tier")) : undefined;
-    const tier = hint.hardBudget && this.explicitTier() === undefined ? undefined : sentTier;
-    const optedOut = isOpenAiApiBaseUrl(this.options.baseUrl) ? [
-      ...(ownField(this.options, "serviceTier") === false ? ["serviceTier"] : []),
-      ...(ownField(this.options, "reasoningSummary") === false ? ["reasoningSummary"] : [])
-    ] : [];
+    const tier = typeof ownField(body, "service_tier") === "string" ? String(ownField(body, "service_tier")) : undefined;
+    const optedOut = isOpenAiApiBaseUrl(this.options.baseUrl) && ownField(this.options, "reasoningSummary") === false ? ["reasoningSummary"] : [];
     const effort = isObject(reasoning) && typeof ownField(reasoning, "effort") === "string" ? String(ownField(reasoning, "effort")) : undefined;
     const counts = { toolCount: tools.length, serverToolCount: serverSide.length };
     // Where the effort came from: the provider's own option when the request carried none, else the request's (the runtime
@@ -3189,18 +3161,15 @@ export class StructuredResponsesProvider implements ModelProvider {
       : requestCarried === undefined || requestCarried === "" ? { effortSource: "provider" }
         : ownEffort !== undefined && ownEffort !== effort ? { effortOverrides: [{ source: "provider", effort: ownEffort }] } : {};
     if (summary === undefined && tier === undefined && serverSide.length === 0 && optedOut.length === 0) return { appliedDefaults: undefined, ...counts };
-    // The summary and tier this provider turned on itself; an option that set either explicitly is not a default.
-    const defaulted = [
-      ...(summary !== undefined && ownField(this.options, "reasoningSummary") === undefined ? ["reasoningSummary"] : []),
-      ...(tier !== undefined && this.explicitTier() === undefined && readRequestSpeed(request) === undefined ? ["serviceTier"] : [])
-    ];
+    // The summary this provider turned on itself; an option that set it explicitly is not a default.
+    const defaulted = summary !== undefined && ownField(this.options, "reasoningSummary") === undefined ? ["reasoningSummary"] : [];
     return {
       appliedDefaults: {
         provider: "openai", betas: [], contextManagement: [], serverTools: serverSide,
         ...(summary !== undefined ? { reasoningSummary: summary } : {}), ...(tier !== undefined ? { serviceTier: tier } : {}),
         ...(effort !== undefined ? { effort } : {}), ...effortProvenance, optedOut, optOut: defaultsOptOut(this, defaulted),
-        // What each billed default costs (the billed-defaults table); only the priority tier bills above the standard rate.
-        ...costsField(defaulted.filter((name) => name !== "serviceTier" || tier === "priority"), serverSide)
+        // What each billed default costs (the billed-defaults table).
+        ...costsField(defaulted, serverSide)
       },
       ...counts
     };
@@ -7088,14 +7057,18 @@ const MODEL_VENDOR_ROUTES: Record<string, { readonly baseUrl: string; readonly a
 
 /**
  * Turns a default off for the providers `createProviderFromModel` (and `runAgent`) builds from a model string, which
- * cannot take the provider's own options. Each field takes only `false`, as the provider option of the same name does.
+ * cannot take the provider's own options. Each field takes `false`, as the provider option of the same name does, and
+ * `serviceTier` also takes `"priority"`.
  * A field applies to the providers it belongs to and is ignored by the rest.
  */
 export interface ProviderDefaultsOptOut {
   /** `false`: `anthropic:` and `claude:` models send no default `web_search` and `web_fetch` server tools. */
   readonly serverTools?: false;
-  /** `false`: `openai:` models send no default `service_tier` (`"priority"`). */
-  readonly serviceTier?: false;
+  /**
+   * `"priority"`: `openai:` models ask for OpenAI's faster priority tier, billed above the model's standard rate; a hard
+   * spend budget refuses it. Unset or `false`, they send no `service_tier`.
+   */
+  readonly serviceTier?: "priority" | false;
   /** `false`: `anthropic:`, `claude:` and `vertex-anthropic:` models send cache markers with no one-hour `ttl`. */
   readonly promptCacheTtl?: false;
   /** `false`: `anthropic:` and `claude:` models send no default `context_management` and no beta for it. */
@@ -7106,9 +7079,10 @@ export interface ProviderDefaultsOptOut {
 
 export interface CreateProviderFromModelOptions {
   /**
-   * Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, serviceTier: false,
-   * promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of
-   * the same name. Only `false` is accepted. `providerDefaults: false` turns every one of them off.
+   * Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, promptCacheTtl: false,
+   * contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name and takes only
+   * `false`, and `serviceTier` also `"priority"`, which asks for OpenAI's faster, higher-priced tier; no tier is sent by
+   * default. `providerDefaults: false` turns every default off.
    * `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false`
    * for Anthropic models.
    */
@@ -7395,11 +7369,12 @@ function providerDefaultsFor(options: CreateProviderFromModelOptions, keys: read
     if (!["serverTools", "serviceTier", "promptCacheTtl", "contextManagement", "reasoningSummary"].includes(key)) {
       throw new TypeError(`createProviderFromModel providerDefaults has an unknown field "${key}".`);
     }
-    if (ownField(given, key) !== undefined && ownField(given, key) !== false) {
-      throw new TypeError(`createProviderFromModel providerDefaults.${key} must be false when set.`);
+    const value = ownField(given, key);
+    if (value !== undefined && value !== false && !(key === "serviceTier" && value === "priority")) {
+      throw new TypeError(`createProviderFromModel providerDefaults.${key} must be ${key === "serviceTier" ? "\"priority\" or false" : "false"} when set.`);
     }
   }
-  return Object.fromEntries(keys.filter((key) => ownField(given, key) === false).map((key) => [key, false]));
+  return Object.fromEntries(keys.filter((key) => ownField(given, key) !== undefined).map((key) => [key, ownField(given, key)]));
 }
 
 /** The caller's own `reasoningEffort` and `reasoningModel`, checked; `{}` when neither is set. */

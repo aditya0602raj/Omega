@@ -453,9 +453,9 @@ export interface ModelRequest {
   /**
    * Per-request speed tier. `"fast"` asks for the route's faster, higher-priced tier: Anthropic Messages sends
    * `speed: "fast"`, and the OpenAI Responses provider sends `service_tier: "priority"`. `"standard"` asks for the
-   * standard tier: the Responses provider then sends `service_tier: "default"` where it would otherwise send a
-   * priority tier, and Anthropic sends no `speed`. Providers without a speed tier ignore it. Omit to keep the
-   * provider's own default. Any other value is a TypeError on the providers that read it.
+   * standard tier: the Responses provider then sends `service_tier: "default"` in place of a priority tier, and to
+   * OpenAI's own API in place of no tier, and Anthropic sends no `speed`. Providers without a speed tier ignore it.
+   * Omit to keep the provider's own setting. Any other value is a TypeError on the providers that read it.
    */
   readonly speed?: "fast" | "standard";
   /**
