@@ -2919,7 +2919,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/atif-trajectory.ts:133"
+        "packages/cli/src/chat/atif-trajectory.ts:134"
       ],
       "named": [],
       "literals": []
@@ -5863,7 +5863,7 @@
       ],
       "reads": [
         "packages/agent-harness/src/bench/host-requirements.ts:77",
-        "packages/cli/src/chat/trajectdb-bridge.ts:711",
+        "packages/cli/src/chat/trajectdb-bridge.ts:716",
         "packages/cli/src/connect/model-list-refresh.ts:183",
         "packages/cli/src/connect/models-dev.ts:183",
         "packages/cli/src/forge-embedder-consent.ts:56",
@@ -6517,7 +6517,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/atif-trajectory.ts:148"
+        "packages/cli/src/chat/atif-trajectory.ts:149"
       ],
       "named": [],
       "literals": []
@@ -8413,7 +8413,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:709",
+        "packages/cli/src/chat/trajectdb-bridge.ts:714",
         "packages/core/src/trajectdb-client.ts:664"
       ],
       "named": [
@@ -8428,7 +8428,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:710"
+        "packages/cli/src/chat/trajectdb-bridge.ts:715"
       ],
       "named": [],
       "literals": []
@@ -8465,7 +8465,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:719"
+        "packages/cli/src/chat/trajectdb-bridge.ts:724"
       ],
       "named": [],
       "literals": []
@@ -8478,7 +8478,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:705",
+        "packages/cli/src/chat/trajectdb-bridge.ts:710",
         "packages/core/src/trajectdb-client.ts:656"
       ],
       "named": [
@@ -10010,7 +10010,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/notifications-surface.ts:325",
-        "packages/cli/src/chat/notify-sinks.ts:316",
+        "packages/cli/src/chat/notify-sinks.ts:327",
         "packages/cli/src/gateway/gateway-config.ts:36"
       ],
       "named": [],
@@ -10105,7 +10105,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:709",
+        "packages/cli/src/chat/trajectdb-bridge.ts:714",
         "packages/core/src/trajectdb-client.ts:664"
       ],
       "named": [

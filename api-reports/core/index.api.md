@@ -42889,6 +42889,9 @@ export function isOneKeyFailoverForbidden(error: unknown, billing?: {
 export function isOnlineEvalWorkerRunRecord(value: unknown): value is AgentReleaseOnlineEvalWorkerRunRecord;
 
 // @public
+export function isPairNameField(record: object, field: string): boolean;
+
+// @public
 export function isPathInsideRoot(root: string, candidate: string, platform?: NodeJS.Platform): boolean;
 
 // @public
@@ -42923,6 +42926,9 @@ export function isProviderMaskRefusal(error: unknown): boolean;
 
 // @public
 export function isQuarantinedToolHealthRecord(r: ToolHealthRecord | undefined): boolean;
+
+// @public
+export function isReadableUnderSecret(key: string | undefined): boolean;
 
 // @public
 export function isRealtimeRoomError(value: unknown): value is RealtimeRoomError;
@@ -43097,6 +43103,9 @@ export function isTerminalAgentMailboxSessionStatus(status: AgentMailboxSessionS
 
 // @public
 export function isTerminalAssignmentStatus(status: AssignmentStatus): boolean;
+
+// @public
+export function isTokenCountFieldName(key: string): boolean;
 
 // @public
 export function isToolImprovementProposal(value: unknown): value is ToolImprovementProposal;
@@ -65963,7 +65972,7 @@ export const omegaRuntimeAdapterSchema: {
         };
         RuntimeAdapterRuntimeProtocol: {
             type: string;
-            enum: ("omega" | "openapi" | "mcp" | "a2a" | "realtime" | "custom" | "webhook" | "ag_ui")[];
+            enum: ("omega" | "webhook" | "openapi" | "mcp" | "a2a" | "realtime" | "custom" | "ag_ui")[];
         };
         RuntimeAdapterCapability: {
             type: string;
@@ -65995,7 +66004,7 @@ export const omegaRuntimeAdapterSchema: {
         };
         RuntimeAdapterCredentialKind: {
             type: string;
-            enum: ("header" | "api_key" | "bearer")[];
+            enum: ("header" | "bearer" | "api_key")[];
         };
         RuntimeAdapterLifecycleStatus: {
             type: string;
@@ -79931,16 +79940,28 @@ export interface RedactingOutputObserverHandle {
 }
 
 // @public
+export function redactNamedSecretsForModel(value: JsonValue, key?: string): JsonValue;
+
+// @public
+export function redactSecretListsInText(text: string): string;
+
+// @public
 export function redactSecretsForRendering<T>(value: T, options?: SecretRedactionOptions): T;
 
 // @public (undocumented)
 export function redactSecretsInJsonObject<T extends JsonObject | undefined>(value: T, options?: SecretRedactionOptions): T;
 
 // @public
+export function redactSecretsInJsonText(text: string): string;
+
+// @public
 export function redactSecretsInJsonValue(value: JsonValue, options?: SecretRedactionOptions, key?: string): JsonValue;
 
 // @public
 export function redactSecretsInText(text: string, options?: SecretTextRedactionOptions): string;
+
+// @public
+export function redactSecretsInTextAndJson(text: string, options?: SecretTextRedactionOptions): string;
 
 // @public
 export function redactSecretValuesInText(text: string, mode?: SecretRedactionMode): string;
@@ -87158,6 +87179,9 @@ export const SECRET_TEXT_REDACTION_RULES: ReadonlyArray<readonly [RegExp, string
 export const SECRET_VALUE_PATTERNS: readonly RegExp[];
 
 // @public
+export function secretArgumentNames(list: readonly unknown[], key?: string, additional?: readonly string[]): ReadonlyArray<string | undefined>;
+
+// @public
 export interface SecretAuditEntry {
     // (undocumented)
     readonly at: string;
@@ -87216,6 +87240,9 @@ export interface SecretDenial {
 export type SecretDenyReason = "not_granted" | "expired" | "revoked" | "no_value" | "source_error";
 
 // @public
+export type SecretFinder = (text: string) => ReadonlyArray<readonly [start: number, end: number]>;
+
+// @public
 export function secretFingerprint(value: string): string;
 
 // @public
@@ -87260,6 +87287,17 @@ export type SecretLedgerEntry = {
     readonly entry: SecretAuditEntry;
 };
 
+// @public
+export interface SecretPair {
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly slots: readonly (string | number)[];
+}
+
+// @public
+export function secretPairName(value: unknown, additional?: readonly string[]): SecretPair | undefined;
+
 // @public (undocumented)
 export type SecretRedactionMode = "placeholder" | "fingerprint";
 
@@ -87293,6 +87331,7 @@ export interface SecretSource {
 
 // @public
 export interface SecretTextRedactionOptions {
+    readonly find?: SecretFinder;
     readonly values?: readonly string[];
 }
 
@@ -102238,6 +102277,9 @@ export interface UntrustedToolResultScreen {
     readonly untrustedContent?: UntrustedContentEnvelope;
     readonly value: JsonValue;
 }
+
+// @public
+export const UNWALKABLE_JSON_MARKER = "[redacted deeply nested JSON]";
 
 // @public (undocumented)
 export interface UpdateOmegaRuntimeAdapterInvocationInput {

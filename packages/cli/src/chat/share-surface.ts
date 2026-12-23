@@ -16,9 +16,9 @@ import { randomBytes } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
-import { redactSecretsInText, type Message } from "@omega/core";
+import { knownSecretValuesNow, redactSecretsInJsonValue, redactSecretsInTextAndJson, type JsonValue, type Message } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
-import { redactSensitiveText } from "./local-diagnostics.js";
+import { credentialSpans, redactSensitiveText } from "./local-diagnostics.js";
 import { ownField, regExpTest } from "../own-fields.js";
 import type { ChatCommandIo } from "./types.js";
 import { contentToText, writeOut } from "./utils.js";
@@ -78,30 +78,38 @@ function isEntry(value: unknown): value is ChatShareEntry {
     typeof ownField(v, "turns") === "number";
 }
 
-/** One text field as it may appear on a shared page: secrets and home-folder user names removed. */
-export function redactForShare(text: string): string {
-  return redactSensitiveText(redactSecretsInText(text));
+/**
+ * One text field as it may appear on a shared page: the process's own credential values, secret shapes, JSON held in
+ * the text masked by key, and home-folder user names removed.
+ */
+export function redactForShare(text: string, values: readonly string[] = shareSecretValues()): string {
+  return redactSensitiveText(redactSecretsInTextAndJson(text, { values, find: credentialSpans }));
+}
+
+/** The credential values this process knows; an incomplete set still masks what it has. */
+function shareSecretValues(): readonly string[] {
+  try { return knownSecretValuesNow(); } catch { return []; }
 }
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-function redactShareJson(value: unknown, seen = new WeakSet<object>()): unknown {
-  if (typeof value === "string") return redactForShare(value);
+function redactShareJson(value: unknown, values: readonly string[], seen = new WeakSet<object>()): unknown {
+  if (typeof value === "string") return redactForShare(value, values);
   if (value === null || typeof value !== "object") return value;
   if (seen.has(value)) return undefined;
   seen.add(value);
-  if (Array.isArray(value)) return value.map((item) => redactShareJson(item, seen));
+  if (Array.isArray(value)) return value.map((item) => redactShareJson(item, values, seen));
   const copy: Record<string, unknown> = {};
-  for (const key of Object.keys(value)) copy[key] = redactShareJson((value as Record<string, unknown>)[key], seen);
+  for (const key of Object.keys(value)) copy[key] = redactShareJson((value as Record<string, unknown>)[key], values, seen);
   return copy;
 }
 
-function workflowJsonForShare(workflow: unknown): string | undefined {
+function workflowJsonForShare(workflow: unknown, values: readonly string[] = shareSecretValues()): string | undefined {
   if (workflow === undefined) return undefined;
   try {
-    const redacted = redactShareJson(workflow);
+    const redacted = redactSecretsInJsonValue(redactShareJson(workflow, values) as JsonValue);
     const json = JSON.stringify(redacted, null, 2);
     // A JSON script is inert, but a literal closing tag would still terminate its HTML element.
     return json?.replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
@@ -136,17 +144,18 @@ export function renderChatShareHtml(input: {
   readonly workflow?: unknown;
 }): { readonly html: string; readonly turns: number } {
   const rows: string[] = [];
+  const values = shareSecretValues();
   let turns = 0;
   for (const message of input.messages) {
     if (message.role !== "user" && message.role !== "assistant") continue;
     const text = contentToText(message.content).trim();
     if (text.length === 0) continue;
     if (message.role === "user") turns += 1;
-    rows.push(`<section class="${message.role}"><h2>${message.role === "user" ? "You" : "Omega"}</h2><pre>${escapeHtml(redactForShare(text))}</pre></section>`);
+    rows.push(`<section class="${message.role}"><h2>${message.role === "user" ? "You" : "Omega"}</h2><pre>${escapeHtml(redactForShare(text, values))}</pre></section>`);
   }
-  const title = `Omega chat ${escapeHtml(redactForShare(input.sessionId))}`;
+  const title = `Omega chat ${escapeHtml(redactForShare(input.sessionId, values))}`;
   const deliverable = input.deliverable?.trim();
-  const workflowJson = workflowJsonForShare(input.workflow);
+  const workflowJson = workflowJsonForShare(input.workflow, values);
   const transcript = rows.length > 0 ? rows.join("\n") : "<p>This conversation has no turns yet.</p>";
   const html = [
     "<!doctype html>",
@@ -160,9 +169,9 @@ export function renderChatShareHtml(input: {
     "summary{cursor:pointer;font-weight:600}details{margin-top:18px}pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:0}",
     "@media (prefers-color-scheme: dark){body{color:#eee;background:#161616}.deliverable{background:#173523;border-color:#285d3a}.user{background:#1e2a44}.assistant{background:#242424}h2{color:#aaa}header{border-color:#333}}</style>",
     "</head><body>",
-    `<header><h1>${title}</h1><p>Read-only copy shared from Omega on ${escapeHtml(input.createdAt)} · folder ${escapeHtml(redactForShare(input.workspace))} · ${turns} turn${turns === 1 ? "" : "s"} · secrets and home-folder names redacted</p></header>`,
+    `<header><h1>${title}</h1><p>Read-only copy shared from Omega on ${escapeHtml(input.createdAt)} · folder ${escapeHtml(redactForShare(input.workspace, values))} · ${turns} turn${turns === 1 ? "" : "s"} · secrets and home-folder names redacted</p></header>`,
     deliverable !== undefined && deliverable.length > 0
-      ? `<section class=\"deliverable\"><h2>Latest deliverable</h2><pre>${escapeHtml(redactForShare(deliverable))}</pre></section>`
+      ? `<section class=\"deliverable\"><h2>Latest deliverable</h2><pre>${escapeHtml(redactForShare(deliverable, values))}</pre></section>`
       : "",
     `<details><summary>Transcript (${turns} turn${turns === 1 ? "" : "s"})</summary>${transcript}</details>`,
     workflowJson !== undefined
