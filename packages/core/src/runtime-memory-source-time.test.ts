@@ -389,9 +389,10 @@ describe("runtime automatic memory source time", () => {
       // The first automatic sweep of a file store claims its interval under the file lock (the stamp lives in the store), which reads the clock twice more: 9,
       // and automaticConversationWriteHeld now reads Date.now() once per automatic conversation write (user + assistant): 11.
       // The question and the answer now share one write of the file: two reads fewer, 9. Both record ids are drawn before both operation ids; apart from that
-      // order of this test's counting ids the stored bytes are those of the unmodified runtime.
+      // order of this test's counting ids the stored bytes are those of the unmodified runtime. The clock stands still here, so the answer's own time is
+      // one millisecond after the question's: a store gives each record a later time than the one before it.
       expect({ stored: digest(actual.bytes), trace: digest(actual.traceBytes), nowCalls: actual.nowCalls }).toEqual({
-        stored: "02ed8fbb3fc2c8673950f09def0d79e8be8e7beab99f47ef39033b6ec5c0dcbe",
+        stored: "b5799d9395ebc6c40a399922fe7ea7577aa4d8a27b7fdc8d331832e9e6ac53ff",
         trace: "374e6492305c5342f281210fdb9ee5e2d4b6644ae12a61c41dd41d1334dd60ce", nowCalls: 9
       });
     }

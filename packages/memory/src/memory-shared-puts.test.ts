@@ -1,4 +1,5 @@
 /** Records saved at the same time share one write of the file: who is told what, in which order they lie there, and what a killed process leaves. */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import { lutimesSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -29,6 +30,72 @@ const onDisk = async () => (await new FileMemoryStore(file).list()).map((one) =>
 const writesOf = (store: FileMemoryStore): number =>
   (store as unknown as { publications: number }).publications;
 
+describe("the time of a record", () => {
+  const at = Date.parse("2026-03-01T10:00:00.000Z");
+  const HOUR = 60 * 60 * 1000;
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: at }));
+  afterEach(() => vi.useRealTimers());
+  const times = (records: readonly { readonly createdAt: string }[]) =>
+    records.map((record) => Date.parse(record.createdAt) - at);
+  it("is later than that of the one before it, also in one millisecond and after the clock was set back", async () => {
+    const store = new FileMemoryStore(file);
+    const put = (name: string) => store.put(note(name));
+    const saved = await Promise.all(names(3).map(put));
+    saved.push(await store.put(note("with options"), { lockTimeoutMs: 5_000 }));
+    vi.setSystemTime(at - HOUR);
+    saved.push(await put("set back"));
+    vi.setSystemTime(at + HOUR);
+    saved.push(await put("goes on"));
+    expect(times(saved)).toEqual([0, 1, 2, 3, 4, HOUR]);
+    expect(saved.every((record) => record.updatedAt === record.createdAt)).toBe(true);
+    const listed = await new FileMemoryStore(file).list();
+    expect(listed).toEqual(saved);
+    const newestFirst = [...listed].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    expect(newestFirst).toEqual([...saved].reverse());
+  });
+  it("is that of the clock when it was set back by more than a day", async () => {
+    const store = new FileMemoryStore(file);
+    const saved = [await store.put(note("before"))];
+    vi.setSystemTime(at - 25 * HOUR);
+    saved.push(await store.put(note("after")));
+    expect(times(saved)).toEqual([0, -25 * HOUR]);
+  });
+});
+it("each record is written as the call that put it, also when a write that held it fails", async () => {
+  const caller = new AsyncLocalStorage<string>();
+  const seen: string[] = [];
+  let fails = true;
+  const puts = new SharedMemoryPuts(async (apply) => {
+    seen.push(`write of ${caller.getStore()}`);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    apply();
+    if (fails) {
+      fails = false;
+      throw new Error("the disk is full");
+    }
+  }, 1_000);
+  const put = (name: string) =>
+    caller.run(name, () =>
+      puts.put(async () => (again) => {
+        seen.push(`${name} as ${caller.getStore()}${again ? " again" : ""}`);
+      }),
+    );
+  await Promise.all([put("a"), put("b")]);
+  expect(seen).toEqual([
+    "write of a",
+    "a as a",
+    "b as b",
+    "write of a",
+    "a as a again",
+    "write of b",
+    "b as b again",
+  ]);
+  seen.length = 0;
+  const one = put("c");
+  await new Promise((resolve) => setImmediate(resolve));
+  await Promise.all([one, put("d"), put("e")]);
+  expect(seen.filter((line) => !line.startsWith("write"))).toEqual(["c as c", "d as d", "e as e"]);
+});
 describe("records put at the same time in one store", () => {
   it("share a write, lie in the order of the calls, and are on disk when their put returns", async () => {
     const store = new FileMemoryStore(file);

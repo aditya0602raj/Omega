@@ -4175,7 +4175,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     opts?: FileMemoryStoreWriteOptions
   ): Promise<MemoryRecord> {
     const record = memoryCallerRecord(given, this.tenancy); opts = memoryActorOptions(opts, "put"); // multi-tenant: a record naming no orgId is refused before the file is read; S4c round 3: then the actor's ids
-    let saved!: MemoryRecord; const prepare = async (): Promise<typeof change> => { await this.load(); saved = createMemoryRecord(record, this.options); return change; };
+    let saved!: MemoryRecord; const prepare = async (): Promise<typeof change> => { await this.load(); saved = this.sharedPuts.inOrder(createMemoryRecord(record, this.options)); return change; };
     const shouldDeduplicate =
       (opts !== undefined && ownField(opts, "deduplicate") === true)
       || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true);
