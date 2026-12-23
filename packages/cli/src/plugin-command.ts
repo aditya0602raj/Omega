@@ -33,8 +33,8 @@ import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js
 import { pluginUnconfinedAnswer, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { forgetPluginData, pluginDataFolders } from "./chat/plugin-mcp-servers.js";
 import { askAfterReading, pluginServerLines, visibleText, type PreviewScreen } from "./plugin-server-preview.js";
-import { allowedWithoutLimitsLine, pluginServersNow, runsAsBefore, sandboxNowLine } from "./plugin-outlook.js";
-import { approvedBeforeSandbox, forgetSandboxApproval, listSandboxApproval, sandboxCommand, withoutSandboxLine } from "./plugin-earlier-approval.js";
+import { allowedWithoutLimitsLine, pluginServersNow, runsAsBefore, sandboxAdvice, sandboxNowLine } from "./plugin-outlook.js";
+import { approvedBeforeSandbox, forgetSandboxApproval, listSandboxApproval, withoutSandboxLine } from "./plugin-earlier-approval.js";
 import { ownField, regExpTest } from "./own-fields.js";
 
 import {
@@ -321,7 +321,7 @@ export async function pluginCommand(args: readonly string[], io: PluginCommandIo
   return 2;
 }
 
-function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {
+async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {
   const unknown = unknownFlags(args, READ_FLAGS);
   if (unknown.length > 0) {
     out(`Nothing was listed: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. Supported: ${READ_FLAGS.join(", ")}\n`);
@@ -329,7 +329,7 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
   }
   const env = io.env ?? process.env;
   const registry = readPluginRegistry(env);
-  const rows = registry.plugins.map((plugin) => ({
+  const rows = await Promise.all(registry.plugins.map(async (plugin) => ({
     id: plugin.id,
     version: plugin.version,
     name: plugin.manifest.name,
@@ -340,8 +340,8 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
     commands: contributedCommandNames(plugin),
     unsupportedContributions: plugin.manifest.unsupportedContributions,
     ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
-    ...(runsAsBefore(plugin, env) ? { withoutSandbox: withoutSandboxLine(plugin) } : {})
-  }));
+    ...(runsAsBefore(plugin, env) ? { withoutSandbox: withoutSandboxLine(plugin, await sandboxAdvice(plugin, env)) } : {})
+  })));
   if (args.includes("--json")) {
     out(`${JSON.stringify({
       protocol: OMEGA_PLUGINS_LIST_PROTOCOL,
@@ -828,7 +828,7 @@ async function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: 
   out(`  ${consentText(plugin.manifest.description)}\n`);
   out(`  root: ${printableName(plugin.root)}\n  installed: ${plugin.installedAt}\n`);
   out(`  status: ${consentText(describeOmegaPluginAvailability(availability), 1000)}\n`);
-  if (runsAsBefore(plugin, env) && (availability.status === "available" || availability.status === "needs-config")) out(`  ${withoutSandboxLine(plugin)}\n`);
+  if (runsAsBefore(plugin, env) && (availability.status === "available" || availability.status === "needs-config")) out(`  ${withoutSandboxLine(plugin, await sandboxAdvice(plugin, env))}\n`);
   out(`  integrity: sha256:${cutShaped(plugin.integrity.fingerprint, 16, HEX_SHAPE)} over ${plugin.integrity.files.length} file(s)\n`);
   if (plugin.manifest.config.length > 0) {
     out("\n  Configuration sources (values never shown):\n");
@@ -1001,7 +1001,7 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
     return 1;
   }
   if (args.includes("--confined") && runsAsBefore(currentPlugin, env)) {
-    out(`Nothing changed: an earlier version of Omega approved ${id} without the sandbox. To put it in the sandbox: ${sandboxCommand(currentPlugin)}\n`);
+    out(`Nothing changed: an earlier version of Omega approved ${id} without the sandbox. ${await sandboxAdvice(currentPlugin, env)}\n`);
     return 1;
   }
   // Turned on, or allowed without limits: say first what that starts, as it was installed.
@@ -1037,7 +1037,7 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
   }
   if (allowed === true) {
     const plugin = readPluginRegistry(env).plugins.find((entry) => entry.id === id)!;
-    out(`${allowedWithoutLimitsLine(await pluginServersNow(plugin, env), plugin)}\n`);
+    out(`${await allowedWithoutLimitsLine(await pluginServersNow(plugin, env), plugin, env)}\n`);
   }
   else if (answers) out("Its servers do not run without limits until you allow it again.\n");
   return 0;

@@ -5,7 +5,7 @@ import type { McpClient } from "@omega/core";
 import type { McpProbeTarget } from "./chat/mcp-probe.js";
 import { connectHomeDir } from "./connect/store.js";
 import { defaultOpenBrowser } from "./auth-command.js";
-import { holdBackMcpServerChanges, recordEarlierMcpServers } from "./chat/mcp-earlier-servers.js";
+import { forgetEarlierMcpServer, holdBackMcpServerChanges, recordEarlierMcpServers } from "./chat/mcp-earlier-servers.js";
 import { acceptMcpSurface, repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
 import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
 import { readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
@@ -713,6 +713,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       return 1;
     }
     writeServers(file, after, io);
+    if (scope === "user" && name !== undefined) forgetEarlierMcpServer(name, io.env ?? process.env);
     if (json) {
       out(`${JSON.stringify({ protocol: "omega-mcp-remove/v1", scope, file, name, removed: true, remaining: after.length })}\n`);
       return 0;

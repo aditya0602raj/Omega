@@ -82,6 +82,24 @@ export function holdBackMcpServerChanges(name: string, env: NodeJS.ProcessEnv): 
     return false;
   }
 }
+/** The person took this server out of the config: one that is added under its name later is a new one. Best effort. */
+export function forgetEarlierMcpServer(name: string, env: NodeJS.ProcessEnv): void {
+  try {
+    changeHomeRecord(recordPath(env), () => {
+      const current = readRecord(env);
+      const key = nameKey(name);
+      if (!current?.earlier.includes(key)) return undefined;
+      return {
+        protocol: PROTOCOL,
+        ...current,
+        earlier: current.earlier.filter((entry) => entry !== key),
+      };
+    });
+  } catch {
+    // Kept as an earlier one, as it was until now.
+  }
+}
+
 /**
  * Whether a server keeps a tool that it changes, as it did before. `earlier` says so for a server that is not in the
  * person's config: a plugin's, or one from managed settings.

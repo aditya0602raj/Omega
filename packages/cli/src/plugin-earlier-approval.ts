@@ -84,6 +84,22 @@ export async function listSandboxApproval(
   }));
 }
 
+/**
+ * List the approvals that say themselves that they were given under the sandbox rules and are missing here, because this
+ * file could not be written then. Done as a chat starts, before an older version can drop what they say. Best effort.
+ */
+export async function listMissedSandboxApprovals(
+  plugins: readonly InstalledOmegaPlugin[],
+  env: NodeJS.ProcessEnv,
+): Promise<void> {
+  const listed = readApprovals(env);
+  if (listed === undefined) return;
+  const missed = plugins.filter(
+    (plugin) => plugin.sandboxRules !== undefined && !holdsFor(listed.approved, plugin),
+  );
+  if (missed.length > 0) await listSandboxApproval(missed, env).catch(() => undefined);
+}
+
 /** Drop what is kept about a plugin that was removed. */
 export async function forgetSandboxApproval(id: string, env: NodeJS.ProcessEnv): Promise<void> {
   const listed = readApprovals(env);
@@ -107,14 +123,15 @@ export const sandboxCommand = (plugin: InstalledOmegaPlugin): string =>
 const shellWord = (text: string): string =>
   /^[\w@%+=:,./-]+$/u.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`;
 
-/** The line shown at the first start after an update, and in `plugins list` and `inspect`. */
-export const withoutSandboxLine = (plugin: InstalledOmegaPlugin): string =>
-  `${plugin.id} runs without the sandbox, as before: an earlier version of Omega approved it. To put it in the sandbox: ${sandboxCommand(plugin)}`;
+/** The line shown at the first start after an update, and in `plugins list` and `inspect`, with the advice for this computer. */
+export const withoutSandboxLine = (plugin: InstalledOmegaPlugin, advice: string): string =>
+  `${plugin.id} runs without the sandbox, as before: an earlier version of Omega approved it. ${advice}`;
 
 /** The line for each of these plugins that has not had it yet. A home that cannot be written gets it at every start. */
 export async function untoldWithoutSandboxLines(
   plugins: readonly InstalledOmegaPlugin[],
   env: NodeJS.ProcessEnv,
+  adviceFor: (plugin: InstalledOmegaPlugin, env: NodeJS.ProcessEnv) => Promise<string>,
 ): Promise<readonly string[]> {
   const told = readApprovals(env)?.told ?? {};
   const untold = plugins.filter((plugin) => !holdsFor(told, plugin));
@@ -123,5 +140,7 @@ export async function untoldWithoutSandboxLines(
     approved: current.approved,
     told: { ...current.told, ...fingerprintsOf(untold) },
   })).catch(() => undefined);
-  return untold.map(withoutSandboxLine);
+  return Promise.all(
+    untold.map(async (plugin) => withoutSandboxLine(plugin, await adviceFor(plugin, env))),
+  );
 }
