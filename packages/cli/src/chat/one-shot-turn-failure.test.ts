@@ -24,6 +24,21 @@ describe("one-shot turn failure", () => {
     expect(oneShotFailureDetail("Model provider x failed: socket hang up")).toBe("socket hang up");
   });
 
+  it("reads the provider's own words out of a long error body too", () => {
+    const long = JSON.stringify({ request: "word ".repeat(20_000), error: { message: "The request is too long." } });
+    expect(oneShotFailureDetail(`Model provider m failed: 400 ${long}`)).toBe("400 The request is too long.");
+    expect(oneShotFailureDetail(`Model provider m failed: 400 [${long}] Try a shorter one.`)).toBe("400 The request is too long. (Try a shorter one.)");
+    expect(oneShotFailureDetail(`Model provider m failed: 400 ${long} Try a shorter one.`)).toBe("400 The request is too long. (Try a shorter one.)");
+  });
+
+  it("reads any long error text without a wait", () => {
+    const before = process.cpuUsage();
+    const detail = oneShotFailureDetail(`Model provider m failed: ${"500 { ".repeat(30_000)}`);
+    const used = process.cpuUsage(before);
+    expect(detail.startsWith("500 { 500 {")).toBe(true);
+    expect((used.user + used.system) / 1000).toBeLessThan(1_500);
+  });
+
   it("reads the words of the vendors that put them elsewhere, never raw JSON", () => {
     const detail = (reply: string): string => oneShotFailureDetail(`Model provider m failed: ${reply}`);
     expect(detail('400 [{\n  "error": {\n    "code": 400,\n    "message": "Please pass a valid API key",\n    "status": "INVALID_ARGUMENT"\n  }\n}\n]')).toBe("400 Please pass a valid API key");
