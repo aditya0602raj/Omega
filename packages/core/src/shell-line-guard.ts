@@ -39,9 +39,9 @@ import { stat } from "node:fs/promises";
 import { ownCopy, ownField, regExpTest } from "./own-fields.js";
 import { checkReadingOnce, type PathReads } from "./path-lookups.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
-import { charactersIn, expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
+import { charactersIn, expandShellWord, hasManyBraceWords, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
+import { exclusionOperands, literalShellField, readsGitObjects, ReadingStopped, shellFieldInfo, ShellPathTracker, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
 import { insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
@@ -135,8 +135,12 @@ const readsLikeTheLexer = (shell: string): boolean => shell === "posh" || readsL
 
 const MAX_DEPTH = 8;
 const MAX_UNRESOLVED = 8;
-/** Loop and variable values checked one by one (`for f in src/*.ts`); past this they stay unknown. */
+/** Combinations of loop and variable values a command is read with (`for f in src/*.ts`); more are read only as far as {@link ShellLineWalk.tryMany} allows. */
 const MAX_LOOP_BINDINGS = 2048;
+/** Values kept of one variable. */
+const MAX_VALUES = 65_536;
+/** Reading a command once more, with the next of very many values. */
+const MANY_VALUE_COST = 200;
 /**
  * What reading all the words of one line may cost, its variables filled in, its loops followed and the lines nested in it
  * read: about a second. One is a character of a value.
@@ -274,7 +278,15 @@ class ShellLineWalk implements ShellProgramHost {
   private readonly paths: ShellPathTracker;
   private depth = 0;
   private readingCost = 0;
-  private readonly literalFields = new WeakMap<ShellWord, readonly ShellFieldInfo[]>();
+  private literalFields = new WeakMap<ShellWord, readonly ShellFieldInfo[]>();
+  /** What {@link tryMany} has cost so far, and whether it is reading now. */
+  private manyCost = 0;
+  private many = false;
+  /** Which part of the line was left unchecked, and the refusal that goes with it. */
+  private stopped: { readonly entry: ShellLineUnresolved; readonly refusal: string } | undefined;
+  /** The answers of {@link lineHas}, for the text they were given for. */
+  private readonly asked = new Map<RegExp, boolean>();
+  private askedFor: string | undefined;
   /** > 0 while walking a `$(…)`/`<(…)`/`${…}` body: a subshell, whose assignments never replace. */
   private subDepth = 0;
   /** The command being checked is git itself, at the top of the line. */
@@ -301,8 +313,6 @@ class ShellLineWalk implements ShellProgramHost {
   private renamed = false;
   private functions: ReadonlySet<string> = new Set();
   private functionsFor: string | undefined;
-  private openFileFor: string | undefined;
-  private openFile = false;
   /** The answers of {@link namedAgain}, for the text they were given for. */
   private readonly again = new Map<string, boolean>();
   private againFor: string | undefined;
@@ -319,7 +329,7 @@ class ShellLineWalk implements ShellProgramHost {
     });
     this.gitTargetsProtectedRepository = protectedGit === undefined ? undefined : async (target) => {
       // GIT_DIR / GIT_COMMON_DIR in the command's environment or anywhere in the line point git elsewhere.
-      if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || /\bGIT_(?:COMMON_)?DIR\b/.test(this.rawAll)) return false;
+      if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || this.lineHas(GIT_DIRECTORY)) return false;
       const bases = this.paths.possibleCwds(this.gitIsCommand);
       if (bases === undefined) this.unresolve("unresolvable_path_shape", "a git write after a cd the guard cannot follow");
       return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit, reads.realPath, kindOf);
@@ -363,26 +373,34 @@ class ShellLineWalk implements ShellProgramHost {
       ...(this.paths.hit !== undefined ? { protectedPath: this.paths.hit } : {}),
       ...(this.instead !== undefined ? { instead: this.instead } : {}),
       // Code the guard cannot see outranks a path it cannot see: the first entry is the one a gate shows.
-      unresolved: [...this.unresolved.values()].sort((a, b) => Number(a.factor !== "unresolvable_shell_construct") - Number(b.factor !== "unresolvable_shell_construct")),
+      unresolved: this.found(),
       unmentioned,
-      shellLine
+      shellLine,
+      ...(this.stopped !== undefined ? { unfinished: this.stopped.refusal } : {})
     };
   }
 
+  /** What could not be resolved: the part left unchecked first, then code, then paths. */
+  private found(): ShellLineUnresolved[] {
+    const first = this.stopped?.entry;
+    const all = [...this.unresolved.values()].sort((a, b) => Number(a.factor !== "unresolvable_shell_construct") - Number(b.factor !== "unresolvable_shell_construct"));
+    return first === undefined ? all : [first, ...all.filter((entry) => entry.detail !== first.detail)];
+  }
   /** The verdict of a line the walk left before its end: what it found until then counts, and nothing vouches for the rest. */
   unfinished(argv: readonly string[], refusal: string): ShellLineVerdict {
     this.program(UNFOLLOWED_PROGRAMS, true);
-    this.unresolve("unresolvable_shell_construct", NOT_READ_TO_ITS_END);
-    const { unresolved, ...found } = this.verdict(true, argv);
-    return {
-      ...found,
-      unresolved: [{ factor: "unresolvable_shell_construct", detail: NOT_READ_TO_ITS_END }, ...unresolved.filter((entry) => entry.detail !== NOT_READ_TO_ITS_END)],
-      unfinished: refusal
-    };
+    this.stopped = undefined;
+    this.leave("unresolvable_shell_construct", NOT_READ_TO_ITS_END, refusal);
+    return this.verdict(true, argv);
+  }
+  /** One part of the line stays unchecked, the walk goes on: `detail` names it, `refusal` is for a caller nobody can answer. */
+  private leave(factor: ShellLineUnresolvedFactor, detail: string, refusal: string): void {
+    this.unresolve(factor, detail);
+    this.stopped ??= { entry: { factor, detail }, refusal };
   }
   /** Analyse a command line bash will evaluate, with `$0…` from `positional` (if static). */
   async line(text: string, positional: readonly string[] | undefined): Promise<void> {
-    if (this.depth > MAX_DEPTH) { this.unresolve("unresolvable_shell_construct", "command lines nested too deeply"); return; }
+    if (this.depth > MAX_DEPTH) { this.leave("unresolvable_shell_construct", "command lines nested too deeply", NESTED_TOO_DEEPLY); return; }
     const lexed = lexShellLine(text);
     if (lexed.anomalies.length > 0) this.unresolve("unresolvable_shell_construct", `the line cannot be read with certainty (${lexed.anomalies[0]})`);
     if (CODE_VARIABLE_MENTION.test(text)) this.unresolve("unresolvable_shell_construct", "sets a variable bash or the loader runs as code");
@@ -403,28 +421,64 @@ class ShellLineWalk implements ShellProgramHost {
 
   /**
    * One event, once per value of each loop variable it uses (`for f in *.log; do rm "$f"; done` is
-   * checked for every file the glob names), up to {@link MAX_LOOP_BINDINGS} combinations; past that the
-   * variables stay unknown.
+   * checked for every file the glob names). Past {@link MAX_LOOP_BINDINGS} combinations, and for a brace
+   * list of very many words, only as far as {@link tryMany} allows; if that is not enough the variables stay
+   * unknown and the line counts as not checked to its end.
    */
   private async event(event: ShellEvent, frame: Frame): Promise<void> {
     const names = [...new Set(variablesRead(event))].filter((name) => this.values.get(name) !== undefined && !this.untracked(name));
-    let combos: Array<ReadonlyArray<readonly [string, string]>> = [[]];
-    for (const name of names) {
-      combos = combos.flatMap((combo) => this.values.get(name)!.map((value) => [...combo, [name, value] as const]));
-      if (combos.length > MAX_LOOP_BINDINGS) { combos = [[]]; break; }
+    const tooMany = names.reduce((product, name) => product * this.values.get(name)!.length, 1) > MAX_LOOP_BINDINGS;
+    if (!this.many && (tooMany || expandedWords(event).some(hasManyBraceWords))) {
+      if (await this.tryMany(() => this.read(event, frame, names))) return;
+      if (tooMany) this.leave("unresolvable_path_shape", "more values of a loop or a variable than are checked", TOO_LONG_TO_CHECK);
     }
+    await this.read(event, frame, tooMany && !this.many ? [] : names);
+  }
+  /**
+   * Reads one event with very many values or words. What that costs is counted apart from the rest of the line, once for all
+   * such events of the line. False when it was not enough: then the walk stands where it stood, and what was found counts.
+   */
+  private async tryMany(read: () => Promise<void>): Promise<boolean> {
+    const { readingCost, rawAll, literalFields } = this;
+    const marks = this.mentioned.length;
+    const done = this.paths.tryMany();
+    this.readingCost = this.manyCost;
+    this.many = true;
+    this.literalFields = new WeakMap();
+    let whole = false;
+    try {
+      await read();
+      whole = true;
+    } catch (error) {
+      if (!(error instanceof ReadingStopped)) throw error;
+      this.rawAll = rawAll;
+      this.mentioned.length = marks;
+    } finally {
+      this.many = false;
+      this.manyCost = this.readingCost;
+      this.readingCost = readingCost;
+      this.literalFields = literalFields;
+      done(whole);
+    }
+    return whole;
+  }
+  /** One event, once per combination of the values of `names`. */
+  private async read(event: ShellEvent, frame: Frame, names: readonly string[]): Promise<void> {
+    const lists = names.map((name) => this.values.get(name)!);
+    const single = lists.every((list) => list.length === 1);
     // What the event assigns, over every combination: a value per combination (undefined: not literal).
     const assigned = new Map<string, Set<string> | undefined>();
-    for (const combo of combos) {
+    for (const combo of combinations(lists)) {
       if (this.denied !== undefined) return;
-      combo.forEach(([name, value]) => this.binding.set(name, value));
+      if (this.many) this.spend(MANY_VALUE_COST);
+      names.forEach((name, index) => this.binding.set(name, combo[index]!));
       try {
-        for (const [name, value] of await this.eventOnce(event, frame, combos.length === 1)) {
+        for (const [name, value] of await this.eventOnce(event, frame, single)) {
           const seen = assigned.has(name) ? assigned.get(name) : new Set<string>();
           assigned.set(name, value === undefined || seen === undefined ? undefined : seen.add(value));
         }
       } finally {
-        combo.forEach(([name]) => this.binding.delete(name));
+        names.forEach((name) => this.binding.delete(name));
       }
     }
     if (event.kind === "command") this.bind(assigned, event.certain && this.depth === 0 && this.subDepth === 0);
@@ -440,7 +494,8 @@ class ShellLineWalk implements ShellProgramHost {
     for (const [name, literals] of assigned) {
       const previous = certain ? [] : this.values.has(name) ? this.values.get(name) : this.initialValues(name);
       const next = literals === undefined || previous === undefined ? undefined : [...new Set([...previous, ...literals])];
-      this.values.set(name, next !== undefined && next.length <= MAX_LOOP_BINDINGS ? next : undefined);
+      if (previous !== undefined && previous.length > MAX_LOOP_BINDINGS) this.spend(previous.length);
+      this.values.set(name, this.asValues(next));
     }
   }
 
@@ -523,7 +578,7 @@ class ShellLineWalk implements ShellProgramHost {
     const patterns = output === undefined ? (): PatternUse => "yes" : patternUse(words);
     const messages = output === undefined ? new Set<number>() : messageWords(words);
     const refused = this.paths.hit !== undefined;
-    for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index), patterns: patterns(index), reopens: mentions.get(index) === "writes" && this.namesOpenFile() });
+    for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index), patterns: patterns(index), reopens: mentions.get(index) === "writes" && this.lineHas(OPEN_FILE) });
     for (const [index, mention] of mentions) {
       const text = fields[index]!.literal ?? "";
       if (mention === "asks" && /\s/.test(text)) for (const part of text.split(/\s+/)) await this.checkPath(literalShellField(part), { mention, inText: messages.has(index) });
@@ -531,7 +586,7 @@ class ShellLineWalk implements ShellProgramHost {
     this.markMentioned(event.words, expanded, new Set([...mentions.keys()].map((index) => fields[index]!)));
     for (const [redirect, targets] of redirected) {
       const mention = output !== undefined && />/.test(redirect.op) && !/[<]/.test(redirect.op) ? "writes" : undefined;
-      for (const field of targets) await this.checkPath(field, { opened: true, mention, reopens: mention !== undefined && this.namesOpenFile() });
+      for (const field of targets) await this.checkPath(field, { opened: true, mention, reopens: mention !== undefined && this.lineHas(OPEN_FILE) });
       if (mention !== undefined) this.markMentioned([redirect.target!], [targets], new Set(targets));
     }
     if (!refused && this.paths.hit !== undefined) this.instead = insteadOfReading(fields.map((field) => field.literal));
@@ -549,23 +604,14 @@ class ShellLineWalk implements ShellProgramHost {
     const home = this.param("HOME", { positional: undefined });
     // Only a `cd` that certainly runs here, as bash's own builtin, says where the shell is (`shell-line-paths.ts`).
     const plain = single && event.certain && this.depth === 0 && this.subDepth === 0 && event.assignments.length === 0 && event.redirects.length === 0
-      && this.functionNames().size === 0 && !/\b(?:alias|enable)\b/.test(this.rawAll);
-    await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, /\bCDPATH\b/.test(this.rawAll), plain);
+      && this.functionNames().size === 0 && !this.lineHas(RENAMES);
+    await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, this.lineHas(CDPATH), plain);
     const out: Array<readonly [string, string | undefined]> = [];
     for (const target of assignmentTargets(event, this.functionNames().size > 0).targets) {
       if (!target.trackable || target.word === undefined || this.untracked(target.name)) continue;
       out.push([target.name, (assigned.get(target.word) ?? expandShellWord(target.word, scope, true).map(shellFieldInfo)[0])?.literal]);
     }
     return out;
-  }
-
-  /** Whether the line names an open file: `/dev/fd/3` reads a file that is open for writing. Looked up once for each text. */
-  private namesOpenFile(): boolean {
-    if (this.openFileFor !== this.rawAll) {
-      this.openFileFor = this.rawAll;
-      this.openFile = regExpTest(/\/(?:dev|proc)\b(?!\/null\b)/, this.rawAll.replace(/['"\\]/g, ""));
-    }
-    return this.openFile;
   }
 
   /** A variable's possible values before the line assigns it: its environment value, if it has one. */
@@ -621,22 +667,27 @@ class ShellLineWalk implements ShellProgramHost {
       if (found === undefined) { values = undefined; break; }
       values.push(...found);
     }
-    this.setLoop(name, values !== undefined && values.length <= MAX_LOOP_BINDINGS ? values : undefined);
+    this.setLoop(name, this.asValues(values));
+  }
+  /** The values of a variable as the walk keeps them; undefined for more than {@link MAX_VALUES}. */
+  private asValues(values: readonly string[] | undefined): readonly string[] | undefined {
+    if (values === undefined || values.length <= MAX_VALUES) return values;
+    this.leave("unresolvable_path_shape", "more values of a loop or a variable than are checked", TOO_LONG_TO_CHECK);
+    return undefined;
   }
 
   private setLoop(name: string, values: readonly string[] | undefined): void {
     const previous = this.values.get(name);
     const merged = this.values.has(name) ? (previous !== undefined && values !== undefined ? [...new Set([...previous, ...values])] : undefined) : values;
-    this.values.set(name, merged !== undefined && merged.length <= MAX_LOOP_BINDINGS ? merged : undefined);
+    if (merged !== undefined && merged.length > MAX_LOOP_BINDINGS) this.spend(merged.length);
+    this.values.set(name, this.asValues(merged));
   }
 
   private scope(frame: Frame, nested: (readonly ShellToken[])[]): ShellExpansionScope {
-    const spend = (cost: number): void => {
-      this.readingCost += cost;
-      if (this.readingCost > MAX_READING_COST) throw new ReadingStopped();
-    };
+    const spend = (cost: number): void => this.spend(cost);
     return {
       spend,
+      ...(this.many ? { manyWords: (): never => { throw new ReadingStopped(); } } : { tooManyWords: (detail: string): void => this.leave("unresolvable_path_shape", detail, TOO_LONG_TO_CHECK) }),
       param: (name) => {
         const value = this.param(name, frame);
         spend(charactersIn(value));
@@ -644,8 +695,26 @@ class ShellLineWalk implements ShellProgramHost {
       },
       nested: (body) => { nested.push(body); },
       unresolved: (factor, detail) => this.unresolve(factor, detail),
-      ifsMayChange: /\bIFS\b/.test(this.rawAll)
+      ifsMayChange: this.lineHas(IFS)
     };
+  }
+  private spend(cost: number): void {
+    this.readingCost += cost;
+    if (this.readingCost > MAX_READING_COST) throw new ReadingStopped();
+  }
+  /** Whether `pattern` stands in the line or in a line nested in it: asked by each command, looked up once. */
+  private lineHas(pattern: RegExp): boolean {
+    if (this.askedFor !== this.rawAll) {
+      if (this.many) this.spend(this.rawAll.length / 16);
+      this.askedFor = this.rawAll;
+      this.asked.clear();
+    }
+    let has = this.asked.get(pattern);
+    if (has === undefined) {
+      has = regExpTest(pattern, pattern === OPEN_FILE ? this.rawAll.replace(/['"\\]/g, "") : this.rawAll);
+      this.asked.set(pattern, has);
+    }
+    return has;
   }
 
   /** A word's fields. A word with nothing to fill in reads the same each time around a loop, so it is read once. */
@@ -671,7 +740,7 @@ class ShellLineWalk implements ShellProgramHost {
     if (name === "#" || name === "?" || name === "$" || name === "!") return { kind: "digits" };
     if (name === "-" || name === "_" || this.untracked(name)) return unknown;
     // `cd` changes both, and a static `cd` target is followed only for paths, not for these values.
-    if ((name === "PWD" || name === "OLDPWD") && /\b(?:cd|pushd|popd)\b/.test(this.rawAll)) return unknown;
+    if ((name === "PWD" || name === "OLDPWD") && this.lineHas(MOVES)) return unknown;
     const bound = this.binding.get(name);
     if (bound !== undefined) return { kind: "text", text: bound };
     if (this.values.has(name)) return unknown;
@@ -685,7 +754,7 @@ class ShellLineWalk implements ShellProgramHost {
   private output(fields: readonly ShellFieldInfo[], certain: boolean, opened: readonly ShellFieldInfo[]): Parameters<typeof mentionedWords>[1] | undefined {
     const words = fields.map((field) => field.literal);
     this.renamed ||= /^(?:alias|hash|enable)$/.test(words.find((word) => word !== "command" && word !== "builtin") ?? "");
-    if (this.renamed || this.functionNames().size > 0 || regExpTest(/[<>]\(|\bcoproc\b|\bPATH=/, this.rawAll)) return undefined;
+    if (this.renamed || this.functionNames().size > 0 || this.lineHas(FEEDS)) return undefined;
     const shown = this.subDepth === 0 && ((certain && this.depth === 0) || !this.piped);
     return { shown, listed: shown && !this.kept && opened.every((target) => target.literal === "/dev/null"), reused: this.written.some((file) => this.namedAgain(file)) };
   }
@@ -706,9 +775,9 @@ class ShellLineWalk implements ShellProgramHost {
   private followPipes(tokens: readonly ShellToken[]): void {
     const readers = tokens.flatMap((token, index) => {
       if (token.kind !== "op" || !/^\|&?$/.test(token.op)) return [];
-      const rest = tokens.slice(index + 1);
-      const end = rest.findIndex((next) => next.kind === "op");
-      return [rest.slice(0, end < 0 ? undefined : end).map((next) => (next.kind === "word" ? plainText(next) : undefined))];
+      let end = index + 1;
+      while (end < tokens.length && tokens[end]!.kind !== "op") end += 1;
+      return [tokens.slice(index + 1, end).map((next) => (next.kind === "word" ? plainText(next) : undefined))];
     });
     this.piped ||= readers.some((words) => !showsItsInput(words));
     const written = tokens.flatMap((token) => (token.kind === "redirect" && token.op.includes(">") ? [token.target === undefined ? undefined : plainText(token.target)] : []));
@@ -820,9 +889,37 @@ function showsOnlyText(body: readonly ShellToken[]): boolean {
   const [command, input] = tokens;
   return tokens.length === 2 && command?.kind === "word" && plainText(command) === "cat" && input?.kind === "redirect" && input.heredoc?.every((part) => part.kind === "text") === true;
 }
+/** What {@link ShellLineWalk.lineHas} looks for. */
+const GIT_DIRECTORY = /\bGIT_(?:COMMON_)?DIR\b/;
+const IFS = /\bIFS\b/;
+const CDPATH = /\bCDPATH\b/;
+const MOVES = /\b(?:cd|pushd|popd)\b/;
+const RENAMES = /\b(?:alias|enable)\b/;
+const FEEDS = /[<>]\(|\bcoproc\b|\bPATH=/;
+/** A file that is open, by its number (`/dev/fd/3` reads one that is open for writing); looked for with the quotes taken out. */
+const OPEN_FILE = /\/(?:dev|proc)\b(?!\/null\b)/;
+/** The words of an event that bash expands braces in. */
+function expandedWords(event: ShellEvent): readonly ShellWord[] {
+  if (event.kind === "arith") return [];
+  if (event.kind !== "command") return event.words ?? [];
+  return [...event.words, ...event.redirects.flatMap((redirect) => (redirect.target === undefined ? [] : [redirect.target]))];
+}
+/** Every way to take one value of each list, the last list changing first. */
+function* combinations(lists: readonly (readonly string[])[]): Generator<readonly string[]> {
+  if (lists.some((list) => list.length === 0)) return;
+  const at = lists.map(() => 0);
+  for (;;) {
+    yield at.map((value, index) => lists[index]![value]!);
+    let index = lists.length - 1;
+    for (; index >= 0; index -= 1) {
+      at[index]! += 1;
+      if (at[index]! < lists[index]!.length) break;
+      at[index] = 0;
+    }
+    if (index < 0) return;
+  }
+}
 const NOT_READ_TO_ITS_END = "the line could not be checked to its end";
-/** Leaves the walk of a line past {@link MAX_READING_COST}. */
-class ReadingStopped extends Error {}
 /** The refusal of a line past {@link MAX_READING_COST}, where nobody can be asked. */
 const TOO_LONG_TO_CHECK =
   "The command line is too long to check once its variables and loops are filled in, so it was not run. "

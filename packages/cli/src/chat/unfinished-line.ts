@@ -22,6 +22,11 @@ export function unfinishedLine(
   return inspection?.unresolved.find((entry) => entry.factor === UNFINISHED_LINE_FACTOR)?.detail;
 }
 
+/** For the card of such a line: where the check stopped. */
+export function whereTheCheckStopped(inspection: SandboxCommandInspection | undefined): string[] {
+  const part = unfinishedLine(inspection) === undefined ? undefined : inspection?.unresolved[1];
+  return part === undefined ? [] : [`check stopped: ${part.detail}`];
+}
 /**
  * The same refusal where a person could be asked but may not decide: with a managed policy, or a deny rule for
  * commands in the active permission profile, nobody's yes may take the place of a rule Omega could not check.

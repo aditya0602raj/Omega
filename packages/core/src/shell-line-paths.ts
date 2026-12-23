@@ -85,6 +85,9 @@ const MAX_DIRECTORIES = 1_024;
 /** What a refusal names when the guard gave up: the part of the line it did not check may name any protected path. */
 const UNCHECKED = "unknown, because the line names more paths or directories than can be checked (split it into shorter commands)";
 
+/** Leaves the reading of a line, or of the part of it with very many words, that has cost too much. */
+export class ReadingStopped extends Error {}
+
 export class ShellPathTracker {
   private readonly cwds = new Set<string>();
   /** How many of {@link cwds} are the directory the line starts in, as given and as it really is. */
@@ -105,7 +108,10 @@ export class ShellPathTracker {
    * The line's ONE budget of filesystem work: directory entries a glob lists, and every path resolved or checked. Past
    * it nothing more is looked at, and the guard gives up on the line ({@link giveUp}).
    */
-  private readonly budget: GlobBudget;
+  private budget: GlobBudget;
+  /** The same for {@link tryMany}, and whether it is in use. */
+  private readonly manyBudget: GlobBudget;
+  private many = false;
   /** Real paths, each read once for the line. */
   readonly realPath: PathLookup<string>;
   private readonly policy: ShellPathPolicy;
@@ -119,11 +125,32 @@ export class ShellPathTracker {
       ...(protectedPathOf !== undefined ? { protectedPathOf: reads.once(protectedPathOf) } : {}),
       ...(directoryOnHost !== undefined ? { directoryOnHost: reads.once(directoryOnHost) } : {})
     });
-    this.budget = ownCopy<GlobBudget>({ entries: 0, maxEntries: 20_000, realPath: this.realPath, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) });
+    const budget = (): GlobBudget => ownCopy<GlobBudget>({ entries: 0, maxEntries: 20_000, realPath: this.realPath, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) });
+    this.budget = budget();
+    this.manyBudget = budget();
+  }
+  /**
+   * What is looked up from here on is counted apart from the rest of the line, and running out leaves the reading
+   * ({@link ReadingStopped}). The caller ends it: `whole` false puts the directories back to what they were.
+   */
+  tryMany(): (whole: boolean) => void {
+    const { budget, startsIn, commandCwds, cwdUnknown, only, walked } = this;
+    const cwds = [...this.cwds];
+    this.budget = this.manyBudget;
+    this.many = true;
+    return (whole) => {
+      this.budget = budget;
+      this.many = false;
+      if (whole) return;
+      this.cwds.clear();
+      for (const directory of cwds) this.cwds.add(directory);
+      Object.assign(this, { startsIn, commandCwds, cwdUnknown, only, walked });
+    };
   }
 
   /** The rest of the line goes unchecked: report it, and refuse it when there are paths to protect (fail closed). */
   private giveUp(detail: string): void {
+    if (this.many) throw new ReadingStopped();
     this.report("unresolvable_path_shape", detail);
     if (this.policy.protectedPathOf !== undefined) this.hit ??= { matched: UNCHECKED };
   }

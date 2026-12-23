@@ -186,15 +186,15 @@ describe("a command line with very many levels", () => {
     expect(inspection.refusal).toBeUndefined();
   });
 
-  it.each([
-    ["many words in braces", `echo ${"{a,b}".repeat(13_000)}`, "brace expansion too large"],
-    ["a value cut by a pattern", `value=${"a".repeat(30_000)}; echo \${value%*a*a*b}`, undefined],
-  ])("%s is read in one pass", async (_name, line, detail) => {
+  it.each<[string, string, string, boolean]>([
+    ["many words in braces", `echo ${"{a,b}".repeat(13_000)}`, "brace expansion too large", true],
+    ["a value cut by a pattern", `value=${"a".repeat(30_000)}; echo \${value%*a*a*b}`, "", false],
+  ])("%s is read in one pass", async (_name, line, detail, left) => {
     const start = performance.now();
     const inspection = await sandbox.inspectCommand({ command: "bash", args: ["-lc", line] });
-    expect(unfinishedLine(inspection)).toBeUndefined();
+    expect(unfinishedLine(inspection) !== undefined).toBe(left);
     expect(inspection.refusal).toBeUndefined();
-    expect(inspection.unresolved.map((entry) => entry.detail).join()).toContain(detail ?? "");
+    expect(inspection.unresolved.map((entry) => entry.detail).join()).toContain(detail);
     expect(performance.now() - start).toBeLessThan(20_000);
   });
 

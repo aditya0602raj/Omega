@@ -62,7 +62,7 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
+import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
@@ -1184,7 +1184,7 @@ async function approveTerminalCommand(
     ?? (zshDivergence !== undefined ? { factor: "unresolvable_shell_construct" as const, detail: zshDivergence } : undefined);
   // A program that an option of git names (`git clone --upload-pack=…`), as the sandbox's guard reads it.
   const gitStarts = (inspection?.unresolved ?? []).flatMap((entry) => entry.detail.startsWith("git starts ") ? [entry.detail] : []);
-  const detail = [...named, ...gitStarts, ...detailLines].join("\n");
+  const detail = [...whereTheCheckStopped(inspection), ...named, ...gitStarts, ...detailLines].join("\n");
   // `rm` under kernel confinement: asked EVERY time, named as itself on the card, once/deny only.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete"), unfinished = unfinishedLine(inspection), sayYes = unfinished === undefined || spawn === undefined ? undefined : yesToUnfinishedLine(sandbox, spawn, io);
   const baseAssessment = classifyOmegaCommandRisk(command);
@@ -2616,7 +2616,7 @@ async function approveToolNotOmegas(
   if (refusal !== undefined) {
     return { approved: false, reason: notOmegasCommandRefusal(request, refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
   }
-  return unfinished !== undefined ? askAboutUnfinishedLine(request, io, isTty, unfinished) : approveNonShellTool(
+  return unfinished !== undefined ? askAboutUnfinishedLine(request, io, isTty, unfinished, whereTheCheckStopped(inspection)) : approveNonShellTool(
     request, io, isTty, sandbox, trustAllowsAutoApprovals,
     undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules
   );
@@ -3393,12 +3393,12 @@ export function terminalCommandEscalation(
 }
 
 /** A tool that is not Omega's own carries a line the sandbox could not check to its end: once or deny, never remembered. */
-async function askAboutUnfinishedLine(request: ToolApprovalRequest, io: ChatCommandIo, isTty: boolean, refusal: string): Promise<ToolApprovalDecision> {
+async function askAboutUnfinishedLine(request: ToolApprovalRequest, io: ChatCommandIo, isTty: boolean, refusal: string, stopped: readonly string[]): Promise<ToolApprovalDecision> {
   const { approved, cause } = await requestChatConfirmationOutcome(io, isTty, {
     command: `${String(request.toolName)}: ${commandLineFromArgs(request.arguments, true)}`,
     ...(hasHiddenApprovalText([request.toolName, request.arguments]) ? { hasHiddenControlCharacters: true } : {}),
     risk: "high",
-    factor: UNFINISHED_LINE_FACTOR,
+    factor: UNFINISHED_LINE_FACTOR, detail: stopped.join("\n"),
     tool: String(request.toolName),
     grants: []
   });
