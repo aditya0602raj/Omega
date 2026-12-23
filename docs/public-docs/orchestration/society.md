@@ -353,7 +353,7 @@ Every field, with its default and a tested example, is in [SocietyRuntimeOptions
 
 <details><summary>Source</summary>
 
-`runSociety` (`packages/core/src/society-runtime.ts:2984`), the blocked formation (`packages/core/src/society-runtime.ts:3297-3301`), and its options with their defaults (`packages/core/src/society-runtime.ts:1642-2105`, `:1985-2000`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4470-4491`). Termination defaults (`packages/core/src/society-runtime.ts:489-538`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6463-6464`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2626`).
+`runSociety` (`packages/core/src/society-runtime.ts:2985`), the blocked formation (`packages/core/src/society-runtime.ts:3300-3304`), and its options with their defaults (`packages/core/src/society-runtime.ts:1643-2106`, `:1986-2001`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4473-4494`). Termination defaults (`packages/core/src/society-runtime.ts:490-539`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6466-6467`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2627`).
 
 </details>
 
@@ -723,7 +723,7 @@ weightedFusion: "Draft B\n---\nDraft A"
 
 <details><summary>Source</summary>
 
-`selectBid`, `consensus` and `weightedFusion` (`packages/core/src/society-runtime.ts:370-483`).
+`selectBid`, `consensus` and `weightedFusion` (`packages/core/src/society-runtime.ts:371-484`).
 
 </details>
 
@@ -904,7 +904,7 @@ Every move is an `omega-society-event/v0` ledger event with a sequence number. F
 The handle (`packages/core/src/harness-os/sdk/define-society.ts:78-196`), the scheduler's moves and refusals (`packages/core/src/harness-os/society/scheduler.ts:409-439`, `:531-811`), the assignment states (`packages/core/src/harness-os/society/assignments.ts:42-49`), and the ledger paths (`packages/core/src/harness-os/runtime/society-file-paths.ts:20-59`) and ledger reads and summaries (`packages/core/src/harness-os/runtime/create-harness-os.ts:651-662`).
 
 
-`packages/core/src/society-runtime.ts:7310-7366`, `packages/core/src/society-runtime.ts:7404-7455`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:419-454`.
+`packages/core/src/society-runtime.ts:7313-7369`, `packages/core/src/society-runtime.ts:7407-7458`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:419-454`.
 
 </details>
 
