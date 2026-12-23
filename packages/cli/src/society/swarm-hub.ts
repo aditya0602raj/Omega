@@ -127,13 +127,9 @@ export async function connectSwarmHub(
       cancel: (_swarm, idempotencyKey) =>
         persist(
           () =>
-            call(
-              `${swarm}/members/${pathSegment(idempotencyKey)}/stop`,
-              target.operatorToken,
-              {
-                reason: "the planner stopped waiting",
-              },
-            ),
+            call(`${swarm}/members/${pathSegment(idempotencyKey)}/stop`, target.operatorToken, {
+              reason: "the planner stopped waiting",
+            }),
           { forMs: CANCEL_MS },
         ),
     },
