@@ -13,6 +13,7 @@
  * are reported as `unresolvable_shell_construct` — and every word that could still be the program is
  * checked against the denylist anyway.
  */
+import { regExpTest } from "./own-fields.js";
 import { arithmeticHasSideEffects } from "./shell-line-expand.js";
 import { checkGitLauncher } from "./shell-line-git.js";
 import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
@@ -109,7 +110,7 @@ export function onlyIgnoresSignals(words: readonly ShellWord[]): boolean {
   const [action, ...signals] = rest[0] !== undefined && plainText(rest[0]) === "--" ? rest.slice(1) : rest;
   const only = action?.parts.length === 1 ? action.parts[0] : undefined;
   return name !== undefined && plainText(name) === "trap" && only?.kind === "text" && only.quoted && only.text === "" && only.decodedEmpty !== true
-    && signals.length > 0 && signals.every((signal) => SIGNAL_NAME.test(plainText(signal) ?? ""));
+    && signals.length > 0 && signals.every((signal) => regExpTest(SIGNAL_NAME, plainText(signal) ?? ""));
 }
 
 /**
