@@ -72,6 +72,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json", "oauth_creds.json", "apps.json"] },
   // Checks only whether another tool's login file exists; it never opens one and writes nothing.
   [cli("chat/reusable-login.ts")]: { writes: [], other: ["auth.json", "apps.json"] },
+  // Says which home a key is read from, saved in and deleted from; it only reads the two files there.
+  [cli("chat/key-homes.ts")]: { writes: [], other: ["connect.json", "providers.json"] },
   // Reads providers.json to list the added providers; providers/provider-store.ts writes it.
   [cli("connect/providers.ts")]: { writes: [], other: ["providers.json"] },
   [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
