@@ -169,7 +169,7 @@ import {
   createChatInputCoordinator, reportUnreadableInput,
   installInterruptTrigger,
   isChatOutputTty,
-  isInteractiveChatIo, isTypedAtTerminal
+  isInteractiveChatIo, isTypedAtTerminal, writeBesideAnswer
 } from "./chat/terminal-io.js";
 import {
   CHAT_AGENT_ID,
@@ -2469,7 +2469,7 @@ async function runChatCommand(
       const notice = formatUserMessageSanitizationNotice(sanitizedLine);
       if (notice !== undefined) {
         if (json) process.stderr.write(`${notice}\n`);
-        else writeOut(io, `  ${notice}\n`);
+        else writeBesideAnswer(io, `  ${notice}\n`);
       }
     }
     if (operatorInput && !jsonlTypedMessage) {
@@ -3724,7 +3724,7 @@ async function runChatCommand(
   // records remain resumable, but a person should not have to discover that only after a stale row.
   const backgroundExitNotice = formatBackgroundExitNotice(backgroundTasks, json);
   if (backgroundExitNotice.length > 0) {
-    if (json) process.stderr.write(backgroundExitNotice); else writeOut(io, backgroundExitNotice);
+    if (json) process.stderr.write(backgroundExitNotice); else writeBesideAnswer(io, backgroundExitNotice);
   }
   const failedTurnsLine = json || oneShot ? undefined : failedPipedTurnsLine(failedPipedTurns, turn); if (failedTurnsLine !== undefined) process.stderr.write(failedTurnsLine);
   if (!json && !oneShotFailed) {
@@ -3876,7 +3876,7 @@ async function resolveContinueWord(
   }
   // A JSON launch keeps stdout for its records.
   if (json) process.stderr.write(choice.notice);
-  else writeOut(io, choice.notice);
+  else writeBesideAnswer(io, choice.notice);
   return { args: titled };
 }
 
