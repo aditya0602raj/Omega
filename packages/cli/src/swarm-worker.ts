@@ -32,8 +32,10 @@ const TRANSCRIPT_CHARS = 8 * 1024 * 1024;
 const ERROR_CHARS = 4_000;
 /** The first and the longest wait of a worker whose model does not answer; each try that fails doubles it. */
 const MODEL_AWAY_MS = { first: 1_000, longest: 60_000 };
-/** No key, no credit, no such model, too many calls, or a gateway that does not reach it: the member was not read. */
-const MODEL_AWAY_STATUS: ReadonlySet<number> = new Set([401, 402, 404, 429, 502, 503, 504, 529]);
+/** Too many calls, or a gateway that does not reach the model: the member was not read. */
+const MODEL_AWAY_STATUS: ReadonlySet<number> = new Set([429, 502, 503, 504, 529]);
+/** No key, no credit or no such model: the member was not read either, and this worker is refused until someone acts. */
+const MODEL_REFUSES_STATUS: ReadonlySet<number> = new Set([401, 402, 404]);
 /** About the lease's length, a second apart: after that another worker has the member. */
 const HUB_TRIES = 30;
 
@@ -288,8 +290,10 @@ async function runLease(
     } catch (error) {
       if (member.signal.aborted) throw member.signal.reason;
       if (asked && modelAway(error) && model.away(base.taskId, messageOf(error), trying)) {
-        await hub.handBack(workerId, lease, messageOf(error));
-        return { ...base, status: "handed-back", error: messageOf(error) };
+        const refuses = MODEL_REFUSES_STATUS.has(modelErrorHttpStatus(error) ?? 0);
+        const waits = await hub.handBack(workerId, lease, messageOf(error), refuses);
+        if (!waits) model.nobodyElse();
+        return { ...base, status: waits ? "handed-back" : "failed", error: messageOf(error) };
       }
       if (asked && modelErrorHttpStatus(error) !== undefined) model.answered();
       progress.report({ status: "failed", lastLine: messageOf(error) });
@@ -351,7 +355,8 @@ async function runLease(
 /** Whether a member failed because this worker cannot use its model now: another worker, or this one later, may run it. */
 function modelAway(error: unknown): boolean {
   const status = modelErrorHttpStatus(error);
-  if (status !== undefined) return MODEL_AWAY_STATUS.has(status);
+  if (status !== undefined)
+    return MODEL_AWAY_STATUS.has(status) || MODEL_REFUSES_STATUS.has(status);
   const kind = transientModelErrorClass(error);
   return kind === "connection_refused" || kind === "connection_reset" || kind === "socket_hang_up";
 }
@@ -406,9 +411,15 @@ class WorkerModel {
         `The model does not answer this worker (${error}). Its members go back to the hub, and it takes no more until the model answers. It keeps trying.`,
       );
     } else if (trying) {
-      this.outage.waitMs = Math.min(2 * this.outage.waitMs, MODEL_AWAY_MS.longest);
+      const next = Math.max(2 * this.outage.waitMs, MODEL_AWAY_MS.first);
+      this.outage.waitMs = Math.min(next, MODEL_AWAY_MS.longest);
     }
     return true;
+  }
+
+  /** The hub knows no worker that could run the members this one is refused: they fail one by one, without a wait. */
+  nobodyElse(): void {
+    if (this.outage !== undefined) this.outage.waitMs = 0;
   }
 
   /** The try is over; the next one may start when the model is still away. */

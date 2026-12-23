@@ -83,6 +83,10 @@ const SWEEP_MS = 1_000;
 /** The queue drops its settled history (the results keep it) after this many, or after a minute with any history. */
 const CHECKPOINT_SETTLED = 1_000;
 const CHECKPOINT_MS = 60_000;
+/** A worker counts as there for this long after its last poll or heartbeat: one whose model is away pauses for 60 s. */
+const WORKER_HEARD_MS = 90_000;
+/** How long another worker may take to come before a member that only another one can run fails. */
+const OTHER_WORKER_MS = 30_000;
 
 /** One member to queue: whose it is, what a worker needs to run it, and how often it may be tried. */
 export interface SwarmDispatchInput {
@@ -267,6 +271,11 @@ export interface SwarmHub {
     readonly retryInMs?: number;
     /** The worker could not run the member at all (its model is away): the member waits again, and no run is counted. */
     readonly notRun?: boolean;
+    /**
+     * With `notRun`: this worker would only be refused again, so another one has to run the member. When there is none,
+     * the member fails with this error instead of waiting for ever.
+     */
+    readonly otherWorker?: boolean;
   }): WorkQueueItem;
   heartbeat(input: {
     readonly swarmId: string;
@@ -908,6 +917,38 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   };
   /** The worker that last handed a member back unrun: it gets that member again only when it can have no other. */
   const handedBackBy = new Map<string, string>();
+  /** By swarm, each worker heard from: when, its labels, and since when it can run nothing it takes. */
+  const heardWorkers = new Map<
+    string,
+    Map<string, { at: number; labels?: SwarmLeaseRequest["labels"]; refusedSince?: number }>
+  >();
+  const heard = (swarm: string, workerId: string, labels?: SwarmLeaseRequest["labels"]): void => {
+    const workers = heardWorkers.get(swarm) ?? new Map();
+    heardWorkers.set(swarm, workers);
+    workers.set(workerId, { ...workers.get(workerId), at: now(), ...(labels ? { labels } : {}) });
+  };
+  /** Whether `workerId`, which can run nothing itself, had to wait long enough for another worker that can. */
+  const noOtherWorker = (meta: SwarmMeta, workerId: string): boolean => {
+    const workers = heardWorkers.get(meta.swarmId) ?? new Map();
+    const at = now();
+    const own = workers.get(workerId) ?? { at };
+    own.refusedSince ??= at;
+    workers.set(workerId, own);
+    for (const [id, worker] of workers) {
+      if (at - worker.at > WORKER_HEARD_MS) workers.delete(id);
+      else if (
+        worker.refusedSince === undefined &&
+        labelsMatch(meta.labels, worker.labels ?? meta.labels)
+      )
+        return false;
+    }
+    return at - own.refusedSince >= OTHER_WORKER_MS;
+  };
+  /** The worker's model read a member: whatever refused it before is over. */
+  const modelAnswered = (meta: SwarmMeta, holder: unknown): void => {
+    const worker = heardWorkers.get(meta.swarmId)?.get(String(holder));
+    if (worker !== undefined) delete worker.refusedSince;
+  };
   const findCandidate = (
     request: SwarmLeaseRequest,
     shards: readonly number[],
@@ -1280,6 +1321,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       const waitMs = request.waitMs === undefined ? SWARM_LEASE_WAIT_MS : request.waitMs;
       if (typeof waitMs !== "number" || !Number.isFinite(waitMs))
         throw new SwarmHubError("invalid_request", 400, "waitMs must be a number.");
+      heard(id, workerId, request.labels ?? {});
       const deadline = now() + Math.min(SWARM_LEASE_WAIT_MS, Math.max(0, Math.floor(waitMs)));
       while (request.signal?.aborted !== true) {
         const candidate = findCandidate({ ...request, swarmId: id, workerId }, wantedShards);
@@ -1328,7 +1370,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     },
 
     complete(input): WorkQueueItem {
-      const { item } = heldLease(input);
+      const { item, meta } = heldLease(input);
+      modelAnswered(meta, item.leaseFence?.worker);
       const done = queue.complete(item.leaseId!, {
         now: now(),
         ...(input.result === undefined ? {} : { result: input.result }),
@@ -1349,14 +1392,16 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         now: now(),
         ...(input.retryInMs === undefined ? {} : { retryInMs: input.retryInMs }),
       };
-      const failed =
-        input.notRun === true
-          ? queue.defer(item.leaseId!, error, again)
-          : queue.fail(item.leaseId!, error, { ...again, retryable });
+      const waits =
+        input.notRun === true &&
+        !(input.otherWorker === true && noOtherWorker(meta, String(holder)));
+      if (input.notRun !== true && !retryable) modelAnswered(meta, holder);
+      const failed = waits
+        ? queue.defer(item.leaseId!, error, again)
+        : queue.fail(item.leaseId!, error, { ...again, retryable });
       // A retried attempt is still running work; only a settled failure fails the member.
       if (failed.state === "queued") {
-        if (input.notRun === true && typeof holder === "string")
-          handedBackBy.set(failed.id, holder);
+        if (waits && typeof holder === "string") handedBackBy.set(failed.id, holder);
         boardRetry(failed);
         wake(meta.swarmId);
       } else {
@@ -1395,7 +1440,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           lostLeases.push(lease.leaseId);
         }
       }
-      void workerId;
+      heard(id, workerId);
       return {
         renewed,
         lost: lostLeases.length,
@@ -1962,6 +2007,7 @@ async function handleSwarm(
         ...(body.retryable === undefined ? {} : { retryable: body.retryable as boolean }),
         ...(body.retryInMs === undefined ? {} : { retryInMs: body.retryInMs as number }),
         ...(body.notRun === undefined ? {} : { notRun: body.notRun as boolean }),
+        ...(body.otherWorker === undefined ? {} : { otherWorker: body.otherWorker as boolean }),
       });
       jsonResponse(context, 200, { item: publicItem(item) });
       return;

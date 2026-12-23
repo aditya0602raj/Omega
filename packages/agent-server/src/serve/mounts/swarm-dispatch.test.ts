@@ -234,6 +234,43 @@ describe("remote society members on the swarm hub", () => {
     expect(taken.map(({ item }) => item.attempts)).toEqual([0, 0]);
   });
 
+  it("fails a member that only another worker could run when no such worker is there", async () => {
+    let at = 1_000;
+    const hub = createSwarmHub({ now: () => at });
+    hubs.push(hub);
+    const swarmId = "swarm-lone";
+    for (const [subtaskId, labels] of [["a"], ["b"], ["c", { gpu: "yes" }]] as const)
+      hub.enqueue({
+        swarmId,
+        nodeId: "root",
+        subtaskId,
+        kind: "society.subtask",
+        payload: { objective: subtaskId },
+        ...(labels === undefined ? {} : { labels }),
+      });
+    const labels = { gpu: "yes" };
+    const next = async (workerId: string, offered?: Record<string, string>) =>
+      (await hub.lease({ swarmId, workerId, waitMs: 0, ...(offered && { labels: offered }) }))!;
+    const refuse = ({ leaseId, fence }: SwarmLease): string =>
+      hub.fail({ swarmId, leaseId, fence, error: "401", notRun: true, otherWorker: true }).state;
+
+    expect(refuse(await next("refused", labels))).toBe("queued"); // another worker may still come
+    const busy = await next("healthy");
+    at += 25_000;
+    hub.heartbeat({ swarmId, workerId: "healthy", leases: [busy] });
+    at += 25_000;
+    const left = [await next("refused", labels), await next("refused", labels)];
+    const [forAny, forGpu] =
+      left[0]!.item.subtaskId === "c" ? [left[1]!, left[0]!] : [left[0]!, left[1]!];
+    expect(refuse(forAny)).toBe("queued"); // the other worker is busy, and takes it later
+    expect(refuse(forGpu)).toBe("failed"); // nobody else has what it needs
+    expect(hub.results(swarmId)).toMatchObject([{ status: "failed", error: "401" }]);
+
+    refuse(busy); // the other worker is refused too
+    at += 30_000;
+    expect(refuse(await next("refused"))).toBe("failed");
+  });
+
   it("does not retry a failure the member declared", async () => {
     const hub = createSwarmHub();
     hubs.push(hub);

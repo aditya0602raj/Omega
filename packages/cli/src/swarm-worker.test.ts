@@ -30,9 +30,10 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function localHub(leaseVisibilityMs?: number): Promise<LoopbackSwarmHub> {
+async function localHub(leaseVisibilityMs?: number, now?: () => number): Promise<LoopbackSwarmHub> {
   const local = await startLoopbackSwarmHub({
     ownerId: "hub-test",
+    ...(now === undefined ? {} : { now }),
     ...(leaseVisibilityMs === undefined
       ? {}
       : { queue: createWorkQueue({ leaseVisibilityMs, takeoverGrace: true }) }),
@@ -290,6 +291,36 @@ describe("omega worker --swarm against a local hub", () => {
     expect((await withModel).runs.filter((run) => run.status === "completed")).toHaveLength(12);
     expect((await without).runs.length).toBeLessThanOrEqual(2 + 5);
   }, 20_000);
+
+  it.each([
+    ["five members", 5, 401],
+    ["one member", 1, 404],
+  ])(
+    "fails %s with the model's error when no other worker is there",
+    async (_, count, status) => {
+      let skipped = 0;
+      const local = await localHub(undefined, () => Date.now() + skipped);
+      enqueueMembers(local, count);
+      const refusedAt: number[] = [];
+      const started = Date.now();
+      await runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId: "worker-a",
+        slots: 1,
+        runMember: async () => {
+          // Half a minute passes on the hub's clock while the worker waits to try its model again.
+          if (refusedAt.push(Date.now()) === 1) setTimeout(() => (skipped = 31_000), 300);
+          throw Object.assign(new Error("refused by the model"), { status });
+        },
+      });
+      expect(local.hub.results("alpha")).toMatchObject(
+        Array(count).fill({ status: "failed", error: "refused by the model" }),
+      );
+      expect(refusedAt).toHaveLength(count + 1);
+      expect(Date.now() - started).toBeLessThan(8_000); // one wait, then none
+    },
+    20_000,
+  );
 
   it("fails a member that the model alone does not answer, and runs the others", async () => {
     const local = await localHub();
