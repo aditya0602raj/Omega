@@ -668,7 +668,8 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
       `Fix: ${managedAdvice}`
     ], undefined, status);
   }
-  if (isReplyFormatError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.format, "Fix: send the message again."], undefined, status);
+  if (isReplyFormatError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.format, message.includes("check what it did")
+    ? "Fix: a tool that runs at the provider already ran; check what it did, then send the message again." : "Fix: send the message again."], undefined, status);
   if (isRevokedOAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,
