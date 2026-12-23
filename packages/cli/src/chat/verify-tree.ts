@@ -88,7 +88,7 @@ const SECURITY_REFUSAL_PATTERNS: readonly RegExp[] = [
 const CLAIMS_CHECK_PASSED_RE =
   /\b(?:tests?|specs?|suite|checks?|lint(?:er)?|type\s?checks?|build)\b[^.\n]{0,60}\b(?:pass(?:es|ed|ing)?|green|succeed(?:s|ed)?|exits?\s+0)\b|\b\d+\s*\/\s*\d+\s+(?:tests?\s+)?pass|\ball\s+(?:\w+\s+){0,2}(?:pass(?:ed|ing)?|green)\b|\b(?:0|no|zero)\s+(?:tests?\s+)?fail(?:ing|ures?|ed)\b|\bverified\b/iu;
 
-const MUTATING_TOOL_NAMES = new Set([
+export const MUTATING_TOOL_NAMES: ReadonlySet<string> = new Set([
   "file_write",
   "edit_file",
   "file_delete",
@@ -425,7 +425,38 @@ function shellCommandTexts(cmd: unknown): string[] {
   return [];
 }
 
-/** Extract workspace-relative file paths mutated by tool results. */
+function recordOf(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+/**
+ * Whether a result says that its tool changed no file. A file tool reports a refusal or a failed match as
+ * `{ ok: false, path, error }` inside a call that itself went through, so `result.ok` alone does not tell.
+ * An edit that was written before a later step failed, or a patch that was not fully put back, is not such a result.
+ */
+export function changedNothing(result: ToolResult): boolean {
+  if (result.ok === false) return true;
+  const content = recordOf(result.content);
+  if (content === undefined || !MUTATING_TOOL_NAMES.has(result.name)) return false;
+  if (ownField(content, "ok") !== false || ownField(content, "editApplied") === true) return false;
+  // A patch over several files that could not be put back.
+  const committed = ownField(content, "committed");
+  if ((Array.isArray(committed) && committed.length > 0) || ownField(content, "failedWriteMayHaveChanged") === true) return false;
+  const verification = recordOf(ownField(content, "verification"));
+  return verification === undefined || ownField(verification, "status") !== "mismatch";
+}
+
+/** The workspace-relative files that tool results changed, without the files of an edit that changed nothing. */
+export function changedFilesFromToolResults(
+  toolResults: readonly ToolResult[] | undefined,
+  workspaceRoot: string
+): string[] {
+  return extractChangedFilesFromToolResults(toolResults?.filter((result) => !changedNothing(result)), workspaceRoot);
+}
+
+/** Workspace-relative file paths that tool results name as mutated, also those of an edit that failed. */
 export function extractChangedFilesFromToolResults(
   toolResults: readonly ToolResult[] | undefined,
   workspaceRoot: string
@@ -761,7 +792,7 @@ function rewritesTestFiles(toolResults: readonly ToolResult[] | undefined, works
 
 /** An edit that changed a file. A declined or failed one changed nothing, so the last check still speaks for the files. */
 function isAppliedEdit(result: ToolResult): boolean {
-  return MUTATING_TOOL_NAMES.has(result.name) && result.ok !== false && (result.content == null || ownField(result.content, "ok") !== false);
+  return MUTATING_TOOL_NAMES.has(result.name) && !changedNothing(result);
 }
 
 /** The turn's results after its last applied file edit. */
@@ -804,7 +835,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
 
   const inferredFiles = input.filesChanged !== undefined
     ? [...input.filesChanged]
-    : extractChangedFilesFromToolResults(input.toolResults, input.workspaceRoot);
+    : changedFilesFromToolResults(input.toolResults, input.workspaceRoot);
 
   // Security-Refusal Short-Circuit: never pressure a legitimate refusal with zero mutations.
   if (isSecurityRefusal(input.assistantText, inferredFiles)) {
@@ -828,7 +859,10 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
       ? await collectWorkspaceDiffStats(input.workspaceRoot, inferredFiles, input.baselines, input.changesBefore)
       : [];
 
-  if (stats.length === 0 && inferredFiles.length === 0) {
+  // No file changed, but a code edit was tried and the checks then failed: the failure is still reported.
+  const triedEditChecksFailed = readVerificationSignal(resultsAfterLastEdit(input.toolResults ?? [])).state === "failed"
+    && extractChangedFilesFromToolResults(input.toolResults, input.workspaceRoot).some((file) => CODE_FILE_EXT_RE.test(file));
+  if (stats.length === 0 && inferredFiles.length === 0 && !triedEditChecksFailed) {
     return finalizeReceipt({
       id,
       mode,
@@ -941,7 +975,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
 
   // Check 4: Workspace test/lint verification signal when code files changed.
   const codeFilesChanged = diff.files.some((file) => CODE_FILE_EXT_RE.test(file.path));
-  if (codeFilesChanged && input.toolResults !== undefined) {
+  if ((codeFilesChanged || triedEditChecksFailed) && input.toolResults !== undefined) {
     const afterLastEdit = resultsAfterLastEdit(input.toolResults);
     const signal = readVerificationSignal(afterLastEdit);
     if (signal.state === "failed") {
@@ -1320,7 +1354,7 @@ export async function runDeepVerifyTree(input: RunDeepVerifyTreeInput): Promise<
 
   const inferredFiles = input.filesChanged !== undefined
     ? [...input.filesChanged]
-    : extractChangedFilesFromToolResults(input.toolResults, input.workspaceRoot);
+    : changedFilesFromToolResults(input.toolResults, input.workspaceRoot);
 
   if (isSecurityRefusal(input.assistantText, inferredFiles)) {
     return finalizeReceipt({

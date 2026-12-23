@@ -197,6 +197,7 @@ import { createRequire } from "node:module";
 import { createChatOmegaRuntime } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
 import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
+import { writtenFilesFromToolResults } from "./chat/written-files.js";
 import { createChatMemoryTools } from "./chat/memory-tools.js";
 import { createChatMemoryStore, withChatMemoryWritePolicy } from "./chat/chat-memory-policy.js";
 import { createMemoryStatusTool } from "./chat/memory-status-tool.js";
@@ -3426,8 +3427,8 @@ async function runChatCommand(
       skipQuestionOnlyWorkspaceMemory: true, // a question stays in the transcript, not in project memory
       ...(correction !== undefined ? { correction } : {})
     });
-    const turnFilesChanged = extractChangedFilesFromToolResults(run.toolResults, workspaceRoot);
-    const completionFileReceipt = chatCompletionFileCheck(run, workspaceRoot, turnFilesChanged);
+    const turnFilesChanged = changedFilesFromToolResults(run.toolResults, workspaceRoot);
+    const completionFileReceipt = chatCompletionFileCheck(run, workspaceRoot, writtenFilesFromToolResults(run.toolResults, workspaceRoot, phase1StartedAtMs));
     const verifyTreeReceipt = verifyTreeController.getMode() !== "off" && !(hardBudget?.isExceeded() ?? false)
       ? await verifyTreeController.evaluateTurn({
           workspaceRoot,
@@ -3947,7 +3948,7 @@ import { normalizeChatEffortMode } from "./chat/operator-effort.js";
 import {
   CHAT_VERIFY_TREE_ENV,
   createVerifyTreeController,
-  extractChangedFilesFromToolResults,
+  changedFilesFromToolResults,
   parseVerifyTreeLaunchArgs,
   resolveVerifyTreeMode
 } from "./chat/verify-tree.js"; import { readChangesBeforeTurn } from "./chat/changes-before-turn.js";
