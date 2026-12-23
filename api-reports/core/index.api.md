@@ -51787,6 +51787,7 @@ export interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;
@@ -51929,7 +51930,7 @@ export function modelProviderConformanceReportToProofReceipt(report: ModelProvid
 export function modelProviderConformanceReportToReleaseEvidence(report: ModelProviderConformanceReport, options?: ModelProviderConformanceReleaseEvidenceOptions): AgentReleaseEvidence;
 
 // @public
-export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration {
+export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration, Pick<ModelProvider, "holdsConversation"> {
     readonly [OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE]?: true;
     readonly billingSource?: NonNullable<ModelProvider["billingSource"]>;
     readonly cacheWriteTtl?: NonNullable<ModelProvider["cacheWriteTtl"]>;

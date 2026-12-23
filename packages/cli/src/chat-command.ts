@@ -963,13 +963,13 @@ async function runChatCommand(
   });
   const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider; const metered = modelCalls.wrapProvider(nextProvider); // a society's retry goes around the meter: each attempt is counted
-    return createChatReasoningEffortProvider(metered, { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveExplicitMaxRetries(cfgArgs)),
+    return withChatTextToolCalling(createChatReasoningEffortProvider(metered, { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveExplicitMaxRetries(cfgArgs)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
       getProviderId: () => activeProviderId,
       forwardLimits: chatAutoCompactEnabled(args, io.env ?? process.env)
-    });
+    }), hasFlag(args, CHAT_TEXT_TOOL_CALLING_FLAG), (notice) => { process.stderr.write(`omega chat: ${notice}\n`); });
   };
   const reasoningProvider = decorateReasoningProvider(startupProvider);
   activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
@@ -3940,3 +3940,4 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { societyCallProvider } from "./society/society-model-retry.js";
+import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/text-tool-calling-provider.js";

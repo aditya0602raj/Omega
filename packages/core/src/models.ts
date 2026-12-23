@@ -2476,7 +2476,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     if (serviceTier !== undefined && serviceTier !== false && !(typeof serviceTier === "string" && RESPONSES_SERVICE_TIERS.has(serviceTier))) {
       throw new TypeError(`Model provider ${options.id} serviceTier must be one of auto, default, flex, priority, fast or scale (or false) when set.`);
     }
-    this.conversation = readResponsesConversation(options.id, ownField(options, "conversation"));
+    this.conversation = readResponsesConversation(options.id, ownField(options, "conversation")); if (this.conversation !== undefined) Object.defineProperty(this, "holdsConversation", { value: true, enumerable: true, configurable: true });
     this.promptTemplate = readResponsesPrompt(options.id, ownField(options, "prompt"));
     if (this.conversation !== undefined && options.store === false) {
       throw new TypeError(`Model provider ${options.id} cannot use a conversation with store: false: the API keeps no conversation to extend.`);
@@ -10634,15 +10634,15 @@ function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatible
     .every((id) => typeof id === "string" && id.startsWith("anthropic/") && !id.includes("@preset/"));
 }
 
-/** The providers built with the OpenRouter Anthropic default; `chatBody` passes membership to `withOpenRouterCacheBreakpoints`. */
+/** The providers built with the OpenRouter Anthropic default; `chatBody` passes membership to `withOpenRouterCacheBreakpoints`, which marks an all-`anthropic/*` request by default only for a member. */
 const openRouterAnthropicCacheDefaults = new WeakSet<ChatCompletionsCompatibleProvider>();
 
 /**
  * Decides, once when the provider is built, whether its requests get the OpenRouter Anthropic default, and on such a
  * provider declares `cacheWriteTtl: "5m"` (the default's markers are `{ type: "ephemeral" }`), so a hard budget prices
  * cache writes at 1.25 times input even under a caller's price table with no write rate, as it does for Bedrock Claude.
- * The markers follow the same decision, so a request never gets default markers from a provider that declared no write
- * lifetime. Turn hints are left alone: `keepsTurnHints` is the caller's option, as on any other Chat Completions route.
+ * An all-`anthropic/*` request follows the same decision, so it never gets default markers from a provider that declared no
+ * write lifetime. Turn hints are left alone: `keepsTurnHints` is the caller's option, as on any other Chat Completions route.
  */
 function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompatibleProvider, options: ChatCompletionsCompatibleOptions, direct: boolean): void {
   if (!openRouterAnthropicCacheDefaultRoute(options, direct)) return;
