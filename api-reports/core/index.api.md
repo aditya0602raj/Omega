@@ -42027,6 +42027,7 @@ export interface InstalledOmegaPlugin {
     // (undocumented)
     readonly manifest: OmegaPluginManifest;
     readonly root: string;
+    readonly sandboxRules?: 1;
     // (undocumented)
     readonly source: OmegaPluginSource;
     readonly unconfined?: OmegaPluginUnconfinedAnswer;

@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:210-228` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7553-7558`, `packages/cli/src/chat/tui/live-controller.ts:7566-7574`, `packages/cli/src/chat/tui/live-controller.ts:7590-7598`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7138`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:210-228` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7555-7560`, `packages/cli/src/chat/tui/live-controller.ts:7568-7576`, `packages/cli/src/chat/tui/live-controller.ts:7592-7600`, and `packages/cli/src/chat/tui/error-safety.ts:76-79`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7140`.
 
 </details>
 
@@ -226,7 +226,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7499-7506`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7762-7787`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7501-7508`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7764-7789`.
 
 </details>
 
@@ -238,7 +238,7 @@ A strike is a failed connection attempt or a thrown call error whose message sta
 
 <details><summary>Source</summary>
 
-Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:138-155`, `packages/cli/src/chat/mcp-bridge.ts:245-265`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:158-189`, `packages/cli/src/chat/mcp-bridge.ts:280-297`, `packages/cli/src/chat/mcp-bridge.ts:746-754`.
+Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:141-158`, `packages/cli/src/chat/mcp-bridge.ts:248-268`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:161-192`, `packages/cli/src/chat/mcp-bridge.ts:283-300`, `packages/cli/src/chat/mcp-bridge.ts:758-766`.
 
 </details>
 
@@ -250,7 +250,7 @@ After a successful user-scope probe, [retry `/mcp reconnect <name>` in full-scre
 
 <details><summary>Source</summary>
 
-Probe status and exit: `packages/cli/src/mcp-command.ts:533-571`, `packages/cli/src/chat/mcp-probe.ts:195-200`, `packages/cli/src/chat/mcp-probe.ts:250-278`.
+Probe status and exit: `packages/cli/src/mcp-command.ts:534-572`, `packages/cli/src/chat/mcp-probe.ts:195-200`, `packages/cli/src/chat/mcp-probe.ts:250-278`.
 
 </details>
 
@@ -262,25 +262,25 @@ After a successful user-scope probe, exit and restart `omega chat --no-tui`. Che
 
 <details><summary>Source</summary>
 
-Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1159-1170`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:954-976`, `packages/cli/src/chat/mcp-bridge.ts:138-155`.
+Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1159-1170`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:954-976`, `packages/cli/src/chat/mcp-bridge.ts:141-158`.
 
 </details>
 
 ## An MCP tool is held back after a server update
 
-Chat records what each tool offers when it first sees it. When a server that you added or accepted changes a tool later, that tool is left out, and a line says `1 changed tool held back`, with the change (on stderr in a script). Read it, then accept it:
+When a server that you added or accepted changes a tool later, that tool is left out, and a line says `1 changed tool held back`, with the change (on stderr in a script). To accept it:
 
 - In chat, run `/mcp trust <name>`. Full-screen chat loads the tool at once, line mode at the next start.
-- In a shell or before a scripted run, run `omega mcp trust <name>`.
+- In a shell, run `omega mcp trust <name>`.
 - Adding the server, or approving its plugin, again accepts its next offer.
 
-A server that was in your config before you updated from 1.9.0 or earlier, or whose plugin such a version approved, keeps a tool that it changes, and one line names each change. `omega mcp trust <name>` holds back its next change. Managed `mcp.pinSurface` holds back every server's.
+A server that was in your config before you updated from 1.9.0 or earlier, or whose plugin such a version approved, keeps a tool that it changes, and one line names each change. `omega mcp trust <name>` holds back the next one. Managed `mcp.pinSurface` holds back every server's.
 
-`--reset` in place of the name starts over for every server. None of these commands works from inside an agent's tool call.
+`--reset` in place of the name starts over for every server. Agents cannot run these commands.
 
 <details><summary>Source</summary>
 
-The record and what it compares: `packages/cli/src/chat/mcp-surface.ts:85-116`. Accepting a change: `packages/cli/src/chat/mcp-surface.ts:585-634`.
+The record and what it compares: `packages/cli/src/chat/mcp-surface.ts:93-124`. Accepting a change: `packages/cli/src/chat/mcp-surface.ts:665-715`.
 
 </details>
 
@@ -292,7 +292,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:548-555`, `packages/cli/src/chat/tui/live-controller.ts:7483-7486`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:549-556`, `packages/cli/src/chat/tui/live-controller.ts:7485-7488`.
 
 </details>
 
@@ -302,7 +302,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:548-570`. Chat configuration: `packages/cli/src/chat/config.ts:873-891`.
+Scoped probe: `packages/cli/src/mcp-command.ts:549-571`. Chat configuration: `packages/cli/src/chat/config.ts:896-914`.
 
 </details>
 
@@ -312,7 +312,7 @@ Run `omega plugins list --json` and find the plugin ID in `plugins`; check its `
 
 <details><summary>Source</summary>
 
-Plugin list and verify: `packages/cli/src/plugin-command.ts:324-373`, `packages/cli/src/plugin-command.ts:904-909`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:254-256`.
+Plugin list and verify: `packages/cli/src/plugin-command.ts:324-375`, `packages/cli/src/plugin-command.ts:909-914`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:263-266`.
 
 </details>
 
@@ -505,7 +505,7 @@ MCP probe "notes" (user scope)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:33-37`, `packages/cli/src/mcp-command.ts:157-160`, `packages/cli/src/doctor/checks.ts:252-254`.
+`packages/cli/src/mcp-command.ts:34-38`, `packages/cli/src/mcp-command.ts:158-161`, `packages/cli/src/doctor/checks.ts:252-254`.
 
 </details>
 

@@ -207,7 +207,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:570-661`, `packages/cli/src/providers/resolve-selection.ts:66`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:555-564`.
+`packages/cli/src/providers/providers-command.ts:570-661`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:555-564`.
 
 </details>
 
@@ -272,7 +272,7 @@ It connects to the server and lists its tools; it reads the configuration and wr
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:533-536`.
+`packages/cli/src/mcp-command.ts:534-537`.
 
 </details>
 

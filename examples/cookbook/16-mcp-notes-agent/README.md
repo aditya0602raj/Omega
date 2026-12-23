@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3307`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4210`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:589-593`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3307`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4210`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:592-596`.
 
 </details>
 
@@ -278,7 +278,7 @@ export function registerWithCli({ notesFile, home = tempDir("omega-cookbook-16-h
 
 <details><summary>Source</summary>
 
-The command family: `packages/cli/src/mcp-command.ts:26`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:746`, written with mode `0600` at `packages/cli/src/mcp-command.ts:873`. The masking: `packages/cli/src/mcp-command.ts:810`. The exit code of `test`: `packages/cli/src/mcp-command.ts:570`.
+The command family: `packages/cli/src/mcp-command.ts:27`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:747`, written with mode `0600` at `packages/cli/src/mcp-command.ts:874`. The masking: `packages/cli/src/mcp-command.ts:811`. The exit code of `test`: `packages/cli/src/mcp-command.ts:571`.
 
 </details>
 
@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:26`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:592`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:1107`, `packages/cli/src/chat/mcp-bridge.ts:1185-1218`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:873-891`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:595`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:1127`, `packages/cli/src/chat/mcp-bridge.ts:1205-1238`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:896-914`.
 
 </details>
 

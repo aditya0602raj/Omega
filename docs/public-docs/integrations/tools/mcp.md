@@ -468,7 +468,7 @@ Removed MCP server 'notes' (user scope).
 
 <details><summary>Source</summary>
 
-`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:25-36`, `packages/cli/src/mcp-command.ts:735-743`). The `add` flags are read at `packages/cli/src/mcp-command.ts:166-243`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:101-132`, `packages/cli/src/mcp-command.ts:406-411`).
+`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:26-37`, `packages/cli/src/mcp-command.ts:736-744`). The `add` flags are read at `packages/cli/src/mcp-command.ts:167-244`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:102-133`, `packages/cli/src/mcp-command.ts:407-412`).
 
 </details>
 
@@ -521,7 +521,7 @@ A local spec takes the one-underscore name:
 
 <details><summary>Source</summary>
 
-`omega run` and the SDK prefix each imported tool with the server name and one underscore (`packages/core/src/mcp-config.ts:193`), as `omega chat` does (`packages/cli/src/chat/mcp-bridge.ts:590`). `omega run` names the one-underscore form when a spec gives the gateway form (`packages/cli/src/run-mcp.ts:387-400`). `examples/docs/integrations/tools/it1/mcp/tool-names.test.ts` runs a local spec with each form. Neither side renames tools, so saved specs and allowlists keep working.
+`omega run` and the SDK prefix each imported tool with the server name and one underscore (`packages/core/src/mcp-config.ts:193`), as `omega chat` does (`packages/cli/src/chat/mcp-bridge.ts:593`). `omega run` names the one-underscore form when a spec gives the gateway form (`packages/cli/src/run-mcp.ts:387-400`). `examples/docs/integrations/tools/it1/mcp/tool-names.test.ts` runs a local spec with each form. Neither side renames tools, so saved specs and allowlists keep working.
 
 </details>
 

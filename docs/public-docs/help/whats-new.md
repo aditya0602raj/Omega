@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:535-552`
-- `packages/core/src/sandbox.ts:706-716`
+- `packages/core/src/sandbox.ts:600-617`
+- `packages/core/src/sandbox.ts:765-775`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6919-6993`
+- `packages/core/src/sandbox.ts:7056-7130`
 
 </details>
 
