@@ -58,42 +58,41 @@ const readable = async (sandbox: LocalSandbox): Promise<string[]> => {
 };
 
 describe("antiLeak.allowedReads", () => {
-  it(
-    "opens what it lists for file reads, searches and commands alike",
-    {
-      timeout: 60_000,
-    },
-    async () => {
-      const root = project();
-      for (const [allowed, expected] of [
-        [[], []],
-        [[".env.local"], [".env.local", "api/.env.local"]],
-        [[".env.*"], [".env.local", "api/.env.local"]],
-        [[".env"], ["api/.env", "web/.env"]],
-        [["api/.env"], ["api/.env"]],
-        [["./.env"], [".env"]],
-        [["keys/.ssh"], ["keys/.ssh/id"]],
-        [[path.join(root, "web/.env")], ["web/.env"]],
-      ] as const) {
-        const sandbox = sandboxOf(root, allowed);
-        expect(await readable(sandbox), String(allowed)).toEqual(expected);
-        expect(await found(sandbox, {}), `grep with ${String(allowed)}`).toEqual(
-          [...expected].sort(),
-        );
-      }
-    },
-  );
+  it("opens what it lists for file reads, searches and commands alike", {
+    timeout: 60_000,
+  }, async () => {
+    const root = project();
+    for (const [allowed, expected] of [
+      [[], []],
+      [[".env.local"], [".env.local", "api/.env.local"]],
+      [[".env.*"], [".env.local", "api/.env.local"]],
+      [[".env"], ["api/.env", "web/.env"]],
+      [["api/.env"], ["api/.env"]],
+      [["./.env"], [".env"]],
+      [["keys/.ssh"], ["keys/.ssh/id"]],
+      [[path.join(root, "web/.env")], ["web/.env"]],
+    ] as const) {
+      const sandbox = sandboxOf(root, allowed);
+      expect(await readable(sandbox), String(allowed)).toEqual(expected);
+      expect(await found(sandbox, {}), `grep with ${String(allowed)}`).toEqual(
+        [...expected].sort(),
+      );
+    }
+  });
 
   it("follows the rule of readOnlyNames for commands", { timeout: 60_000 }, async () => {
     const root = project();
     const sandbox = sandboxOf(root, [".env.local"]);
     const file = "api/.env.local";
+    writeFileSync(path.join(root, "show.js"), 'console.log("MARK=" + process.env.MARK);');
     await expect(sandbox.writeFile(file, "new")).rejects.toThrow("protected path");
     for (const line of [
       `cat ${file}`,
       `grep M ${file} | head -1`,
       `cat < ${file}`,
       "cat api/.env.l* > copy.txt; cat copy.txt",
+      `node --env-file=${file} show.js`,
+      `node --env-file ${file} show.js && cat ${file}`,
     ]) {
       expect((await sandbox.inspectCommand(sh(line))).unresolved, line).toEqual([]);
       expect((await sandbox.run(sh(line))).stdout, line).toContain(`MARK=${file}`);
@@ -115,11 +114,11 @@ describe("antiLeak.allowedReads", () => {
     // It may do either, or only creates and writes the file: for the caller to ask about.
     for (const line of [
       `node --env-file=${file} -e 1`,
+      `node --env-file=${file} show.js ${file}`,
       `python3 -c "print(open('${file}').read())"`,
       `node -e 'require("fs").rmSync("${file}")'`,
       `sort -o ${file} web/.env.example`,
       `rm $(echo ${file})`,
-      `set -a; . ./${file}; set +a`,
       `echo new > ${file}`,
       `echo new | tee ${file}`,
     ]) {
@@ -129,6 +128,9 @@ describe("antiLeak.allowedReads", () => {
         true,
       ]);
     }
+    // `source` asks for a reason of its own: the shell runs the file.
+    const sourced = await sandbox.inspectCommand(sh(`set -a; . ./${file}; set +a`));
+    expect([sourced.refusal, sourced.unresolved.length > 0]).toEqual([undefined, true]);
     expect(await sandbox.readFile(file)).toBe(`MARK=${file}\n`);
   });
 

@@ -84,7 +84,7 @@ A refused read ends with the line to add. List the file in your own `~/.omega/co
 - A name, such as `.env.local`, `.env.*` or `.ssh`, counts in every folder of the workspace. `.env.*` does not include `.env`.
 - An entry with a `/` is one path: from the workspace, absolute, or from your home with `~/`. `./.env` is the `.env` at the root only.
 - It holds for file reads, `grep`, `find_files` and shell commands, in chat, `omega web` and for society members, from the next session on.
-- It is for reading. A command that only reads, such as `cat` or `grep`, runs. The file tools refuse to change the file, and so does the command check for a command it knows to change one, such as `mv` or `sed -i`. A command that may do either, such as `node --env-file=.env.local app.js`, asks first. A program that you let run can change the file, as it can any other file of the workspace.
+- It is for reading. A command that only reads, such as `cat`, `grep` or `node --env-file=.env.local app.js`, runs. The file tools refuse to change the file, and so does the command check for a command it knows to change one, such as `mv` or `sed -i`. A command that may do either, such as `python3 check.py .env.local`, asks first. A program that you let run can change the file, as it can any other file of the workspace.
 - A project's own config cannot set it: Omega ignores it there and says so. Omega's own folder cannot be listed. [Managed settings](managed-settings.md) can turn it off with `sandbox.disableAllowRead`.
 - The diffs chat puts in a model prompt and the files an instruction file imports leave protected files out as before.
 

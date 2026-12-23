@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalSandbox, type ToolApprovalRequest } from "@omega/core";
@@ -93,4 +93,23 @@ it("a refused diff says what to do instead", async () => {
   expect(decision.approved).toBe(false);
   expect(decision.reason).toContain("use `git diff --name-only`");
   expect(cards).toHaveLength(0);
+});
+
+it("asks nothing about a listed file that a command only loads, in chat and on the web", async () => {
+  vi.stubEnv("OMEGA_HOME", path.join(root, "home"));
+  mkdirSync(path.join(root, "home"));
+  writeFileSync(
+    path.join(root, "home", "config.json"),
+    JSON.stringify({ sandbox: { allowRead: [".env.local"] } }),
+  );
+  sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
+  const gate = createWebApprovalHandler({
+    trustAllowsAutoApprovals: () => true,
+    inspect: (request) => inspectBeforeApproval(sandbox, request),
+  });
+  const loads = "node --env-file=.env.local app.js";
+  expect(await chat(loads, "default")).toMatchObject({ decision: { approved: true }, cards: [] });
+  expect(await gate(shell(loads))).toMatchObject({ approved: true });
+  // It names the file a second time, for a program that may change it.
+  expect((await chat(`${loads} .env.local`, "default")).cards).toHaveLength(1);
 });

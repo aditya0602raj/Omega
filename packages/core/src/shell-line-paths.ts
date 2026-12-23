@@ -225,7 +225,7 @@ export class ShellPathTracker {
         for (const absolute of await this.resolve(candidate, inGit.has(candidate) || (options.git === true && named.includes(candidate)))) {
           if (!this.spend(1)) return;
           const matched = await protectedPathOf(absolute);
-          if (matched === undefined || (options.reads === true && (await this.policy.mayRead?.(absolute)) === true)) continue;
+          if (matched === undefined || ((options.reads === true || options.mention === "loads") && (await this.policy.mayRead?.(absolute)) === true)) continue;
           if (options.readableOnly === true && (await this.policy.mayRead?.(absolute)) !== true) continue;
           if (named.includes(candidate) && !path.basename(candidate).startsWith(".") && (await this.realPath(absolute)) === undefined) continue; // a pattern finds only what is there
           if ((options.inText === true || candidate === secret) && (this.policy.protectedPaths?.includes(matched) ?? true)) continue;
