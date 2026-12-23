@@ -1528,11 +1528,11 @@ async function runChatCommand(
         modelName: model,
         ...(launchEffort?.raw !== undefined ? { reasoningEffort: launchEffort.raw } : {}),
         tools,
-        priceUsage: (usage, responseModel) => {
+        priceUsage: (usage, responseModel, serviceTier) => {
           const targetModel = responseModel ?? model;
           const priced = priceChatTurn({
             providerId: activeProviderId,
-            usage,
+            usage, call: serviceTier === undefined ? {} : { serviceTier },
             model: targetModel,
             ...(activeProvider.route !== undefined ? { route: activeProvider.route } : {})
           });

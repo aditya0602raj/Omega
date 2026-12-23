@@ -77,9 +77,10 @@ export function modelRequestServiceTier(provider: ModelProvider, request: ModelR
 /**
  * The service tier the vendor says served an answer, whether or not the request named one: OpenAI's `service_tier`, or the
  * speed Anthropic reports in its usage (`fast` or `standard`). Read from the answer's `raw`, or from the raw answer a
- * router put inside it. `undefined` when the answer names none.
+ * router put inside it, else from the `metadata.serviceTier` an OpenAI answer keeps when its `raw` was taken out. `undefined`
+ * when the answer names none.
  */
-export function modelResponseServiceTier(response: { readonly raw?: unknown }): string | undefined {
+export function modelResponseServiceTier(response: { readonly raw?: unknown; readonly metadata?: unknown }): string | undefined {
   const own = (value: unknown, key: string): unknown =>
     value !== null && typeof value === "object" && Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined;
   let raw = own(response, "raw");
@@ -90,5 +91,6 @@ export function modelResponseServiceTier(response: { readonly raw?: unknown }): 
     if (speed === "fast" || speed === "standard") return speed;
     raw = own(raw, "providerRaw");
   }
-  return undefined;
+  const kept = own(own(response, "metadata"), "serviceTier");
+  return typeof kept === "string" ? kept : undefined;
 }
