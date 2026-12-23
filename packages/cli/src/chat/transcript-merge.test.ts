@@ -237,6 +237,7 @@ describe("withRowsWrittenOver", () => {
   it("fills no transcript again that was emptied, also after a new turn in it", () => {
     expect(back(["u1", "a1"], [], true)).toEqual([]);
     expect(back(["u1", "a1"], ["u2", "a2"], true)).toEqual(["u2", "a2"]);
+    expect(back(["u1", "a1+", "u2", "a2"], ["u1", "a1"], true)).toEqual(["u1", "a1"]);
     // A summary, or a window that opened the session before its first turn, is no deletion.
     expect(back(["u1", "a1"], ["s1"])).toEqual(["u1", "a1", "s1"]);
     expect(back(["u1", "a1"], ["u2", "a2"])).toEqual(["u1", "a1", "u2", "a2"]);
@@ -450,6 +451,12 @@ describe("a window of an older version on the same session", () => {
     await old("o1");
     await saveTranscriptsOnClose(store);
     expect(await texts()).toEqual(["o1", "old: o1"]);
+    // The same question again after the deletion does not bring the old turns back.
+    await ask("q5");
+    await old(() => []);
+    await old("q5");
+    await saveTranscriptsOnClose(store);
+    expect(await texts()).toEqual(["q5", "old: q5"]);
   });
 
   it("keeps the turns of a session that the older window opened before its first turn, also after an earlier /delete", async () => {

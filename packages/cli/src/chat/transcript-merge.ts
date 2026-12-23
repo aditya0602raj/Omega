@@ -128,18 +128,19 @@ export function mergeTranscript(
  * The rows on disk with the ones of `known` that are gone put back, each after the row it followed and never between a
  * question and its answer. For a transcript that an older version wrote over: it knows only its own window's rows, and
  * of a row only its message (`sameMessage` is the same for both forms), so the form with more fields stays. A
- * transcript that was emptied (`/delete`) and holds no known row gets nothing back.
+ * transcript that was emptied (`/delete`) gets nothing back, also when an old question was asked in it again.
  */
 export function withRowsWrittenOver(
   known: readonly string[],
   disk: readonly string[],
   row: {
     readonly isUser: (row: string) => boolean;
-    /** Whether the older version emptied the transcript. A window that never saw a known row leaves the same rows. */
+    /** Whether the older version emptied the transcript after the known rows were there. */
     readonly emptied: boolean;
     readonly sameMessage: (row: string) => string;
   },
 ): string[] {
+  if (row.emptied) return [...disk];
   const knownKeys = known.map(row.sameMessage);
   const diskKeys = disk.map(row.sameMessage);
   const moved = leftmost(knownKeys, diskKeys) ?? alignRows(knownKeys, diskKeys);
@@ -151,13 +152,11 @@ export function withRowsWrittenOver(
     if (!placed.has(index)) there.set(key, [...(there.get(key) ?? []), index]);
   });
   const back = new Map<number, string[]>();
-  let found = false;
   let after = 0;
   let at: number | undefined;
   known.forEach((text, index) => {
     const place = moved[index] ?? there.get(knownKeys[index]!)?.shift();
     if (place !== undefined) {
-      found = true;
       if (fields(text) > fields(disk[place]!)) result[place] = text;
       if (moved[index] === undefined) return;
       after = place + 1;
@@ -170,7 +169,6 @@ export function withRowsWrittenOver(
     }
     back.set(at, [...(back.get(at) ?? []), text]);
   });
-  if (!found && row.emptied) return result;
   const rows: string[] = [];
   for (let index = 0; index <= disk.length; index += 1) {
     rows.push(...(back.get(index) ?? []));
