@@ -113,8 +113,8 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     const reason = contentFailureReason(content)
       ?? ["message", "reason", "summary", "status"].map((key) => (Object.hasOwn(content, key) ? content[key] : undefined))
         .find((value): value is string => typeof value === "string" && value.trim().length > 0);
-    // `Not written: ...` is a write that Omega refused before it touched the file; the card shows why.
-    if (/(?:^|_)(?:file_write|write_file)$/.test(n) && reason?.startsWith("Not written") === true) return "refused, nothing written";
+    // `Not written: ...` is a write that Omega refused before it touched the file; the card shows why. Only its own tool has this name.
+    if (name === "file_write" && reason?.startsWith("Not written") === true) return "refused, nothing written";
     return reason === undefined ? "failed" : `failed · ${firstLine(safeTuiText(reason), 60)}`;
   }
 

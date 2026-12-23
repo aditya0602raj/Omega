@@ -40,6 +40,8 @@ describe("summarizeToolResult", () => {
 
   it("a file tool that reports ok: false → never wrote, written or done", () => {
     expect(summarizeToolResult("file_write", { ok: false, path: "big.txt", error: "Not written: too short" })).toBe("refused, nothing written");
+    // Another tool can write a part and then say so: its words do not make it a call that wrote nothing.
+    expect(summarizeToolResult("fx_file_write", { ok: false, error: "Not written: the second half" })).toBe("failed · Not written: the second half");
     for (const name of ["edit_file", "file_delete", "file_move"]) {
       expect(summarizeToolResult(name, { ok: false, path: "big.txt", error: "refused" }), name).toBe("failed · refused");
     }

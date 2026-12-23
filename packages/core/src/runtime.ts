@@ -7615,7 +7615,7 @@ export class OmegaRuntime {
             ? ` For a large text write, split the content into smaller file_write calls: send the first without mode (or with mode "overwrite"), then send each later chunk with mode "append".`
             : "";
           const preflightFailure: ToolResult | undefined = toolLimitRefusal
-            ? { id: call.id, name: call.name, ok: false, content: null, error: toolLimitMessage ?? "Tool call limit reached; this call was not run." }
+            ? { id: call.id, name: call.name, ok: false, content: null, error: toolLimitMessage ?? "Tool call limit reached; this call was not run.", metadata: { runtimeToolCallRefused: "beforeTool" } }
             : call.argumentsError !== undefined
             ? {
                 id: call.id,
