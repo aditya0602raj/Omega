@@ -201,3 +201,28 @@ it("a key that is missing is still an error, and no new one is made", async () =
   expect(existsSync(key)).toBe(false);
   expect(readFileSync(file, "utf8")).toBe(sealed);
 });
+describe("a configured key file", () => {
+  const configured = () => new MemoryFileCipher(file, { keyFile: key });
+  it("is used while the process that makes it still has its temp name for it, and when that name was left", async () => {
+    const sealed: Promise<string>[] = [];
+    at.link = () => void sealed.push(configured().seal("second"));
+    sealed.push(configured().seal("first"));
+    const first = await sealed[0]!;
+    expect(sealed).toHaveLength(2);
+    expect(await configured().open(first)).toBe("first");
+    expect(await configured().open(await sealed[1]!)).toBe("second");
+    linkSync(key, `${key}.4321.0123456789ab.tmp`);
+    expect(await configured().open(first)).toBe("first");
+  });
+  it.each([
+    ["another name", (made: string) => [`${made}.copy`]],
+    ["a temp name of another file", (made: string) => [`${made}x.4321.0123456789ab.tmp`]],
+    ["a third name", (made: string) => [`${made}.4321.0123456789ab.tmp`, `${made}.copy`]],
+  ])("with %s is refused", async (_which, names) => {
+    const sealed = await configured().seal("first");
+    for (const name of names(key)) linkSync(key, name);
+    await expect(configured().open(sealed)).rejects.toMatchObject({
+      reason: "target_is_hardlinked",
+    });
+  });
+});
