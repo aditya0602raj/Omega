@@ -226,6 +226,8 @@ a.brand:hover { background: var(--ds-bg-hover); }
   .header [data-testid="monitor-open"]:hover:not(:disabled) { background: var(--ds-bg-hover); color: var(--text); border-color: transparent; }
 }
 .header .header-nav:is(:disabled, [aria-disabled="true"]) { background: none; color: var(--muted); cursor: not-allowed; }
+/* The open chats list has its own Hide chats: the header's Show chats is there only while the list is closed. */
+.studio:has(.rail[data-open="true"]) .header [data-testid="header-conversations"] { display: none; }
 .header-side { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
 /* Deploy and Schedules are Home's: inside an agent they leave the header (calm rule 14), and from 900 px the one Deploy menu stands in
    for them (DeployMenu.tsx: Deploy, Schedules and Stop or resume in a list under it; below 900 px the ☰ menu lists them). The theme
