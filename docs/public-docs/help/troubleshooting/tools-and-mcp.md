@@ -250,7 +250,7 @@ After a successful user-scope probe, [retry `/mcp reconnect <name>` in full-scre
 
 <details><summary>Source</summary>
 
-Probe status and exit: `packages/cli/src/mcp-command.ts:562-600`, `packages/cli/src/chat/mcp-probe.ts:193-198`, `packages/cli/src/chat/mcp-probe.ts:248-276`.
+Probe status and exit: `packages/cli/src/mcp-command.ts:562-600`, `packages/cli/src/chat/mcp-probe.ts:193-198`, `packages/cli/src/chat/mcp-probe.ts:248-274`.
 
 </details>
 

@@ -65,7 +65,7 @@
       "packages/cli/src/cli-main.ts:1500": [{ "text": "return;", "sha": "8beaabe25ab7" }],
       "packages/cli/src/import/index.ts:1-12": [{ "text": "/**", "sha": "eae31d880e7f" }],
       "packages/cli/src/mcp-command.ts:1255-1265": [{ "text": "}", "sha": "be1c3a0050df" }],
-      "packages/cli/src/mcp-command.ts:162-248": [{ "text": "if (sub === \"add\") {", "sha": "8588aa07e70a" }],
+      "packages/cli/src/mcp-command.ts:162-248": [{ "text": "if (sub === \"add\") {", "sha": "0b7aa77d5ba6" }],
       "packages/cli/src/mcp-command.ts:562-600": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "07ec09701fbd" }],
       "packages/cli/src/mcp-command.ts:886-890": [{ "text": "}", "sha": "5f46b14638d2" }],
       "packages/cli/src/society/elastic-turn.ts:431-432": [{ "text": "// Why the last turn's FORGED_TOOL markers were refused reaches the members with the shared context.", "sha": "8cbb8d0f4b25" }],

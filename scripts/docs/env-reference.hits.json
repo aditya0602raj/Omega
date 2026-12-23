@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5134,
+    "filesScanned": 5135,
     "variables": 660,
     "documented": 527,
     "undocumented": 133,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 140,
-    "readSites": 691,
+    "readSites": 692,
     "namedSites": 858
   },
   "describedButNotFound": [
@@ -5559,7 +5559,8 @@
       ],
       "reads": [
         "packages/cli/src/update/auto-update.ts:73",
-        "packages/cli/src/update/update-command.ts:841"
+        "packages/cli/src/update/update-command.ts:841",
+        "packages/cli/src/update/update-command.ts:1018"
       ],
       "named": [],
       "literals": []
