@@ -494,7 +494,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     const env = io.env ?? process.env;
     const store = io.store ?? new OmegaConnectStore({ env });
     try {
-      return await anthropicConsoleLogin(io, store, env, valueAfter(args, "--key") ?? misplacedLoginKey(args), hasFlag(args, "--yes"));
+      return await anthropicConsoleLogin(io, store, env, valueAfter(args, "--key") ?? (await misplacedLoginKey(args, store)), hasFlag(args, "--yes"));
     } catch (error) {
       return promptInterruptedExit(io, error);
     } finally {
@@ -504,7 +504,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   }
   if (explicitVendor !== undefined || explicitMethod !== undefined) {
     const vendorFlag = `--${explicitVendor ?? "anthropic"}`;
-    const keyValue = valueAfter(args, "--key") ?? misplacedLoginKey(args);
+    const keyValue = valueAfter(args, "--key") ?? (await misplacedLoginKey(args, io.store ?? new OmegaConnectStore({ env: io.env ?? process.env })));
     const method = explicitMethod ?? (keyValue !== undefined
       ? "--api-key"
       : explicitVendor === "azure"
@@ -984,7 +984,7 @@ async function authLogin(
   }
 
   // Accept a key inline (--key <v>), else prompt for a masked paste.
-  let key = valueAfter(rest, "--key") ?? misplacedLoginKey(rest);
+  let key = valueAfter(rest, "--key") ?? (await misplacedLoginKey(rest, store));
   let again: (() => Promise<string>) | undefined;
   if (key === undefined) {
     if (io.prompt === undefined && io.isTty === false) {
@@ -1778,12 +1778,14 @@ function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthL
 }
 
 import { verifyVendorApiKey, type VendorApiKeyVerification } from "./providers/live-key-check.js";
-import { incompleteApiKeyReason, misplacedApiKey, pastedApiKey, pasteHint } from "./auth/pasted-api-key.js";
+import { incompleteApiKeyReason, keyUnlessStored, misplacedApiKey, pastedApiKey, pasteHint } from "./auth/pasted-api-key.js";
 import { LOCAL_SERVER_VENDORS, VENDOR_ARGUMENT_VALUE_FLAGS } from "./connect/vendor-argument.js";
 
-/** The key of `omega login openai sk-...`, unless the command signs in another way. */
-function misplacedLoginKey(args: readonly string[]): string | undefined {
+/** The key of `omega login openai sk-...`, unless the command signs in another way or the word could replace a stored credential by mistake. */
+async function misplacedLoginKey(args: readonly string[], store: OmegaConnectStore): Promise<string | undefined> {
   if (["--oauth", "--reuse", "--device", "--headless", "--browser", "--adc"].some((flag) => args.includes(flag))) return undefined;
   const named = resolveVendorArgument(args);
-  return misplacedApiKey(named.kind === "vendor" ? named.vendor : undefined, args, [...VENDOR_ARGUMENT_VALUE_FLAGS, "--provider", "--org", "--resource"], vendorForBackend);
+  const vendor = named.kind === "vendor" ? named.vendor : "anthropic"; // the default of `auth login`
+  const word = misplacedApiKey(named.kind === "vendor" ? vendor : undefined, args, [...VENDOR_ARGUMENT_VALUE_FLAGS, "--provider", "--org", "--resource"], vendorForBackend);
+  return await keyUnlessStored(word, async () => Object.hasOwn((await store.load()).credentials, vendor));
 }

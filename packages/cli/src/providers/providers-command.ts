@@ -273,11 +273,11 @@ async function addAccount(input: {
 
   let material: ProviderSecretMaterial;
   let authMethod: AuthMethodId;
-  if (provider.keyless === true && !input.args.includes("--key-stdin") && keyArgument(input.args) === undefined) {
+  const inline = await keyArgument(input.args, async () => (await input.store.accountsFor(provider.id)).length > 0);
+  if (provider.keyless === true && !input.args.includes("--key-stdin") && inline === undefined) {
     material = { kind: "none" };
     authMethod = "none";
   } else {
-    const inline = keyArgument(input.args);
     let raw: string | undefined;
     if (input.args.includes("--key-stdin")) {
       raw = (await (input.io.readStdin ?? readAllStdin)()).trim();
@@ -523,7 +523,7 @@ async function check(input: {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
-import { misplacedApiKey } from "../auth/pasted-api-key.js";
+import { keyUnlessStored, misplacedApiKey } from "../auth/pasted-api-key.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { closestProviderNames } from "../provider-name-refusal.js";
 import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";
@@ -541,9 +541,9 @@ function customProvidersJsonField(env: Readonly<Record<string, string | undefine
 }
 
 /** The key given with `--key`, `--api-key`, or as a word after the provider (`omega provider add openai sk-...`). */
-function keyArgument(args: readonly string[]): string | undefined {
+async function keyArgument(args: readonly string[], isStored: () => Promise<boolean>): Promise<string | undefined> {
   const apiKey = valueAfter(args, "--api-key");
-  return valueAfter(args, "--key") ?? (apiKey?.startsWith("-") === true ? undefined : apiKey) ?? misplacedApiKey(vendorForBackend(args[1]), args.slice(1), ["--endpoint", "--label"], () => undefined);
+  return valueAfter(args, "--key") ?? (apiKey?.startsWith("-") === true ? undefined : apiKey) ?? (await keyUnlessStored(misplacedApiKey(vendorForBackend(args[1]), args.slice(1), ["--endpoint", "--label"], () => undefined), isStored));
 }
 
 /** The refusal without a key, with a command that works in the shells of this system (PowerShell and cmd have no `printf`). */

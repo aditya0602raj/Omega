@@ -304,6 +304,20 @@ describe("omega provider, the way people type it", () => {
     expect((await store.list()).accounts).toEqual([]);
   });
 
+  it("add takes a word without the first letters of a key only when the provider has no account yet", async () => {
+    const words = ["aB3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF", "my_Mistral_key_file_2024_backup"] as const;
+    expect(await providersCommand(["add", "mistral", words[0]], io())).toBe(0);
+    const before = await store.list();
+    const material = await store.resolveSecret(before.accounts[0]!.id);
+    expect(material?.kind === "api-key" && material.secret.reveal()).toBe(words[0]);
+    expect(await providersCommand(["add", "mistral", words[1], "--default"], io())).toBe(1);
+    expect(err.join("")).toContain("No key supplied.");
+    expect(await store.list()).toEqual(before);
+    expect(await providersCommand(["add", "mistral", KEY], io())).toBe(0);
+    expect((await store.list()).accounts).toHaveLength(2);
+    expect(all()).not.toContain(words[0]);
+  });
+
   it.each([["ollama", "http://192.168.1.50:11434"], ["lmstudio", "--base-url", "http://localhost:1234/v1"]])("add %j %j stays an account without a key", async (...words) => {
     expect(await providersCommand(["add", ...words], io())).toBe(0);
     expect((await store.list()).accounts[0]?.authMethod).toBe("none");
