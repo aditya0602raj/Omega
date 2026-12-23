@@ -1448,13 +1448,14 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
         expect(ran).toBe(true);
       };
       for (let n = 0; n < 20; n += 1) {
+        const vault = n % 2 === 0 ? c.vault : await open(ana);
         await savedAgain(".meta.json", () =>
-          c.vault.attachRecords(c.meta.artifactRef, c.tenant, ["r3"]),
+          vault.attachRecords(c.meta.artifactRef, c.tenant, ["r3"]),
         );
         await savedAgain(".meta.json", () =>
-          c.vault.detachRecords(c.meta.artifactRef, c.tenant, ["r1"]),
+          vault.detachRecords(c.meta.artifactRef, c.tenant, ["r1"]),
         );
-        await savedAgain(".meta.json", () => c.vault.put({ ...png, recordIds: ["r1"] }));
+        await savedAgain(".meta.json", () => vault.put({ ...png, recordIds: ["r1"] }));
         await savedAgain(".blob", () => c.vault.eraseArtifact(c.meta.artifactRef, c.tenant));
         await c.vault.put({ ...png, recordIds: ["r1", "r2"] });
       }
@@ -1463,7 +1464,7 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
       if (off) expect(given).toBe(0);
       else if (ext4) expect(given).toBeGreaterThan(0);
       seam.procOff = false;
-      expect(held().sort()).toEqual([c.anas, c.bos].sort()); // no file is still open
+      expect(held().filter((at) => at !== c.anas && at !== c.bos)).toEqual([]); // no file is still open
     });
 
   it("a tenant folder is remembered only while it is held open, 64 of them in the process: where folder numbers do not last, no tenant is locked out", async () => {

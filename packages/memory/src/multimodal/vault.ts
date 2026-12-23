@@ -592,6 +592,7 @@ export class FileSystemMediaVault implements MediaVault {
       if (!create && root === undefined && isMissing(error)) return undefined;
       throw root === undefined ? error : root.namedByPath(held === undefined ? error : held.namedByPath(error));
     } finally {
+      held?.keepNumber(); // a remembered folder stays open, a file in it does not
       if (held !== knownFolders.get(key)) held?.closeSync();
       root?.closeSync();
     }

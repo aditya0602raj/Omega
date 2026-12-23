@@ -645,11 +645,12 @@ export class HeldStoreDirectory {
   /** The file {@link keepNumber} holds open. */
   private kept: number | undefined;
   /**
-   * By path on Linux: hold the file `name` open until the next call or `closeSync`. A look by path knows a file by its number, and Linux file systems give the
+   * By path on Linux: hold the file `name` open until the next call (without a name: hold none) or `closeSync`. A look by path knows a file by its number, and Linux file systems give the
    * number of a file that is gone to the next new one, so another process that saves the same name would seem to have put the old file back. A number in
-   * use is not given away. Not on Windows, where an open file can stop the rename over it; NTFS and APFS do not give a number out again.
+   * use is not given away. Not on Windows, where an open file can stop the rename over it, and not on macOS; whether a number comes back at once there was
+   * not looked at.
    */
-  private keepNumber(name?: string): number | undefined {
+  keepNumber(name?: string): number | undefined {
     const last = this.kept;
     this.kept = undefined;
     if (last !== undefined) try { closeSync(last); } catch { /* the descriptor is gone either way */ }
