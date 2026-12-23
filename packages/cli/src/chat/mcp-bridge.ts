@@ -353,19 +353,27 @@ interface McpContextLists {
 
 const NO_MCP_CONTEXT_LISTS: McpContextLists = { offered: new Set(), lost: false };
 
+// Writing to a server that has ended fails before its exit is reported. The code is the pipe's own: an error the server answers with has none.
+const MCP_STDIO_WRITE_ENDED = new Set<unknown>(["EPIPE", "ECONNRESET", "EOF", "ERR_STREAM_DESTROYED", "ERR_STREAM_WRITE_AFTER_END"]);
+
+function endedStdioServer(error: unknown): boolean {
+  return error instanceof Error
+    && ((error.message.startsWith("MCP stdio ") && isMcpTransportError(error.message)) || MCP_STDIO_WRITE_ENDED.has((error as NodeJS.ErrnoException).code));
+}
+
 /**
  * Ask which of a server's resources (or resource templates) and prompts are not empty. Many servers declare both
  * capabilities with nothing behind them, and a tool for an empty list only costs tokens. Only a declared list is
  * asked for, and a refusal counts as empty: this never rejects.
  */
-async function askMcpContextLists(client: McpClient): Promise<McpContextLists> {
+async function askMcpContextLists(client: McpClient, stdio = false): Promise<McpContextLists> {
   const offered = new Set<string>();
   let lost = false;
   const some = async (list: (() => Promise<readonly unknown[]>) | undefined): Promise<boolean> => {
     try {
       return list !== undefined && (await list.call(client)).length > 0;
     } catch (error) {
-      if (error instanceof Error && error.message.startsWith("MCP stdio ") && isMcpTransportError(error.message)) lost = true;
+      if (stdio && endedStdioServer(error)) lost = true;
       return false;
     }
   };
@@ -808,7 +816,7 @@ async function bridgeChatMcpServer(
       options.startupTimeoutMs ?? MCP_BRIDGE_STARTUP_BUDGET_MS
     );
     // Asked beside the tool list, so a server's distance is paid once.
-    const asking = askContextLists ? askMcpContextLists(client) : Promise.resolve(NO_MCP_CONTEXT_LISTS);
+    const asking = askContextLists ? askMcpContextLists(client, transport === "stdio") : Promise.resolve(NO_MCP_CONTEXT_LISTS);
     const imported = await importing.catch(async (error: unknown) => {
       if ((await mcpContextListsWithinGrace(asking)).lost && !wait.abandoned) return [];
       throw error;
