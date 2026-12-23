@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { chatCommand } from "../chat-command.js";
 import { createLiveTuiController } from "../chat/tui/live-controller.js";
 import type { TuiEventHandlers, TuiMessage } from "../chat/tui/types.js";
 import { runDoctorCommand } from "../doctor/doctor-command.js";
@@ -81,6 +82,18 @@ describe("a release setting that stops the updates of a copy from install.sh", (
     return messages.map((message) => message.text);
   };
 
+  /** What a line chat that ends at once prints. */
+  const lineChat = async (): Promise<string> => {
+    printed = "";
+    const stdin = (async function* (): AsyncIterable<string> {
+      yield "/exit";
+    })();
+    const io = { provider: quiet, memory: new InMemoryMemoryStore(), workspace: root, env };
+    const args = ["--model", "fixture", "--no-society-auto", "--no-tui"];
+    await chatCommand(args, { ...io, stdin, isTty: false });
+    return printed;
+  };
+
   it.each([
     ["a config that is not JSON", '{"chat":{},}', {}, "is not valid JSON (line 1 column 12)"],
     [
@@ -109,6 +122,7 @@ describe("a release setting that stops the updates of a copy from install.sh", (
       );
       expect(line).toContain(file);
       expect(line).toContain(mistake);
+      expect((await lineChat()).split("\n")).toContain(line);
       expect((await fullScreenMessages()).filter((text) => text.includes("updates have"))).toEqual([
         line,
       ]);
