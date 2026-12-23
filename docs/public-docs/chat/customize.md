@@ -292,7 +292,7 @@ A card that asks you something, such as an approval, takes the keys while it is 
 
 | Keys | Anywhere |
 | --- | --- |
-| `⌃Z` | suspend to the shell; `fg` resumes the TUI. Without a shell to return to, undo in the draft |
+| `⌃Z` | suspend to the shell; `fg` resumes the TUI |
 | `⌃C` | interrupt the turn · clear the draft · exit when idle (press twice) |
 | `⌃P` | command palette |
 | `⌃T` | transcript pager — full tool output · /copy · /raw |
@@ -300,6 +300,8 @@ A card that asks you something, such as an approval, takes the keys while it is 
 | `⌃A` | watch the society — per-member activity (while a society runs) |
 | `⌃,` | reasoning effort — lower (⌥, also) |
 | `⌃.` | reasoning effort — deeper (⌥. also) |
+
+Without a shell to return to, `⌃Z` undoes in the draft.
 
 <details><summary>Source</summary>
 
