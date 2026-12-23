@@ -417,7 +417,7 @@ Curiosity reacts to the first repeat, the forge hint, foraging and pressure to t
 
 <details><summary>Source</summary>
 
-Before the request (`packages/core/src/runtime.ts:5045-5282`); after the tool calls: forge adoption, embodiment, forge hints and the rot detector (`packages/core/src/runtime.ts:9377-9540`), the context review (`packages/core/src/runtime.ts:9242-9424`), then curiosity, foraging, pressure and tool skill (`packages/core/src/runtime.ts:9426-9566`). The completion check's message joins the conversation (`packages/core/src/runtime.ts:3588-3601`).
+Before the request (`packages/core/src/runtime.ts:5045-5282`); after the tool calls: forge adoption, embodiment, forge hints and the rot detector (`packages/core/src/runtime.ts:9377-9540`), the context review (`packages/core/src/runtime.ts:9627-9795`), then curiosity, foraging, pressure and tool skill (`packages/core/src/runtime.ts:9797-9937`). The completion check's message joins the conversation (`packages/core/src/runtime.ts:3641-3654`).
 
 </details>
 

@@ -6,7 +6,7 @@
  * No `@omega/core` import: the chat fast start reads this before it loads anything else.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { isatty } from "node:tty";
 import { directoryTrustAllowsRelaxations } from "./chat/directory-trust.js";
@@ -268,6 +268,38 @@ function trustCommandFor(file: string, env: NodeJS.ProcessEnv): string {
   const folder = realPathOr(foldersToTrust(file, env).at(-1) ?? path.dirname(file));
   const here = folder === realPathOr(process.cwd());
   return `\`omega permissions trust-directory trusted\`${here ? "" : ` (run it in ${folder})`}`;
+}
+/** `text` as one word of a command line. */
+function shellWord(text: string): string {
+  if (process.platform === "win32") return /^[\w@+=:,./\\-]+$/u.test(text) ? text : `"${text}"`;
+  return /^[\w@%+=:,./-]+$/u.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
+}
+/** How a chat without a terminal gets the memory of its project: opened alone, under the project's own name, or by trusting the folder. */
+export function chatMemoryWay(filePath: string, env: NodeJS.ProcessEnv = process.env): string {
+  const file = path.resolve(filePath);
+  const project = path.basename(projectFolderOf(file, env) ?? path.dirname(path.dirname(file)));
+  return `start the chat with \`--memory-store ${shellWord(shownPath(file))} --project ${shellWord(project)}\`, which opens only this memory, or with \`--trust-directory trusted\`, which trusts the whole folder`;
+}
+/** The one line about a memory whose key file other users can read: the store does not use such a key. Undefined for any other memory. */
+export function openMemoryKeyNotice(
+  filePath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  if (process.platform === "win32" || (ownField(env, "OMEGA_MEMORY_FILE_KEY") ?? "") !== "")
+    return undefined;
+  const file = path.resolve(filePath);
+  try {
+    const key = memoryKeyFile(file);
+    if (key === undefined) return undefined;
+    const info = lstatSync(key);
+    if (!info.isFile() || (info.mode & 0o077) === 0 || info.uid !== process.getuid?.())
+      return undefined;
+    if (existsSync(file) && !/^\s*\{\s*"omegaMemoryEncrypted"/u.test(readFileSync(file, "utf8")))
+      return undefined; // clear text needs no key
+    return `[omega] The memory in ${shownPath(file)} is not used, and nothing is saved in it, because other users of this computer can read its key file. Run \`chmod 600 ${shellWord(shownPath(key))}\` and start again.`;
+  } catch {
+    return undefined;
+  }
 }
 /** The one line `omega serve` says about a schedule that {@link dreamScheduleHeld} holds. */
 export function dreamScheduleNotice(

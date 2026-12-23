@@ -166,13 +166,14 @@ describe("a memory that came with a folder nobody has trusted", () => {
       expect(ownKeys()).toEqual([]); // a key that came with a project does not become the person's own
     });
 
-  it("is named by a chat without a terminal together with the flag that brings it back", async () => {
+  it("is named by a chat without a terminal together with the flags that bring it back", async () => {
     await memoryFromElsewhere();
     vi.mocked(isatty).mockReturnValueOnce(false);
     let line = "";
     await upgradeChatMemoryFile(file, process.env, (text) => (line = text));
-    expect(line).toContain("Without a terminal, start the chat with `--trust-directory trusted`.");
-    expect(line).not.toContain("--memory-store");
+    expect(line).toContain(
+      `Without a terminal, start the chat with \`--memory-store .omega/chat-memory.json --project project\`, which opens only this memory, or with \`--trust-directory trusted\`, which trusts the whole folder.`,
+    );
   });
   it("is not handed to a model by a memory server that was given no file", async () => {
     const memory = path.join(folder, ".omega", "memory.json");
@@ -433,6 +434,35 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     );
   },
 );
+describe("whether the Omega home can be written", () => {
+  /** A process of its own, with the write tried as on Windows. */
+  const tried = async (): Promise<() => boolean> => {
+    vi.resetModules();
+    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    const { ownMemoryKeysCanBeNoted } = await import("./own-memory-keys.js");
+    return () => ownMemoryKeysCanBeNoted(process.env);
+  };
+  it("is tried once, and nothing of the trial stays", async () => {
+    expect((await tried())()).toBe(true);
+    expect(readdirSync(home)).toEqual([]);
+    writeFileSync(path.join(home, "memory-keys"), "one\n");
+    expect((await tried())()).toBe(true);
+    expect(ownKeys()).toEqual(["one"]);
+    vi.stubEnv("OMEGA_HOME", path.join(home, "not", "there"));
+    expect((await tried())()).toBe(true);
+    expect(readdirSync(home)).toEqual(["memory-keys"]);
+  });
+  it("is no when the list is a folder, or a file is in the way of the home", async () => {
+    mkdirSync(path.join(home, "memory-keys"));
+    const can = await tried();
+    expect(can()).toBe(false);
+    rmSync(path.join(home, "memory-keys"), { recursive: true });
+    expect(can()).toBe(false); // not tried again
+    writeFileSync(path.join(home, "file"), "");
+    vi.stubEnv("OMEGA_HOME", path.join(home, "file"));
+    expect((await tried())()).toBe(false);
+  });
+});
 describe.skipIf(process.platform === "win32")("a key from before this release", () => {
   const updated = async (): Promise<void> => {
     await wait(30);
@@ -562,6 +592,64 @@ describe.skipIf(process.platform === "win32")("a key from before this release", 
     await createTrajectDbBridge({ workspaceRoot: folder, autoDetect: false }).recordTurn(turn);
     expect(memoryFileHold(file)).toBe("came-with-project");
     expect(ownKeys()).toEqual([]);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("a key file that other users can read", () => {
+  const told = async (named = false): Promise<string[]> => {
+    const lines: string[] = [];
+    await upgradeChatMemoryFile(file, process.env, (text) => lines.push(text), named);
+    return lines;
+  };
+  it("is named by a chat with the command that repairs it", async () => {
+    await createChatMemoryStore(file).put(note(FACT));
+    expect(await told()).toEqual([]);
+    chmodSync(`${file}.key`, 0o644);
+    const line = `The memory in .omega/chat-memory.json is not used, and nothing is saved in it, because other users of this computer can read its key file. Run \`chmod 600 .omega/chat-memory.json.key\` and start again.`;
+    expect(await told()).toEqual([line]);
+    vi.stubEnv("OMEGA_MEMORY_FILE_KEY", readFileSync(`${file}.key`, "utf8").trim());
+    expect(await told()).toEqual([]); // the file is not needed then
+    vi.stubEnv("OMEGA_MEMORY_FILE_KEY", "");
+    chmodSync(`${file}.key`, 0o600);
+    expect(await told()).toEqual([]);
+    expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
+  });
+  it("is named once by a chat that answers one question, with the same exit code", async () => {
+    await createChatMemoryStore(file).put(note(FACT));
+    const ask = async (): Promise<number> => {
+      said = "";
+      await main(["chat", "--no-tui", "--backend", "echo", "hello"]);
+      return said.split("chmod 600").length - 1;
+    };
+    expect(await ask()).toBe(0);
+    const code = process.exitCode;
+    chmodSync(`${file}.key`, 0o644);
+    expect(await ask()).toBe(1);
+    expect(process.exitCode).toBe(code);
+    expect(printed).not.toContain("chmod 600");
+  }, 60_000);
+  it("waits its turn in a folder nobody has trusted, unless the person named the memory", async () => {
+    await memoryFromElsewhere();
+    chmodSync(`${file}.key`, 0o644);
+    const [held] = await told();
+    expect(held).toContain("came with this project");
+    const [open, ...more] = await told(true);
+    expect(open).toContain("chmod 600");
+    expect(more).toEqual([]);
+  });
+  it("is named once by omega serve, omega web and omega code-worker", async () => {
+    const memory = path.join(folder, ".omega", "memory.json");
+    await createChatMemoryStore(memory).put(note(FACT));
+    chmodSync(`${memory}.key`, 0o644);
+    const count = (): number => said.split("chmod 600").length - 1;
+    expect(openMind(path.dirname(memory), false)).toBeDefined();
+    expect(count()).toBe(1);
+    const other = path.join(folder, ".omega", "other.json");
+    await memoryFromElsewhere(other);
+    chmodSync(`${other}.key`, 0o644);
+    heldServeMemory(folder, other);
+    expect(count()).toBe(2);
+    expect(said).not.toContain("It is used because you asked for it.");
   });
 });
 

@@ -105,7 +105,8 @@ describe("DX-04: doctor measures the effective user-then-project chat config", (
     { user: { chat: { backend: "openai", model: "user-model" } }, backend: "groq" }
   ])("names no file for a model the project's other backend leaves out (%j)", async ({ user, backend }) => {
     writeConfig(userPath, user);
-    writeConfig(projectPath, { backend });
+    // First-run setup wrote this project file: it leaves the model out when that is the provider's default.
+    writeConfig(projectPath, { backend, setup: { completedAt: "2026-12-01T00:00:00.000Z" } });
     const row = backendCheck();
     expect(row).toMatchObject({ status: "ok", configSources: { backend: projectPath } });
     expect(row.configSources).not.toHaveProperty("model");
@@ -114,6 +115,16 @@ describe("DX-04: doctor measures the effective user-then-project chat config", (
     const loaded = loadChatConfig(workspace, env);
     expect(loaded.backend).toBe(backend);
     expect(loaded).not.toHaveProperty("model");
+  });
+
+  it("names the user's file for a model that a hand-written project file does not name", () => {
+    writeConfig(userPath, { chat: { backend: "openai", model: "user-model" } });
+    writeConfig(projectPath, { backend: "groq" });
+    expect(loadChatConfig(workspace, env)).toMatchObject({ backend: "groq", model: "user-model" });
+    expect(backendCheck()).toMatchObject({
+      status: "ok",
+      configSources: { backend: projectPath, model: userPath }
+    });
   });
 
   it.each(["{broken-json", "[]"])("reports an invalid project file separately while diagnosing the user echo pin (%s)", (raw) => {

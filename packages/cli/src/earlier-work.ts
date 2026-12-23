@@ -4,7 +4,15 @@
  *
  * No `@omega/core` import: the chat fast start loads this before anything else.
  */
-import { closeSync, fstatSync, openSync, readSync, readdirSync, realpathSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readSync,
+  readdirSync,
+  realpathSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { connectBaseHomeDir } from "./connect/store.js";
@@ -51,8 +59,10 @@ function recordFiles(home: string): readonly string[] {
     ];
   });
 }
+/** The open of a named pipe would wait for a writer; with this it returns, and a pipe is no file to read. */
+const WITHOUT_WAITING = process.platform === "win32" ? 0 : constants.O_NONBLOCK;
 function startOf(file: string): string {
-  const open = openSync(file, "r");
+  const open = openSync(file, constants.O_RDONLY | WITHOUT_WAITING);
   try {
     const info = fstatSync(open);
     if (!info.isFile()) return "";
@@ -64,6 +74,10 @@ function startOf(file: string): string {
 }
 /** Whether a line from before `end` names one of `folders`. Lines are only ever added, so the first later one ends the search. */
 function namesFolder(text: string, folders: ReadonlySet<string>, end: number): boolean {
+  // Most files do not name the folder at all, and that is known without reading each line.
+  const asWritten = sameName(text);
+  if (![...folders].some((folder) => asWritten.includes(sameName(JSON.stringify(folder)))))
+    return false;
   for (const line of text.split("\n")) {
     let entry: unknown;
     try {

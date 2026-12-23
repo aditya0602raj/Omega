@@ -351,13 +351,13 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:540-544`, `packages/cli/src/auth-command.ts:1269-1270`, `packages/cli/src/auth-command.ts:1474-1478`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:601-605`, `packages/cli/src/auth-command.ts:1344-1345`, `packages/cli/src/auth-command.ts:1550-1554`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
         expect: 2,
         says: "Unsupported vendor 'opneai'.",
-        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:193-197`, `packages/cli/src/connect/setup-provider-flag.ts:79`)."
+        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:194-198`, `packages/cli/src/connect/setup-provider-flag.ts:79`)."
       },
       {
         args: ["setup", "--provider", "openai"],
@@ -399,7 +399,7 @@ export const SECTIONS = [
         args: ["chat", "--backend", "opneai", "hello"],
         expect: 2,
         says: 'Omega can\'t chat yet: no backend named "opneai"',
-        note: "A prompt given as an argument prints its one-turn card, which names the closest backend, and exits 2 (`packages/cli/src/chat-command/startup.ts:130-138`)."
+        note: "A prompt given as an argument prints its one-turn card, which names the closest backend, and exits 2 (`packages/cli/src/chat-command/startup.ts:136-144`)."
       }
     ]
   },

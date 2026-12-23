@@ -23,6 +23,9 @@ import {
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 /**
  * The REAL TUI chat assembly (tools, status organs, autonomy lanes, browser, organs, prompt) with a

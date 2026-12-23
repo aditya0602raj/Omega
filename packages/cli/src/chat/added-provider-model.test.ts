@@ -187,12 +187,7 @@ describe("--model names a provider the user added", () => {
   });
 
   it.each([
-    [
-      "together",
-      "TOGETHER_API_KEY",
-      "one in its catalog",
-      "meta-llama/Meta-Llama-3-8B-Instruct-Lite",
-    ],
+    ["groq", "GROQ_API_KEY", "one in its catalog", "meta-llama/llama-prompt-guard-2-86m"],
     ["together", "TOGETHER_API_KEY", "one models.json files under it", "meta-llama/house-build"],
     ["deepinfra", "DEEPINFRA_API_KEY", "its default, with no catalog", undefined],
   ] as const)("a saved %s (%s) keeps a model it lists: %s", async (vendor, key, _which, listed) => {
@@ -439,7 +434,7 @@ describe("a launch that names no backend and no model, when providers were added
     });
   });
 
-  it("a key stored with omega login is still named first", async () => {
+  it("a key stored with omega login is used, and the added providers are not", async () => {
     await profileConnectStore(env).setCredential({
       vendor: "groq",
       authMode: "apiKey",
@@ -447,7 +442,7 @@ describe("a launch that names no backend and no model, when providers were added
       source: "manual",
     });
     const started = await start(["--json"]);
-    if (started.ok) throw new Error("expected a refusal");
-    expect(started.context.guidance?.detail).toContain("Run `omega chat --backend groq`");
+    if (!started.ok) throw new Error(started.actionable.summary);
+    expect(started.runtime.model).toBe(VENDOR_PROFILES.groq.defaultModel);
   });
 });

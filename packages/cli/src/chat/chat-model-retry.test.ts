@@ -257,6 +257,7 @@ function world(name: VendorName, replies: readonly Reply[], more: NodeJS.Process
   };
   const fullScreen = async (args: readonly string[]) => {
     const messages: string[] = [];
+    const labels: string[] = [];
     let live = "";
     let busy = false;
     const handlers: TuiEventHandlers = {
@@ -273,6 +274,7 @@ function world(name: VendorName, replies: readonly Reply[], more: NodeJS.Process
       onThinking: () => {},
       onStatus: (status) => {
         if (status.busy !== undefined) busy = status.busy;
+        if (status.statusLabel !== undefined) labels.push(status.statusLabel);
       },
       onApproval: () => {},
       onModelOptions: () => {},
@@ -289,7 +291,7 @@ function world(name: VendorName, replies: readonly Reply[], more: NodeJS.Process
     controller.submit("hello");
     await vi.waitFor(() => expect(busy).toBe(true), { timeout: 10_000 });
     await vi.waitFor(() => expect(busy).toBe(false), { timeout: 40_000 });
-    return { code: 0, out: messages.join("\n") };
+    return { code: 0, out: messages.join("\n"), labels };
   };
   /** One run of an agent on the provider `omega run` and the other commands with `--backend` resolve. */
   const command = async (args: readonly string[]) => {
@@ -440,7 +442,7 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
   it("when every answer breaks off, the longest part is kept", async () => {
     const chat = world("openrouter", ["drop after more text", "drop after text", "whole"]);
     const { code } = await chat.line(["--max-retries", "1"], ["hello\n", "continue\n"]);
-    expect(code).toBe(1);
+    expect(code).toBe(0); // "continue" was answered
     expect(chat.sent()).toBe(3);
     expect(chat.lastBody()).toContain(PART + MORE);
   });
@@ -512,10 +514,10 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
       });
   for (const vendor of VENDOR_NAMES)
     for (const status of [429, 500, 503] as const)
-      it(`${vendor}, full screen: ${status} waits at least half of 0.5, 1 and 2 seconds, so that a short outage passes`, async () => {
+      it(`${vendor}, full screen: ${status} waits long enough each time for an outage of 2 seconds to pass`, async () => {
         // The lowest wait there is, and the highest. A 503 has a fixed half of its own.
         for (const [random, share] of [
-          [0, status === 503 ? 0.75 : 0.5],
+          [0, status === 503 ? 0.8 : 0.6],
           [1 - Number.EPSILON, 1],
         ] as const) {
           vi.spyOn(Math, "random").mockReturnValue(random);
@@ -523,6 +525,7 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
           await chat.fullScreen([]);
           vi.restoreAllMocks();
           expect(chat.sent()).toBe(4);
+          expect(chat.sentAt[3]! - chat.sentAt[0]!).toBeGreaterThan(2_050);
           for (const [index, step] of [500, 1_000, 2_000].entries()) {
             const waited = chat.sentAt[index + 1]! - chat.sentAt[index]!;
             // A timer may fire a moment early, and the machine may be busy.
@@ -540,6 +543,17 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
       expect(second - first).toBeLessThan(1_500);
       // At least 2 s; a timer may fire a moment early.
       expect(third - second).toBeGreaterThan(1_950);
+    });
+  for (const vendor of VENDOR_NAMES)
+    it(`${vendor}, full screen: says during each wait that it tries again, and not after it`, async () => {
+      const { out, labels } = await world(vendor, ["reset", "reset", "whole"]).fullScreen([]);
+      expect(out).toContain(WHOLE);
+      const waits = labels.filter((label) => label.includes("reconnecting"));
+      expect(waits).toEqual([
+        expect.stringContaining("reconnecting 1/3"),
+        expect.stringContaining("reconnecting 2/3"),
+      ]);
+      expect(labels.at(-1)).not.toContain("reconnecting");
     });
   for (const reply of ["drop after headers", "drop after start"] as const)
     for (const vendor of VENDOR_NAMES)
@@ -623,6 +637,18 @@ describe("an account without credit is asked once, and the chat says so at once"
         expect(chat.sent()).toBe(1);
       });
     }
+  for (const surface of ["line mode", "full screen"] as const)
+    it(`${surface}: --retry-window waits for a rate limit, not for credit`, async () => {
+      const args = ["--max-retries", "1", "--retry-window", "60"];
+      const ask = (chat: ReturnType<typeof world>) =>
+        surface === "line mode" ? chat.line(args) : chat.fullScreen(args);
+      const spent = world("openrouter", [NO_CREDIT["no quota"]!, "whole"]);
+      await ask(spent);
+      expect(spent.sent()).toBe(1);
+      const limited = world("openrouter", [429, 429, 429, "whole"]);
+      expect((await ask(limited)).out).toContain(WHOLE);
+      expect(limited.sent()).toBe(4);
+    });
   it("the fallback model is asked at once", async () => {
     const chat = world("anthropic", [NO_CREDIT["a low balance"]!]);
     chat.env.OPENROUTER_API_KEY = ["stand", "in", "key"].join("-");

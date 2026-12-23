@@ -279,8 +279,11 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
       const controller = scriptedController(listedTwice);
       const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} onboarding columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("how do you want to start?"));
-      stdin.write("/model openai/gpt-5.6-terra");
-      await settle();
+      // Key by key: a long word that arrives in one piece may be a key, and the start card leaves it out.
+      for (const key of "/model openai/gpt-5.6-terra") {
+        stdin.write(key);
+        await settle();
+      }
       stdin.write("\r");
       await saveKey(stdin, lastFrame);
       await vi.waitFor(() => expect(controller.completeOnboarding).toHaveBeenCalledWith("openai", "gpt-5.6-terra"));

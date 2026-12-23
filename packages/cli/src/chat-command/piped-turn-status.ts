@@ -13,7 +13,8 @@ export function failedPipedTurnsLine(failed: readonly number[], turns: number): 
     return `omega chat: ${failed.length} of ${turns} turns failed, the first ones are ${failed.slice(0, NAMED).join(", ")}.\n`;
   }
   const last = failed.at(-1)!;
-  const names = failed.length === 1 ? `turn ${last}` : `turns ${failed.slice(0, -1).join(", ")} and ${last}`;
+  const names =
+    failed.length === 1 ? `turn ${last}` : `turns ${failed.slice(0, -1).join(", ")} and ${last}`;
   return `omega chat: ${names} of ${turns} failed.\n`;
 }
 
@@ -21,6 +22,10 @@ export function failedPipedTurnsLine(failed: readonly number[], turns: number): 
  * Do the failed turns of piped input make the command exit 1? With `--json`, any of them does. In plain text only when no
  * turn was answered. Apart from this, a plain session exits 1 when its last turn failed and no `/exit` followed.
  */
-export function pipedTurnsFailTheCommand(input: { readonly failed: number; readonly answered: number; readonly json: boolean }): boolean {
+export function pipedTurnsFailTheCommand(input: {
+  readonly failed: number;
+  readonly answered: number;
+  readonly json: boolean;
+}): boolean {
   return input.failed > 0 && (input.json || input.answered === 0);
 }

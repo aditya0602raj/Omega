@@ -80,7 +80,8 @@ describe("an account without credit or quota", () => {
     expect(isTransientChatError(refused(429, body))).toBe(true);
   });
 
-  it("is asked again inside --retry-window, which waits for the account on request", () => {
-    expect(isTransientChatErrorForRetryWindow(refused(429, error("No quota", "insufficient_quota")))).toBe(true);
+  it("is not asked again inside --retry-window either", () => {
+    expect(isTransientChatErrorForRetryWindow(refused(429, error("No quota", "insufficient_quota")))).toBe(false);
+    expect(isTransientChatErrorForRetryWindow(refused(429, error("Rate limit reached", "rate_limit_exceeded")))).toBe(true);
   });
 });

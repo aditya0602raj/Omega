@@ -14,8 +14,6 @@ import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.j
 import { terminalQuietBefore } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 import { splitPickerChunk } from "../picker-input.js";
-import { terminalQuietBefore } from "../terminal-input-guard.js";
-import { TYPING_PAUSE_MS } from "../typing-pause.js";
 
 /** The guided-path onboarding steps, in order. */
 export const WIZARD_STEPS = ["welcome", "login", "model", "connectors", "index", "ready"] as const;
@@ -499,7 +497,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
   const initialLocalConfiguredRef = useRef(options.some((o) => o.configured && o.via === "local"));
   const quickPick = resolveQuickStartPick(options, session, initialLocalConfiguredRef.current);
   const asyncLocalDetected = quickPick === undefined
-    ? options.find((o) => o.configured && o.via === "local")
+    ? options.find((o) => o.configured && o.via === "local" && o.vendor !== "echo")
     : undefined;
   // The first row may change while it is read: a login finished in another window makes it "quick setup".
   const firstRow = quickPick === undefined ? undefined : `${quickPick.option.vendor} ${quickPick.modelId}`;
@@ -528,6 +526,17 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     // draft the wizard has been keeping for the composer; they are never wizard actions. Preserve
     // the typing barrier so erasing cannot turn a sentence into an accidental setup decision.
     if ((key.backspace === true || key.delete === true) && key.meta !== true) {
+      // Keys this screen took as its own are not in the message box yet: take the last one back here.
+      if ((current.held ?? "") !== "" || current.digit !== undefined) {
+        setState({
+          ...current,
+          held: current.held?.slice(0, -1),
+          digit: undefined,
+          pending: undefined,
+          ...(current.digit !== undefined ? { modeSel: ownRow(current) } : {})
+        });
+        return;
+      }
       // Erase the same character the composer drops, so Enter never sends text the user removed.
       setState({ ...current, strayLine: Array.from(current.strayLine ?? "").slice(0, -1).join("") });
       onStrayErase?.();

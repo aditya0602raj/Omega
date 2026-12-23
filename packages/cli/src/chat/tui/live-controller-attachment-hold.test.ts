@@ -24,6 +24,9 @@ import {
 } from "../session-save-fixture.test-helper.js";
 import { lastBusyFrame } from "./settle-fixture.test-helper.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 class RecordingProvider implements ModelProvider {
   readonly id = "fixture";

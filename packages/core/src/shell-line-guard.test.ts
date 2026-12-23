@@ -120,6 +120,18 @@ describe("shell-line guard — a denylisted program anywhere in the line is refu
     expect(inspection.refusal, text).toContain(`Sandbox command is denied by policy: ${program}`);
   });
 
+  it.each([
+    [`trap "" TERM; sleep 1`, 0],
+    ["trap '' TERM INT; sleep 1", 0],
+    [`(trap -- "" HUP; exec sleep 1) & sleep 2`, 0],
+    ["trap 'echo bye' EXIT; sleep 1", 1],
+    [`trap "$HANDLER" EXIT; sleep 1`, 1]
+  ])("%s: only a trap that runs something later is reported", async (text, reports) => {
+    const inspection = await line(text);
+    expect(inspection.refusal).toBeUndefined();
+    expect(inspection.unresolved.filter(({ detail }) => detail === "trap runs a command line later")).toHaveLength(reports);
+  });
+
   it("names find -delete as the rm it is", async () => {
     expect((await line("find . -delete")).refusal).toBe("Sandbox command is denied by policy: rm (find -delete)");
   });

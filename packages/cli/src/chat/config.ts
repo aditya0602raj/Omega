@@ -776,12 +776,12 @@ function chatSection(raw: Record<string, unknown>): Record<string, unknown> {
 export function removeSavedOldDefault(saved: NonNullable<ChatConfig["savedOldDefault"]>): boolean {
   try {
     return withChatConfigFileLock(saved.file, () => {
-      const raw = readJsonFileSafely(saved.file);
+      const file = realpathSync(saved.file); // a link to the person's own settings stays a link
+      const raw = readJsonFileSafely(file);
       if (raw === undefined || Array.isArray(raw)) return false;
       const target = chatSection(raw);
       if (!Object.hasOwn(target, "model") || typeof target.model !== "string" || target.model.trim() !== saved.model) return false;
       delete target.model;
-      const file = realpathSync(saved.file); // a link to the person's own settings stays a link
       const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
       writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
       renameSync(tmp, file);
@@ -837,10 +837,10 @@ export function readChatConfigScopes(
   const projectFile = projectChatConfigPath(workspaceRoot);
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
-  const { config: user, diagnostics: userModel } = withoutOverlongModel(noteSavedOldDefault(pickChatConfig(userRead.raw), userFile), userRead.raw, "user", userFile);
-  const projectPicked = pickChatConfig(projectRead.raw);
-  const { config: projectAsRead, diagnostics: projectModel } = withoutOverlongModel(
-    noteSavedOldDefault(projectPicked, projectFile, () => firstRunSetupWroteModel(workspaceRoot, projectPicked, projectRead.raw)), projectRead.raw, "project", projectFile);
+  const { config: userPicked, diagnostics: userModel } = withoutOverlongModel(pickChatConfig(userRead.raw), userRead.raw, "user", userFile);
+  const user = noteSavedOldDefault(userPicked, userFile);
+  const { config: projectPicked, diagnostics: projectModel } = withoutOverlongModel(pickChatConfig(projectRead.raw), projectRead.raw, "project", projectFile);
+  const projectAsRead = noteSavedOldDefault(projectPicked, projectFile, () => firstRunSetupWroteModel(workspaceRoot, projectPicked, projectRead.raw));
   // The repo's own config text reaches the prompt, and its run settings apply, only in a trusted directory: outside one they
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
@@ -1323,9 +1323,9 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
  * Surgically persist just the chosen provider/model into the project chat config (preserving every other
  * field). This is what makes the onboarding model pick "stick": on the next launch `mergeConfigIntoArgs`
  * re-injects `--backend`/`--model`, so the next session runs on the chosen provider — the execute-not-
- * inspect contract for the wizard.
+ * inspect contract for the wizard. With `named` false the person chose only the provider: its default is not saved.
  */
-export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string): void {
+export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string, named = true): void {
   const file = projectChatConfigPath(workspaceRoot);
   withChatConfigFileLock(file, () => {
     const raw = readChatConfigFileForWrite(file);
@@ -1334,7 +1334,9 @@ export function setProjectChatModelChoice(workspaceRoot: string, backend: string
       ? raw.chat as Record<string, unknown>
       : raw;
     target.backend = backend;
-    target.model = model;
+    if (named) target.model = model;
+    else if (oldDefaultModel(backend, model) !== undefined) delete target.model; // used because the provider refused the default
+    else setModelUnlessDefault(target, backend, model);
     writeChatConfigFileAtomicallyWhileLocked(file, raw);
     // W3-09 — attribute the provider/model pick in the config history (fail-soft, only if changed).
     recordConfigWrite(workspaceRoot, { before, after: { ...before, backend, model }, actor: "model-pick" });

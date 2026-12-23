@@ -21,6 +21,9 @@ import {
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const SKEPTIC_ID = "chat-model-skeptic-verifier";
 const FLAW = "the new line in notes.txt is never exercised by a test.";
@@ -142,7 +145,7 @@ async function startTurn(provider: RefutingSkepticProvider, prompt: string) {
       provider,
       memory: new InMemoryMemoryStore(),
       workspace: workspaceRoot,
-      env: { OMEGA_SOURCE_DIVERSITY_GATE: "0", OMEGA_ANSWER_CONTRACT_AUDIT: "0" },
+      env: { OMEGA_HOME: process.env.OMEGA_HOME, OMEGA_SOURCE_DIVERSITY_GATE: "0", OMEGA_ANSWER_CONTRACT_AUDIT: "0" },
     },
     args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
     workspaceRoot,
