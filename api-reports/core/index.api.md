@@ -46376,6 +46376,9 @@ export const LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS = 900000;
 export function longContextReorder(docs: Doc[]): Doc[];
 
 // @public
+export function lookupSpelling(absolute: string, opened?: readonly string[]): string | undefined;
+
+// @public
 export class LoopbackRealtimeTransport extends ChannelBackedTransport {
     constructor(channel: RealtimeDuplexChannel);
     // (undocumented)
@@ -54569,6 +54572,9 @@ export interface NamedTeamToolsOptions {
 }
 
 // @public
+export function namesShare(word: string): boolean;
+
+// @public
 export const NATIVE_PROTOCOL_VENDOR_INFO: readonly NativeProtocolVendorInfo[];
 
 // @public
@@ -55002,7 +55008,7 @@ export function normalizeOmegaDurableTaskJournalRecord(input: OmegaDurableTaskJo
 export function normalizeOpenAIBaseUrl(baseUrl: string): string;
 
 // @public
-export function normalizePathForContainment(value: string, platform?: NodeJS.Platform): string;
+export function normalizePathForContainment(value: string, platform?: NodeJS.Platform, opened?: readonly string[]): string;
 
 // @public (undocumented)
 export function normalizePersistedAppProofBundleRecord(value: unknown): unknown;

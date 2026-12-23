@@ -35,7 +35,7 @@
       "packages/core/src/sandbox-shell-confinement.ts:823-830": [{ "text": "export function sandboxShellConfinementUnavailableError(", "sha": "e3c9fbe27bfa" }],
       "packages/core/src/sandbox.ts:1-58": [{ "text": "/**", "sha": "8465197a3920" }],
       "packages/core/src/sandbox.ts:1084": [{ "text": "* disagree with the sandbox. Violations found here are not reported to `onViolation`: nothing ran.", "sha": "2e06157fa984" }],
-      "packages/core/src/sandbox.ts:1095-1160": [{ "text": "/**", "sha": "a084c1ac8ce9" }],
+      "packages/core/src/sandbox.ts:1095-1160": [{ "text": "/**", "sha": "a5c7fa496f33" }],
       "packages/core/src/sandbox.ts:1527-1816": [{ "text": "}", "sha": "c641e1017a6d" }],
       "packages/core/src/sandbox.ts:1818-1859": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "58c4297e3c90" }],
       "packages/core/src/sandbox.ts:1875-1903": [{ "text": "if (!this.antiLeak) {", "sha": "5a05a36493d5" }],
