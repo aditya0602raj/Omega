@@ -231,7 +231,7 @@ import {
   type ChatSlashContext
 } from "./chat/slash-command-composition.js";
 import {
-  resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
+  DEFAULT_CHAT_MAX_RETRIES, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -975,7 +975,7 @@ async function runChatCommand(
   });
   const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider; const metered = modelCalls.wrapProvider(nextProvider); // a society's retry goes around the meter: each attempt is counted
-    return createChatReasoningEffortProvider(withLineModelRetry(metered, resolveExplicitMaxRetries(cfgArgs), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}) }), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveExplicitMaxRetries(cfgArgs)),
+    return createChatReasoningEffortProvider(withLineModelRetry(metered, resolveExplicitMaxRetries(cfgArgs) ?? (valueAfter(cfgArgs, "--backend") === "bedrock" ? DEFAULT_CHAT_MAX_RETRIES : undefined), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}) }), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveExplicitMaxRetries(cfgArgs)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
