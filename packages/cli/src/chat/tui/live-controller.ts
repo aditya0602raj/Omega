@@ -7026,7 +7026,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           },
           confirm: async (request: ChatConfirmRequest) => {
             const owner = request.signal ?? commandScopes.current()?.signal ?? (modelTurnActive ? abort?.signal : undefined);
-            const decision = await controlPrompts.run(owner, (signal) => new Promise<boolean>((resolve) => {
+            const shellsOutlive = options.headless !== true && outlivesItsTurn(commandScopes.current() !== undefined); const decision = await controlPrompts.run(owner, (signal) => new Promise<boolean>((resolve) => {
               approvalSeq += 1;
               const id = `appr-${approvalSeq}`;
               const approvalOpenedAt = Date.now();
@@ -7119,7 +7119,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 risk: String(request.risk),
                 ...(request.factor !== undefined ? { factor: request.factor } : {}),
                 // F3/F4 — what the card is about and its reviewable body (an edit's diff).
-                ...(request.kind !== undefined ? { kind: request.kind } : {}), ...(request.backgroundLimitMs !== undefined ? { background: backgroundShellLine(request.backgroundLimitMs, options.headless !== true && request.origin === undefined) } : {}),
+                ...(request.kind !== undefined ? { kind: request.kind } : {}), ...(request.backgroundLimitMs !== undefined ? { background: backgroundShellLine(request.backgroundLimitMs, shellsOutlive && request.origin === undefined) } : {}),
                 ...(request.refusalReason !== undefined ? { detail: request.refusalReason }
                   : request.detail !== undefined ? { detail: request.detail } : {}),
                 // Where the edit lands, as the gate resolved it — the only input that can open an edit
@@ -8859,8 +8859,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...disabledMcpToolOffers,
             ...mcpBridgeToolOutages(liveMcpDiagnostics()).flatMap(({ withheldTools }) => withheldTools)
               .filter((name) => dispatchAgent.tools?.includes(name))
-          ];
-          const output = await omega.app.controller.run(
+          ]; const runTurn: typeof omega.app.controller.run = (...given) => asChatTurn(() => omega.app.controller.run(...given));
+          const output = await runTurn(
             dispatchAgent,
             input,
             {
@@ -15635,7 +15635,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
 // SOC-S2: the per-member token line of a society recap. Imported at the end so the lines the docs cite keep their numbers.
 import { withSocietyUsageRecap } from "../../society/society-usage-ledger.js";
-import { createChatShellJobs } from "./session-shell-jobs.js"; import { backgroundShellLine } from "../background-shell-approval.js";
+import { createChatShellJobs } from "./session-shell-jobs.js"; import { asChatTurn, backgroundShellLine, outlivesItsTurn } from "../background-shell-approval.js";
 
 // NT03: capture the registry API at module load. No local latch, message, or reset path.
 const assertControllerHeldAdmission = heldValueRegistry.assertHeldSecretAdmission;

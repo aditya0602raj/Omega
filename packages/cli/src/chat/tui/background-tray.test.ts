@@ -56,6 +56,11 @@ describe("a background shell in the tray", () => {
     expect(view([[shell({ status: "failed", ended: "exit 1" })]])).toBeUndefined();
   });
 
+  it("does not say that one the user stopped has failed", () => {
+    const row = view([[shell({ reportsEnd: true })], [shell({ status: "failed", ended: "stopped", reportsEnd: true })]]);
+    expect(row).toMatchObject({ text: "npm run dev", time: "stopped after 5s" });
+  });
+
   it("says that one that ended well is done, but not about one it never saw running", () => {
     const done = shell({ status: "done", reportsEnd: true });
     expect(view([[shell({ reportsEnd: true })], [done]])).toMatchObject({ glyph: "✓", time: "done after 5s" });

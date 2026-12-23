@@ -224,6 +224,21 @@ describe("background shell jobs in the full-screen chat", () => {
     expect(await card(false, {})).toBeUndefined();
   }, 60_000);
 
+  it("the approval card of a delegated run does not promise that the command goes on after it", async () => {
+    const { controller, provider, cards } = await chat();
+    const command = `echo x > ${path.join(workspace, "delegated.txt")}`;
+    provider.calls.push({ name: "shell", arguments: { command, background: true } });
+    controller.dispatchSlash!("/delegate coder start it");
+    await vi.waitFor(
+      () => {
+        expect(cards.map((shown) => shown.background).filter(Boolean)).toEqual([
+          "runs in the background · for up to 30 minutes, and ends with its turn",
+        ]);
+      },
+      { timeout: 20_000 },
+    );
+  }, 60_000);
+
   it("Esc stops the turn's own command and leaves a job with the same command line running", async () => {
     const { controller, provider, startJob, rows } = await chat();
     const job = await startJob("same", "while :; do sleep 1; done");

@@ -2,6 +2,7 @@
  * What an approval card says about a `shell` call with `background: true`: that the command runs in the background, for
  * how long at most, and whether it can go on after the turn. The card approves that too, not only the command line.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { builtInToolCallName, type ToolApprovalRequest } from "@omega/core";
 import { ownField } from "../own-fields.js";
 
@@ -38,6 +39,21 @@ function atMost(ms: number): string {
   const [size, name] = units.find(([unit]) => ms % unit === 0) ?? ([1_000, "second"] as const);
   const count = Math.ceil(ms / size);
   return `${count} ${name}${count === 1 ? "" : "s"}`;
+}
+
+const chatTurn = new AsyncLocalStorage<true>();
+
+/** Marks what `run` asks as asked by a turn of the chat itself, also when a slash command started that turn. */
+export function asChatTurn<T>(run: () => T): T {
+  return chatTurn.run(true, run);
+}
+
+/**
+ * Whether the background commands of whoever asks can go on after it. Only a run that a slash command makes itself
+ * (`/delegate`) keeps them to itself; without a sign of one, the card names the longer time.
+ */
+export function outlivesItsTurn(insideCommand: boolean): boolean {
+  return chatTurn.getStore() === true || !insideCommand;
 }
 
 /** The card's line. `outlivesTurn`: the full-screen chat's own turn, whose background commands belong to the chat. */
