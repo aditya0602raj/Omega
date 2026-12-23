@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import {
   createBackgroundLaneSlashCommands,
   createFollowLineBuffer,
@@ -873,6 +874,35 @@ describe("/merge-task from a subfolder workspace", () => {
 });
 
 describe("/task --follow", () => {
+  it("hides a saved value that arrives in two pieces, and shows the end of the text", async () => {
+    const saved = "Fixture3Lane7Value2Saved";
+    registerHeldSecretValues([saved]);
+    for (const own of [true, false]) {
+      const out = capture();
+      const streamed: string[] = [];
+      const commands = createBackgroundLaneSlashCommands<BackgroundLaneSlashContext>({
+        io: { stdout: out.stdout },
+        json: false,
+        getBackgroundTasks: () => [],
+        waitForRunningBackgroundTasks: async () => undefined,
+        startBackgroundTask: async () => undefined,
+        resumeBackgroundTask: async () => "",
+        cancelBackgroundTask: async () => "",
+        routeMergeTask: () => ({ id: "bg-1" }),
+        followBackgroundTask: async (_id, onOutput) => {
+          onOutput(`it is ${saved.slice(0, 9)}`);
+          onOutput(`${saved.slice(9)} and then Fix`);
+          return { ok: true, id: "bg-1", status: "done" };
+        },
+        ...(own ? { onFollowOutput: (text: string) => streamed.push(text) } : {}),
+      });
+      await commands
+        .find((command) => command.name === "/task")!
+        .run("/task bg-1 --follow", { pendingTurnInput: undefined });
+      expect(own ? streamed.join("") : out.text()).toContain("it is [redacted] and then Fix");
+    }
+  });
+
   it("streams lane output and returns a settled receipt", async () => {
     const out = capture();
     const ctx: BackgroundLaneSlashContext = { pendingTurnInput: undefined };

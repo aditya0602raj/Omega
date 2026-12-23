@@ -154,7 +154,7 @@ describe("live session credential invalidation, redaction, and logout hardening"
     const tail = sanitizer.flush();
     const combined = `${part1}${part2}${tail}`;
     expect(combined).not.toContain(unusualKey);
-    expect(combined).toContain("[redacted-key]");
+    expect(combined).toContain("[redacted]");
     expect(combined).toContain("ok.");
 
     // Pasted key registered mid-session stays masked in live output even before disk reload.

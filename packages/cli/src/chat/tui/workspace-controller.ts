@@ -3,7 +3,7 @@ import type { JsonObject } from "@omega/core";
 import { SseDecoder } from "../../permission-watch.js";
 import type { ChatSessionSummary, ChatSessionUsageSummary } from "../session-controls.js";
 import { hasHiddenApprovalText, sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
-import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../approval-visible-text.js";
+import { drawnApprovalSource, hasUnseenText } from "../approval-visible-text.js";
 import type { TuiEvent } from "./state.js";
 import type {
   ChatTuiController,
@@ -275,11 +275,11 @@ function sanitizeWorkspaceTuiEvent(event: TuiEvent): TuiEvent {
             || hasHiddenApprovalText(event.request.takeover?.loginUrl, true)
             || [event.request.command, event.request.executionTarget, event.request.detail].some((text) => text !== undefined && hasUnseenText(text))
             ? { hasHiddenControlCharacters: true } : {}),
-          command: terminalSafeSingleLine(drawnApprovalText(sanitizeApprovalText(event.request.command))),
+          command: terminalSafeSingleLine(drawnApprovalSource(event.request.command)),
           risk: terminalSafeSingleLine(event.request.risk),
-          ...(event.request.executionTarget !== undefined ? { executionTarget: terminalSafeSingleLine(drawnApprovalText(sanitizeApprovalText(event.request.executionTarget))) } : {}),
+          ...(event.request.executionTarget !== undefined ? { executionTarget: terminalSafeSingleLine(drawnApprovalSource(event.request.executionTarget)) } : {}),
           ...(event.request.factor !== undefined ? { factor: terminalSafeSingleLine(event.request.factor) } : {}),
-          ...(event.request.detail !== undefined ? { detail: sanitizeDaemonTerminalText(drawnApprovalText(sanitizeApprovalText(event.request.detail))) } : {}),
+          ...(event.request.detail !== undefined ? { detail: sanitizeDaemonTerminalText(drawnApprovalSource(event.request.detail)) } : {}),
           ...(event.request.kind !== undefined ? { kind: terminalSafeSingleLine(event.request.kind) } : {}),
           ...(event.request.requestedAt !== undefined ? { requestedAt: terminalSafeSingleLine(event.request.requestedAt) } : {})
         }

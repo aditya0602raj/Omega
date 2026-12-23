@@ -269,7 +269,7 @@ import {
   turnMadeProgress,
   usageTokenCount
 } from "./chat/stream-records.js";
-import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
+import { failedTurnMessage, oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
 import { savedSessionRoute, sessionRouteChangeNote, trackSessionRoute } from "./chat/session-route.js";
 import { withCaveatsForModel } from "./chat/answer-caveat.js";
 import { canSaveSubmittedMessage, resumeHint, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
@@ -724,7 +724,7 @@ async function runChatCommand(
   const tuiCode = (await import("./chat-command/unknown-backend-refusal.js")).refuseUnknownChatBackend(args, io) ?? await maybeRunChatTui(args, io); // exit 2 for an unknown backend
   if (tuiCode !== undefined) {
     return tuiCode;
-  }
+  } rememberSavedValues(io.env ?? process.env);
 
   // The trust question comes before the session reads anything from the directory (its config, instruction files,
   // agents and skills). `--trust-directory trusted|reduced` answers it in advance; otherwise a person at a terminal is
@@ -3218,7 +3218,7 @@ async function runChatCommand(
         emitHardBudgetStop(hardBudgetHit);
         break;
       }
-      const message = runError instanceof Error ? runError.message : String(runError);
+      const message = failedTurnMessage(runError);
       atifRecorder?.endTurn({ status: "failed", error: message });
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
@@ -3784,13 +3784,13 @@ async function runChatCommand(
     // After a signal the interrupted record is the terminal one; a throwing finish keeps the original error.
     // A provisional stream belongs to no model turn: a slash command's error writes no run for it.
     if (!stopping && !eventStreamProvisional) {
-      try { eventStream?.finish("failed", undefined, error instanceof Error ? error.message : String(error)); } catch { /* keep the original error */ }
+      try { eventStream?.finish("failed", undefined, failedTurnMessage(error)); } catch { /* keep the original error */ }
     }
     // A legacy JSON turn whose error escaped the loop has no record: it gets the failure record a failed run writes.
     const pending = legacyTurnAwaitingRecord;
     legacyTurnAwaitingRecord = undefined;
     if (pending !== undefined) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = failedTurnMessage(error);
       try {
         renderFailedTurnOutput({ io: legacyRecordIo, json: true, turn: pending.turn, line: pending.line, sessionId: pending.sessionId, message, ...(initiator !== undefined ? { initiator } : {}), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, pending.sessionId, sessionRecord.id) } : {}) });
       } catch { /* keep the original error */ }
@@ -4117,3 +4117,4 @@ async function tellClearedBrowserProfile(
   if (notice !== undefined) (toStderr ? io.stderr ?? process.stderr : io.stdout ?? process.stdout).write(`\n  ${notice}\n\n`);
 }
 import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/text-tool-calling-provider.js";
+import { rememberSavedValues } from "./saved-text-masking.js";

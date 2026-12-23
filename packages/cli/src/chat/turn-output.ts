@@ -358,7 +358,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(effectiveMemoryWarning !== undefined ? { memoryWarning: effectiveMemoryWarning } : {}),
       ...(effectiveSessionWarning !== undefined ? { sessionWarning: effectiveSessionWarning } : {})
     };
-    writeOut(input.io, `${JSON.stringify(record)}\n`);
+    writeOut(input.io, `${JSON.stringify(maskKnownValuesInJson(record))}\n`);
     return;
   }
 
@@ -416,14 +416,14 @@ function renderAssistantReply(input: RenderSuccessfulTurnOutputInput): void {
       const color = input.io.color ?? process.env.NO_COLOR === undefined;
       // QA #13: sanitize the MODEL text first, then style it — renderAssistant's own SGR theme
       // escapes are applied after the strip, so Omega's colors survive while injected ones don't.
-      writeOut(input.io, indentSubsequentLines(renderAssistant(sanitizeExternalTerminalText(input.content), { color, width }), "  "));
+      writeOut(input.io, indentSubsequentLines(renderAssistant(answerText(input.content), { color, width }), "  "));
     }
     writeOut(input.io, "\n");
     return;
   }
 
   if (input.streamed.length === 0 && input.content.length > 0) {
-    writeOut(input.io, sanitizeExternalTerminalText(input.content));
+    writeOut(input.io, answerText(input.content));
     writeOut(input.io, "\n");
     return;
   }
@@ -435,7 +435,7 @@ function renderMissingStreamSuffix(input: RenderSuccessfulTurnOutputInput): bool
     return true;
   }
   if (input.content.startsWith(input.streamed)) {
-    const suffix = sanitizeExternalTerminalText(input.content.slice(input.streamed.length));
+    const suffix = answerText(input.content.slice(input.streamed.length));
     writeOut(input.io, input.turnRich ? suffix.replace(/\n/g, "\n  ") : suffix);
     return true;
   }
@@ -448,7 +448,7 @@ function renderStreamFinalUpdate(input: RenderSuccessfulTurnOutputInput): void {
   }
   const width = chatOutputColumns(input.io) ?? 80;
   const color = input.io.color ?? process.env.NO_COLOR === undefined;
-  const safeContent = sanitizeExternalTerminalText(input.content);
+  const safeContent = answerText(input.content);
   const content = input.turnRich
     ? renderAssistant(safeContent, { color, width })
     : safeContent;
@@ -553,3 +553,20 @@ function renderSentinel(input: RenderSuccessfulTurnOutputInput): void {
   }
 }
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { redactSecretValuesInText } from "@omega/core";
+import { boundedErrorText, maskExternalText, maskKnownValues, maskKnownValuesInJson } from "../environment-variable-name.js";
+
+/**
+ * What a failed turn says, for every place that shows or keeps it. Known values and token shapes are hidden here, once,
+ * before any output shortens, wraps or stores the text. A JSON body inside the message still parses.
+ */
+export function failedTurnMessage(error: unknown): string {
+  return maskExternalText(boundedErrorText(error instanceof Error ? error.message : String(error)), { mayBeCut: true, shapes: (known) => redactSecretValuesInText(known) });
+}
+
+/** The model's own words as line mode writes them: no terminal controls, and known values hidden. */
+function answerText(text: string): string {
+  return maskKnownValues(sanitizeExternalTerminalText(text), { isAnswer: true });
+}

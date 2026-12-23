@@ -8,7 +8,7 @@ import {
   type Message,
   type RuntimeMiddleware
 } from "@omega/core";
-import { environmentSecretValues } from "../connect/known-secret-values.js";
+import { credentialEnvironmentValues } from "../connect/stored-secret-values.js";
 import { ownField, regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
 import { HOOK_REFUSAL_PREFIX, MANAGED_HOOK_REFUSAL_PREFIX } from "./approval-decline-copy.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
@@ -1039,7 +1039,7 @@ export function buildScrubbedHookEnv(
 }
 
 function collectEnvSecretValues(sourceEnv: NodeJS.ProcessEnv): readonly string[] {
-  const values = new Set<string>(environmentSecretValues(sourceEnv, true));
+  const values = new Set<string>(credentialEnvironmentValues(sourceEnv, true));
   for (const [name, raw] of Object.entries(sourceEnv)) {
     if (typeof raw !== "string" || raw.length < 6) continue;
     if (isSensitiveSecretFieldName(name, [], { passphrase: true })) {
@@ -1059,7 +1059,7 @@ function scrubHookValue(
 ): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === "string") {
-    let scrubbed = redactSecretsInText(value, { values: secretValues });
+    let scrubbed = shapesAcrossHidden(maskKnownValues(value), (text) => redactSecretsInText(text, { values: secretValues }));
     for (const secret of secretValues) {
       if (secret.length >= 6 && scrubbed.includes(secret)) {
         scrubbed = splitLiteral(scrubbed, secret).join("[REDACTED]");
@@ -1889,3 +1889,6 @@ export function createLifecycleHookConfigWarner(
     write(warning);
   };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskKnownValues, shapesAcrossHidden } from "../environment-variable-name.js";

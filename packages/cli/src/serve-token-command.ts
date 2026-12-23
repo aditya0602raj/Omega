@@ -5,7 +5,7 @@
 
 import path from "node:path";
 import { resolveServeToken, ServeTokenError } from "@omega/agent-server";
-import { environmentSecretValues } from "./connect/known-secret-values.js";
+import { credentialEnvironmentValues } from "./connect/stored-secret-values.js";
 import { readStoredSecretValues } from "./connect/stored-secret-values.js";
 import { outputSpellingsOf } from "./environment-variable-name.js";
 import { sharedTokenFileWarning } from "./serve-token-file-mode.js";
@@ -74,12 +74,12 @@ function parseServeTokenArgs(args: readonly string[]): ServeTokenArgs {
 }
 
 /**
- * The credential-named variables (environmentSecretValues: token, secret, password, apikey in the name, 8+ characters)
+ * The credential-named variables (credentialEnvironmentValues: token, secret, password, apikey in the name, 8+ characters)
  * whose value the CLI's output masking would find in `line`, by name; their values are never returned.
  */
 function credentialVariablesIn(line: string, env: NodeJS.ProcessEnv): string[] {
   return Object.entries(env)
-    .filter(([name, value]) => value !== undefined && environmentSecretValues({ [name]: value }, true)
+    .filter(([name, value]) => value !== undefined && credentialEnvironmentValues({ [name]: value }, true)
       .some((held) => held.length >= 8 && outputSpellingsOf(held).some((spelling) => line.includes(spelling))))
     .map(([name]) => name)
     .sort();
@@ -99,7 +99,7 @@ function maskedLineReason(line: string, env: NodeJS.ProcessEnv): string | undefi
   }
   const stored = readStoredSecretValues(env);
   if (stored.unreadable) {
-    return `the local credential store (connect.json) is there but cannot be used (${stored.reason ?? "not readable"}), so the CLI would print the digest as sha256:[redacted]. Fix or move that file and run it again.`;
+    return `the local credential store (${stored.store ?? "connect.json"}) is there but cannot be used (${stored.reason ?? "not readable"}), so the CLI would print the digest as sha256:[redacted]. Fix or move that file and run it again.`;
   }
   if (stored.values.some((value) => outputSpellingsOf(value).some((spelling) => line.includes(spelling)))) {
     return "a key saved in the local credential store equals what this command would print, and the CLI hides saved keys in what it prints.";
