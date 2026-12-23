@@ -18,7 +18,10 @@ import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { createLiveStreamStore, type LiveStreamStore } from "./live-stream-store.js";
 import { TipsBar } from "./components/TipsBar.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
-import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
+import { carriesPasteMarker, COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
+import { asConsentKey } from "./terminal-input-guard.js";
+import { consentShortcutsArmed } from "./consent-gesture.js";
+import { usePromptClock } from "./components/use-shown-ms.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
 import { QuickHelp } from "./components/QuickHelp.js";
@@ -3644,12 +3647,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     !pagerOpen &&
     !quickHelpOpen;
 
+  // `y` deletes stored keys, so it counts only as a key of its own, once the question could be read (consent rules 9 and 10).
+  const logoutClock = usePromptClock(logoutConfirmVisible ? `sign out ${pendingLogoutConfirm.summaryLabels.join(" ")}` : undefined);
+  const logoutPasting = useRef(false);
   useInput(
     (_input, key) => {
       if (!logoutConfirmVisible) return;
       const plan = pendingLogoutConfirm;
       if (plan === undefined) return;
+      if (carriesPasteMarker(_input)) logoutPasting.current = _input.lastIndexOf("[200~") > _input.lastIndexOf("[201~");
       if (_input === "y" || _input === "Y") {
+        const arm = { shownMs: logoutClock.shownMs(), strayText: logoutPasting.current, arrivalBarrier: false, keyHeld: logoutClock.keyHeld() };
+        if (asConsentKey(key).meta === true || !consentShortcutsArmed(arm)) return;
         setPendingLogoutConfirm(undefined);
         executeLogoutPlan(plan);
         return;
