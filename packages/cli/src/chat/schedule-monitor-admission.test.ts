@@ -9,7 +9,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LocalSandbox } from "@omega/core";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
-import { admitScheduleTrigger, checkMonitorTick, monitorCommandFactors, ScheduleRefusedError } from "./schedule-monitor-admission.js";
+import { admitScheduleTrigger, checkMonitorTick, howToConfirmMonitor, monitorCommandFactors, ScheduleRefusedError } from "./schedule-monitor-admission.js";
 import type { ScheduleTrigger } from "./scheduler.js";
 import type { ChatConfirmRequest } from "./types.js";
 
@@ -155,7 +155,13 @@ describe("checkMonitorTick — every tick", () => {
   it.runIf(process.platform === "linux")("says what an earlier monitor with a $'…' string needs, and runs it once it is confirmed", async () => {
     const command = "printf %s $'a\\n' | grep -q a";
     const saved = await checkMonitorTick({ kind: "command", command, confirmed: [] }, inspect());
-    expect(saved.run === false && saved.stop).toMatch(/re-create it to confirm\. What was not clear: a \$'…' string/u);
+    if (saved.run) throw new Error("unreachable");
+    expect(saved.stop).toMatch(/re-create it to confirm\. What was not clear: a \$'…' string/u);
+    const task = (text: string) => ({ prompt: "look at it", trigger: { kind: "monitor" as const, check: { kind: "command" as const, command: text } } });
+    expect(howToConfirmMonitor(task(command), saved.stop)).toBe(`\nTo confirm it, type: /schedule when ${command} then look at it`);
+    for (const text of ["printf  $'a'", "printf $'a'\ntrue", "echo then $'a'", "printf $'a\u202e'"])
+      expect(howToConfirmMonitor(task(text), saved.stop)).toBe("\nTo confirm it, type: /schedule when <its command> then <its prompt>");
+    expect(howToConfirmMonitor(task(command), "refused")).toBe("");
     const admitted = await admitScheduleTrigger(monitor(command), { inspect: inspect(), confirm: asker(true).confirm }, "operator");
     if (admitted.kind !== "monitor" || admitted.check.kind !== "command") throw new Error("unreachable");
     expect(await checkMonitorTick(admitted.check, inspect())).toEqual({ run: true });

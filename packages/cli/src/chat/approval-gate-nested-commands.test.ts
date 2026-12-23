@@ -77,7 +77,7 @@ describe("a command line with very many levels", () => {
       expect((await approve(shell(nested(level)))).approved).toBe(answer);
       expect(cards).toHaveLength(1);
     }
-  });
+  }, 180_000); // reads each line to its end twice, about half a minute for the slowest
 
   it.each(LEVELS)(
     "the turn goes on after a no, and the line has not run, case %#",
