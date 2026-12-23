@@ -202,6 +202,16 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(rec.url).toBe("https://api.groq.com/openai/v1/chat/completions");
   });
 
+  it("uses a tool-capable AI/ML API default unless the environment or CLI selects a model", async () => {
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    const env = { AIMLAPI_API_KEY: "test-aimlapi-key" } as NodeJS.ProcessEnv;
+    const options = { vendor: "aimlapi" as const, store, env, fetch: recordingFetch({ url: "" }) };
+    expect(await resolveConnectBackend(options)).toMatchObject({ ok: true, model: "google/gemini-2.5-flash-lite" });
+    const custom = { ...options, env: { ...env, OMEGA_AIMLAPI_MODEL: "google/gemma-3-4b-it" } };
+    expect(await resolveConnectBackend(custom)).toMatchObject({ ok: true, model: "google/gemma-3-4b-it" });
+    expect(await resolveConnectBackend({ ...custom, model: "openai/gpt-4o" })).toMatchObject({ ok: true, model: "openai/gpt-4o" });
+  });
+
   it("routes Google/Gemini to its OpenAI-compatible base URL too", async () => {
     const rec = { url: "" };
     const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });

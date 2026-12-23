@@ -290,7 +290,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "aimlapi",
     label: "AI/ML API",
     baseUrl: "https://api.aimlapi.com/v1",
-    defaultModel: "google/gemma-3-4b-it",
+    defaultModel: "google/gemini-2.5-flash-lite",
     apiKeyEnv: "AIMLAPI_API_KEY",
     modelEnv: "OMEGA_AIMLAPI_MODEL",
     aliases: ["aiml"]

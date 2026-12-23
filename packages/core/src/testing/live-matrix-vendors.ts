@@ -166,7 +166,7 @@ export const LIVE_MATRIX_VENDORS: readonly LiveVendorProfile[] = Object.freeze([
   // "LangChain's" in builtin-providers.ts are not named by the vendor's docs: a key-pending run confirms them.
   routed("deepinfra", "deepinfra", "meta-llama/Llama-3.3-70B-Instruct-Turbo", [["DEEPINFRA_API_KEY"]], { aliases: ["deep-infra"] }),
   routed("sambanova", "sambanova", "Meta-Llama-3.3-70B-Instruct", [["SAMBANOVA_API_KEY"]]),
-  routed("aimlapi", "aimlapi", "google/gemma-3-4b-it", [["AIMLAPI_API_KEY"]], { aliases: ["aiml"] }),
+  routed("aimlapi", "aimlapi", "google/gemini-2.5-flash-lite", [["AIMLAPI_API_KEY"]], { aliases: ["aiml"] }),
   routed("clova", "clova", "HCX-005", [["CLOVASTUDIO_API_KEY"]], { aliases: ["naver"] }),
   routed("featherless", "featherless", "meta-llama/Meta-Llama-3.1-8B-Instruct", [["FEATHERLESS_API_KEY"]]),
   routed("telnyx", "telnyx", "zai-org/GLM-5.3-Flash", [["TELNYX_API_KEY"]]),
