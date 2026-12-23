@@ -42,7 +42,7 @@ import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { attestWebChatSurface } from "./web-surface-attestation.js";
 import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
 import { createWebApprovalHandler, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
-import { inspectBeforeApproval } from "./chat/approval-gate.js"; import { chatShellConfined } from "./chat/shell-confinement-posture.js";
+import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { createServeSpeechProvider } from "./serve-speech-provider.js";
@@ -469,7 +469,6 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       env: options.env ?? process.env,
       // The same sandbox the tool call will run in answers first: refusals are final, and what its
       // shell-line guard cannot check in advance is denied (this surface cannot ask).
-      isShellConfined: () => chatShellConfined(webSandbox(workspaceRoot, webShellConfinement(options))),
       inspect: (request) => inspectBeforeApproval(webSandbox(workspaceRoot, webShellConfinement(options)), request)
     }),
     approvalRiskThreshold: "high"

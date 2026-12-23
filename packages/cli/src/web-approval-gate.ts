@@ -43,7 +43,7 @@ import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal,
 import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js";
 import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
 import { REDUCED_TRUST_WAY_OUT, reducedNetworkApprovalRequirement, reducedTrustSessionNotice, unattendedReducedTrustDecision, unattendedReducedTrustRefusal } from "./chat/unattended-trust-gate.js";
-import { rateLineWhereItRuns } from "./chat/shell-confinement-posture.js"; import { commandLineFromArgs } from "./chat/utils.js"; import { quotedCommandLineFromArgs } from "./chat/quoted-command-line.js"; import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./chat/approval-tool-source.js";
+import { commandLineFromArgs } from "./chat/utils.js"; import { quotedCommandLineFromArgs } from "./chat/quoted-command-line.js"; import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./chat/approval-tool-source.js";
 
 const RISK_RANK: Readonly<Record<OmegaCommandRiskLevel, number>> = { low: 0, moderate: 1, high: 2, critical: 3 };
 function maxCommandRisk(a: OmegaCommandRiskLevel, b: OmegaCommandRiskLevel): OmegaCommandRiskLevel {
@@ -66,8 +66,6 @@ export interface WebApprovalGateOptions {
    * the chat gate would have. Omitted only by tests of the trust rule alone.
    */
   readonly inspect?: (request: ToolApprovalRequest) => Promise<SandboxCommandInspection | undefined>;
-  /** Whether this surface's commands run in a kernel sandbox; omitted, they are rated as if they did not. */
-  readonly isShellConfined?: () => boolean;
   /** Optional environment map for `OMEGA_WEB_FETCH_ALLOWED_DOMAINS` egress checks. */
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Workspace root served by this web instance, for outside-workspace path/symlink escalation parity with chat. */
@@ -166,17 +164,17 @@ export function createWebApprovalHandler(
         reason: "Denied: command contains hidden control characters and requires interactive approval; web is non-interactive."
       };
     }
-    const isConfined = options.isShellConfined?.() === true, baseRisk = rateLineWhereItRuns(isConfined, () => classifyOmegaCommandRisk(command));
-    const hardenedRisk = rateLineWhereItRuns(isConfined, () => classifyHardenedCommandRisk({ command, ...(stdin !== undefined ? { stdin } : {}) }));
+    const baseRisk = classifyOmegaCommandRisk(command); // nobody can be asked here, so not `rateAskedLine`
+    const hardenedRisk = classifyHardenedCommandRisk({ command, ...(stdin !== undefined ? { stdin } : {}) });
     const argvLine = quotedCommandLineFromArgs(request.arguments);
-    const argvRisk = argvLine === undefined ? undefined : rateLineWhereItRuns(isConfined, () => classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) }));
+    const argvRisk = argvLine === undefined ? undefined : classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) });
     const level = maxCommandRisk(maxCommandRisk(baseRisk.level, hardenedRisk.level), argvRisk?.level ?? "low");
     const structuredTerminalExec = builtIn === "terminal_exec" && !terminalExecArgumentsNeedShell(request.arguments);
-    const escalation = rateLineWhereItRuns(isConfined, () => terminalCommandEscalation(command, {
+    const escalation = terminalCommandEscalation(command, {
       ...(structuredTerminalExec ? { escalateFileWrites: true } : SHELL_LINE_ESCALATIONS),
       ...(stdin !== undefined ? { stdin } : {}),
       ...(cwd !== undefined ? { cwd } : {})
-    })) ?? (outsideWorkspacePathForWorkspace(request, options.workspaceRoot) !== undefined ? "outside_workspace_path" : undefined);
+    }) ?? (outsideWorkspacePathForWorkspace(request, options.workspaceRoot) !== undefined ? "outside_workspace_path" : undefined);
     if (escalation !== undefined) {
       return {
         approved: false,
