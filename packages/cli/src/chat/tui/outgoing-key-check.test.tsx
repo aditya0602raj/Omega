@@ -72,6 +72,28 @@ describe("a message with a key in it", () => {
     expect(frame()).not.toContain(KEY);
   });
 
+  it("stays in the message box when it was typed while the chat started and another message came after it", async () => {
+    const controller = createMockTuiController({ schedule: (run) => run() });
+    const sent: string[] = [];
+    controller.submit = (text) => {
+      sent.push(text);
+    };
+    const view = render(
+      <ChatApp
+        controller={controller}
+        initialStatus={STATUS}
+        columns={120}
+        rows={40}
+        initialSubmits={[{ text: `connect ${KEY} please` }, { text: "second message" }]}
+        initialDraft="not sent yet"
+      />,
+    );
+    await vi.waitFor(() => expect(sent).toEqual(["second message"]));
+    await vi.waitFor(() => expect(view.lastFrame()).toContain(OUTGOING_KEY_HELD_LINE.slice(0, 40)));
+    await vi.waitFor(() => expect(view.lastFrame()).toContain("not sent yet"));
+    expect(view.lastFrame()).toContain(`› connect ${KEY} please`);
+  });
+
   it("is held when the key is inside a collapsed paste", async () => {
     const { sent, view, enter, frame } = chat();
     await vi.waitFor(() => expect(frame()).toContain("type a task"));

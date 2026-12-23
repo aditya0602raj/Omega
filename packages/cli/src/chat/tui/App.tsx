@@ -1,4 +1,4 @@
-import { useComposerDraft, type ComposerDraft } from "./composer-draft.js";
+import { draftWithTyped, useComposerDraft, type ComposerDraft } from "./composer-draft.js";
 import { fileComposerDraftStore, memoryComposerDraftStore, type ComposerDraftStore } from "./composer-draft-store.js";
 import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
@@ -782,11 +782,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   if (persistedDraftRef.current === undefined) {
     persistedDraftRef.current = draftStore.load(draftSessionId);
   }
+  // Text typed before this chat was on screen joins a saved draft; it never replaces it or gets lost.
+  const openingDraft = draftWithTyped(persistedDraftRef.current, initialDraft);
   const composerDraft = useComposerDraft({
     subscribeToPaint: false,
-    ...(persistedDraftRef.current !== undefined
-      ? { initialDraft: persistedDraftRef.current }
-      : initialDraft !== undefined ? { initialText: initialDraft } : {}),
+    ...(openingDraft !== undefined ? { initialDraft: openingDraft } : {}),
     onDraftChange: (draft) => draftStore.save(draftSessionIdRef.current, draft),
   });
   const syncDraftSession = (sessionId: string): void => {
@@ -2087,10 +2087,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         consumedInitialSubmitsRef.current = true;
         queueMicrotask(() => {
           if (unmounted) return; const held = liveInput(); // text not sent yet: each submit empties the message box
-          returnText(() => {
+          returnText(() => { const back: string[] = []; // a message with a key in it is not sent: it goes back into the box, where the next submit would drop it
             for (const item of initialSubmits) {
-              submitRef.current(item.text, item.options);
-            }
+              submitRef.current(item.text, item.options); if (liveInput().length > 0) { back.push(liveInput()); composerDraft.restore({ text: "", pastes: composerDraft.pastes() }); }
+            } if (back.length > 0) setInput(back.join("\n"));
           }); if (held.length > 0) queueMicrotask(() => returnText(() => setInput([liveInput(), held].filter((part) => part.length > 0).join("\n")))); // after what a `/stop` among them puts back
         });
       }

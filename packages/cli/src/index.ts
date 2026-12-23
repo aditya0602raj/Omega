@@ -19,7 +19,8 @@
  */
 import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
-import { paintStartupProgress } from "./startup-progress.js"; import { handleStderrError, handleStdoutError } from "./closed-stdio.js"; // both import nothing
+import { handleStderrError, handleStdoutError } from "./closed-stdio.js"; // imports nothing, as startup-progress does
+import { paintStartupProgress } from "./startup-progress.js";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

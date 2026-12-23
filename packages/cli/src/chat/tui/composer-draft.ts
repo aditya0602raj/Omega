@@ -25,6 +25,20 @@ function joined(held: string | undefined, text: string): string {
   return `${held}${/\s$/.test(held) || /^\s/.test(text) ? "" : "\n"}${text}`;
 }
 
+/** The draft a chat opens with: what an earlier session saved, then what was typed before this one was on screen. */
+export function draftWithTyped(
+  saved: ComposerDraft | undefined,
+  typed: string | undefined,
+): ComposerDraft | undefined {
+  if (!typed) return saved;
+  if (saved === undefined) return { text: typed, pastes: [] };
+  return {
+    text: joined(saved.text, typed),
+    ...(saved.held !== undefined ? { held: saved.held } : {}),
+    pastes: saved.pastes,
+  };
+}
+
 export function useComposerDraft(options: UseComposerDraftOptions = {}) {
   const subscribeToPaint = options.subscribeToPaint !== false;
   const storeRef = useRef<{

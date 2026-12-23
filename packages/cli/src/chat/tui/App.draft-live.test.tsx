@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
+import { memoryComposerDraftStore } from "./composer-draft-store.js";
 import { createTuiTurnQueue, type TuiTurnQueue } from "./turn-queue.js";
 import {
   createSteerRegistry,
@@ -283,4 +284,33 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     await vi.waitFor(() => expect(opened.length).toBe(1));
     expect(opened[0]).toBe("fix the flaky test");
   });
+});
+
+describe("the draft a chat opens with", () => {
+  it.each([
+    { saved: "a saved draft", typed: undefined, box: "a saved draft" },
+    { saved: "", typed: "typed while it started", box: "typed while it started" },
+    {
+      saved: "a saved draft",
+      typed: "typed while it started",
+      box: "a saved draft\ntyped while it started",
+    },
+  ])(
+    "holds the saved draft ($saved) and the text typed before the chat was on screen ($typed)",
+    async ({ saved, typed, box }) => {
+      const store = memoryComposerDraftStore(new Map([["tui-session", { text: saved, pastes: [] }]]));
+      const controller = createSteeringController(createTuiTurnQueue());
+      const ui = render(
+        <ChatApp
+          controller={controller}
+          initialStatus={STATUS}
+          columns={100}
+          composerDraftStore={store}
+          {...(typed !== undefined ? { initialDraft: typed } : {})}
+        />,
+      );
+      await settle();
+      expect(composerDraft(ui.lastFrame() ?? "")).toBe(box);
+    },
+  );
 });
