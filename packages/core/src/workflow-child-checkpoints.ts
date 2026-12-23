@@ -345,17 +345,29 @@ export class FileWorkflowChildCheckpointStore implements WorkflowChildCheckpoint
     await rm(this.journalPath, { force: true });
   }
 
+  /**
+   * The text of the store file and of its journal, as they stood together. A read takes no lock, and a whole write replaces the file and
+   * then removes the journal, so a file from before that write with the journal from after it would miss what the journal held. Both are
+   * read again when the path names another file by then. The file stays open until that check, so its inode number cannot be used again.
+   */
+  private async readTexts(): Promise<{ file: string | undefined; journal: string | undefined }> {
+    const ifMissing = (error: NodeJS.ErrnoException): undefined => { if (error.code !== "ENOENT") throw error; return undefined; };
+    for (;;) {
+      const handle = await open(this.filePath, "r").catch(ifMissing);
+      try {
+        const file = await handle?.readFile("utf8");
+        const journal = await readFile(this.journalPath, "utf8").catch(ifMissing);
+        const [read, current] = [await handle?.stat({ bigint: true }), await stat(this.filePath, { bigint: true }).catch(ifMissing)];
+        if (read?.ino === current?.ino) return { file, journal };
+      } finally { await handle?.close(); }
+    }
+  }
+
   private async read(): Promise<ChildCheckpointData> {
     const data = newData();
-    let raw: unknown;
-    try {
-      raw = JSON.parse(await readFile(this.filePath, "utf8"));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      raw = undefined;
-    }
-    if (raw !== undefined) {
-      const file = raw as Partial<ChildCheckpointFile> | null;
+    const texts = await this.readTexts();
+    if (texts.file !== undefined) {
+      const file = JSON.parse(texts.file) as Partial<ChildCheckpointFile> | null;
       if (file === null || typeof file !== "object" || (file.version !== 1 && file.version !== 2) || !Array.isArray(file.children) || !Array.isArray(file.links)) {
         throw new Error(`The workflow child checkpoint store ${this.filePath} is not a version 1 or 2 store file.`);
       }
@@ -363,9 +375,7 @@ export class FileWorkflowChildCheckpointStore implements WorkflowChildCheckpoint
       // A version 1 file keyed a step with no item by an empty index.
       for (const [key, childRunId] of file.links) data.links.set(key.endsWith("\u0000") ? `${key}${NO_ITEM}` : key, childRunId);
     }
-    let journal = "";
-    try { journal = await readFile(this.journalPath, "utf8"); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    for (const line of journal.split("\n")) {
+    for (const line of (texts.journal ?? "").split("\n")) {
       if (line === "") continue;
       let parsed: ChildCheckpointJournalLine;
       // A line cut short by a stop has no newline; the next append starts a new line, so a cut line is skipped on its own.

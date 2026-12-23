@@ -75,7 +75,8 @@ const { DatabaseSync } = await import(sqliteModuleName) as { DatabaseSync: new (
 const scratch = await mkdtemp(path.join(tmpdir(), "omega-child-store-n10-"));
 afterAll(async () => { await rm(scratch, { recursive: true, force: true }); });
 let counter = 0;
-let countPages: () => Promise<void> = async () => undefined;
+const noPages = async (): Promise<void> => undefined;
+let countPages = noPages;
 /**
  * A SQLite database that counts the bytes of the values bound to its statements and of the rows they return. Its write-ahead log is never
  * folded back, so it holds every page a statement wrote, also the pages of a row that a statement rewrites inside SQL: `countPages` adds it.
@@ -99,13 +100,14 @@ function countedDatabase(): Database {
   };
 }
 /** Each store, and how many times a run of `chain` reads or writes the bytes of its child's history there, whatever its length. */
-const STORES: ReadonlyArray<readonly [name: string, make: () => ChildStore, passes: number]> = [
+const STORES = ([
   ["in-memory", () => new exported.InMemoryWorkflowChildCheckpointStore(), 0],
   // One append; then the journal is read for the finished entry and the file written, and both once more when the run ends.
   ["file", () => new exported.FileWorkflowChildCheckpointStore(path.join(scratch, `store-${counter += 1}.json`)), 5],
   // One row for each checkpoint and one for the finished entry, bound and then written as pages.
   ["sqlite", () => new exported.SqliteWorkflowChildCheckpointStore(countedDatabase()), 5]
-];
+  // Each new store sets `countPages` for itself, whatever store the case before it made.
+] as ReadonlyArray<readonly [name: string, make: () => ChildStore, passes: number]>).map(([name, make, passes]) => [name, () => { countPages = noPages; return make(); }, passes] as const);
 
 /** A workflow of `steps` supersteps in a line, after a step that runs `child` when one is given. */
 function line(id: string, steps: number, child?: AgentWorkflow): AgentWorkflow {

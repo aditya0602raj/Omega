@@ -1,7 +1,9 @@
 // The child checkpoint store's journal, of checkpoints and of links, after a stop mid-write and over the files of an earlier build, an item index that is not a whole number on every store, and a
 // saved step whose item index is not one.
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import { mkdtemp, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -192,6 +194,51 @@ describe("the file store's journal after a stop mid-append", () => {
     expect(linked.length).toBeGreaterThan(0);
     expect(linked.filter((id) => links.get(`P\u0000${id}\u0000n\u0000-1`) !== "kid")).toEqual([]);
   }, 420_000);
+});
+
+describe("a read of the file store while another writer replaces the file", () => {
+  /** Runs `read` on the store at `file`, with `write` between its read of the store file and its read of the journal. */
+  async function withWriteBetween<T>(file: string, write: () => Promise<void>, read: () => Promise<T>): Promise<T> {
+    const real = fs.promises.readFile;
+    let written = false;
+    fs.promises.readFile = (async (...args: Parameters<typeof real>) => {
+      if (args[0] === `${file}.journal` && !written) { written = true; await write(); }
+      return real(...args);
+    }) as typeof real;
+    syncBuiltinESMExports();
+    try { return await read(); } finally {
+      fs.promises.readFile = real;
+      syncBuiltinESMExports();
+      expect(written).toBe(true);
+    }
+  }
+
+  // The second of two whole writes can get the inode number of the file the read began with, which the first one replaced.
+  it.each([["a store file", 1], ["a store file", 2], ["no store file yet", 1]] as const)("finds what the journal held (%s, %i whole writes)", async (start, writes) => {
+    const reads: ReadonlyArray<(store: ChildStore) => Promise<unknown>> = [
+      (store) => store.childRunId("P", "c", "n"), async (store) => (await store.childCheckpoints("kid")).map((item) => item.id), (store) => store.size()
+    ];
+    const seen: unknown[] = [];
+    for (const read of reads) {
+      const file = path.join(scratch, `between-${counter += 1}.json`);
+      const store = new exported.FileWorkflowChildCheckpointStore(file), writer = new exported.FileWorkflowChildCheckpointStore(file);
+      const whole = () => writer.recordChild({ ...meta, childRunId: "other", checkpoints: [] });
+      if (start === "a store file") await whole();
+      await writer.appendChildCheckpoints(meta, [checkpoint("a")]);
+      await writer.linkCheckpoints("P", [{ checkpointId: "c", links: [{ nodeId: "n", childRunId: "kid" }] }]);
+      seen.push(await withWriteBetween(file, async () => { for (let count = 0; count < writes; count += 1) await whole(); }, () => read(store)));
+    }
+    expect(seen).toEqual(["kid", ["a"], 2]);
+  });
+});
+
+it("keeps no id of a run's linked checkpoints in memory once the run is deleted", async () => {
+  const store = new exported.FileWorkflowChildCheckpointStore(path.join(scratch, "forgotten.json"));
+  const { linked } = store as unknown as { linked: Map<string, unknown> };
+  await store.linkCheckpoints("P", [{ checkpointId: "c", links: [{ nodeId: "n", childRunId: "kid" }] }]);
+  expect(linked.size).toBe(1);
+  await store.deleteRun("P");
+  expect(linked.size).toBe(0);
 });
 
 const BAD_INDEXES = [-1, -0.5, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 2 ** 60];
