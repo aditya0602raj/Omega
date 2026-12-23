@@ -17,6 +17,7 @@ import { arithmeticHasSideEffects } from "./shell-line-expand.js";
 import { checkGitLauncher } from "./shell-line-git.js";
 import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
 import { fieldGlobSegments, matchGlobSegment } from "./shell-line-glob.js";
+import { plainText, type ShellWord } from "./shell-line-lexer.js";
 import type { ShellFieldInfo } from "./shell-line-paths.js";
 import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import { isCodeReadingInterpreterName } from "./sandbox-command-risk.js";
@@ -96,10 +97,25 @@ export interface ShellProgramHost {
   program?(words: readonly (string | undefined)[], wrapped: boolean): void;
 }
 
+const SIGNAL_NAME = /^(?:[A-Z][A-Z0-9]*(?:[+-]\d+)?|\d+)$/i;
+
+/**
+ * Whether a command, as the line writes it, only ignores signals: `trap "" TERM` runs nothing, now or later. The words
+ * are read as written and not by their values. What is empty here can be a command line elsewhere: the Bash 3.2 of macOS
+ * has no `\u`, so it runs the end of `trap $'\u0000;CMD' EXIT`, and some variables the shell fills in itself.
+ */
+export function onlyIgnoresSignals(words: readonly ShellWord[]): boolean {
+  const [name, ...rest] = words;
+  const [action, ...signals] = rest[0] !== undefined && plainText(rest[0]) === "--" ? rest.slice(1) : rest;
+  const only = action?.parts.length === 1 ? action.parts[0] : undefined;
+  return name !== undefined && plainText(name) === "trap" && only?.kind === "text" && only.quoted && only.text === "" && only.decodedEmpty !== true
+    && signals.length > 0 && signals.every((signal) => SIGNAL_NAME.test(plainText(signal) ?? ""));
+}
+
 /**
  * Check the program(s) a simple command starts. `stdin`: a here-document/here-string feeding it.
  * `fed`: its remaining arguments come from `xargs` input, so a wrapper left without a program
- * (`xargs env`, `xargs nice`) runs whatever the input names.
+ * (`xargs env`, `xargs nice`) runs whatever the input names. `ignoresSignals`: see {@link onlyIgnoresSignals}.
  */
 export async function checkShellPrograms(
   host: ShellProgramHost,
@@ -107,7 +123,8 @@ export async function checkShellPrograms(
   start: number,
   stdin: string | undefined,
   fed = false,
-  wrapped = false
+  wrapped = false,
+  ignoresSignals = false
 ): Promise<void> {
   const words = fields.map((entry) => entry.literal);
   let i = start;
@@ -143,9 +160,7 @@ export async function checkShellPrograms(
       return;
     }
     if (name === "trap" && words.length > operand + 1) {
-      // `trap "" TERM` only ignores the signal: an empty handler runs nothing. Only for `""` as written: the
-      // Bash 3.2 of macOS has no `\u`, so it runs the end of `trap $'\u0000;CMD' EXIT`, which Bash 5 reads as empty.
-      if (fields[operand]?.field.writtenEmpty !== true) await host.nestedText([words[operand]], undefined, "trap runs a command line later");
+      if (!ignoresSignals || i !== start) await host.nestedText([words[operand]], undefined, "trap runs a command line later");
       return;
     }
     if (name === "alias" || name === "enable" || (name === "hash" && words.includes("-p"))) {

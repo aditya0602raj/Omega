@@ -40,10 +40,10 @@ import { ownCopy, ownField, regExpTest } from "./own-fields.js";
 import { checkReadingOnce, type PathReads } from "./path-lookups.js";
 import { mayNotOpen, onlyInPlainSh, parseShellSteps, type ShellEvent } from "./shell-line-commands.js";
 import { charactersIn, expandShellWord, hasManyBraceWords, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
-import { BASH_ONLY_SYNTAX, lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { BASH_ONLY_SYNTAX, joinedLines, lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, readsGitObjects, ReadingStopped, shellFieldInfo, ShellPathTracker, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
 import { insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, changesFiles, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
-import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
+import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, onlyIgnoresSignals, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, SET_BY_THE_SHELL, assignmentTargets, collectFunctionNames, collectShellVariableFacts, readsItsOwnAssignment, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
 import { isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
@@ -286,7 +286,7 @@ async function lineForPlainSh(argv: readonly string[], policy: ShellLineReadingP
   if (!readsLikeTheLexer(shell) || /^r?bash/.test(shell)) return undefined;
   const { command } = scanShellInvocation(argv, 1);
   const text = command === undefined ? undefined : argv[command];
-  return text !== undefined && regExpTest(BASH_ONLY_SYNTAX, text) && !(await runsBash(argv[0]!, policy)) ? text : undefined;
+  return text !== undefined && regExpTest(BASH_ONLY_SYNTAX, joinedLines(text)) && !(await runsBash(argv[0]!, policy)) ? text : undefined;
 }
 
 async function runsBash(program: string, policy: ShellLineReadingPolicy): Promise<boolean> {
@@ -506,14 +506,15 @@ class ShellLineWalk implements ShellProgramHost {
     const lexed = lexShellLine(text, this.plainSh);
     if (lexed.anomalies.length > 0) this.unresolve("unresolvable_shell_construct", `the line cannot be read with certainty (${lexed.anomalies[0]})`);
     if (lexed.bashQuotes && !this.readsBashQuotes) this.unresolve("unresolvable_shell_construct", "a code in a $'…' string, which not every sh reads as Bash does");
-    if (CODE_VARIABLE_MENTION.test(text)) this.unresolve("unresolvable_shell_construct", "sets a variable bash or the loader runs as code");
-    if (LAUNCHER_VARIABLE_ASSIGNMENT.test(text)) this.unresolve("unresolvable_shell_construct", "sets a variable naming a program git, an editor or a pager starts");
-    if (/\b(?:shopt|GLOBIGNORE)\b/.test(text)) this.paths.globRelaxed = true;
+    const names = joinedLines(text);
+    if (CODE_VARIABLE_MENTION.test(text) || CODE_VARIABLE_MENTION.test(names)) this.unresolve("unresolvable_shell_construct", "sets a variable bash or the loader runs as code");
+    if (LAUNCHER_VARIABLE_ASSIGNMENT.test(text) || LAUNCHER_VARIABLE_ASSIGNMENT.test(names)) this.unresolve("unresolvable_shell_construct", "sets a variable naming a program git, an editor or a pager starts");
+    if (/\b(?:shopt|GLOBIGNORE)\b/.test(names)) this.paths.globRelaxed = true;
     if (this.depth === 0 && lexed.anomalies.length === 0) { this.spans ??= lexed.spans; this.innerSpans ??= lexed.innerSpans; }
     this.followPipes(lexed.tokens);
     collectShellVariableFacts(lexed.tokens, this.policy.env, this.functionNames().size > 0, this.facts);
-    this.mayLackWords ||= !this.isBash && BASH_WORDS.test(text);
-    if (/\bfailglob\b/.test(text)) this.facts.doubtful.add("*"); // a command may not run
+    this.mayLackWords ||= !this.isBash && BASH_WORDS.test(names);
+    if (/\bfailglob\b/.test(names)) this.facts.doubtful.add("*"); // a command may not run
     for (const [, name] of text.matchAll(/\{([A-Za-z_]\w*)\}[<>]/g)) this.facts.doubtful.add(name!); // `{name}>file` sets it to a number
     await this.tokens(lexed.tokens, { positional: /\b(?:shift|set)\b/.test(text) ? undefined : positional });
   }
@@ -774,7 +775,9 @@ class ShellLineWalk implements ShellProgramHost {
     this.gitIsCommand = this.depth === 0 && this.subDepth === 0 && path.basename(fields[0]?.literal ?? "") === "git";
     const reported = this.reports;
     try {
-      await checkShellPrograms(this, fields, 0, effectiveStdin);
+      await checkShellPrograms(this, fields, 0, effectiveStdin, false, false, onlyIgnoresSignals(event.words));
+      // `time -f %e CMD`: dash, and Bash too after a `|`, start the program `time`, which starts CMD.
+      if (event.timed === true && fields[0]?.literal?.startsWith("-") === true) await checkShellPrograms(this, [literalShellField("time"), ...fields], 0, effectiveStdin);
     } finally {
       this.gitIsCommand = outer;
     }
@@ -896,7 +899,8 @@ class ShellLineWalk implements ShellProgramHost {
     }
     let has = this.asked.get(pattern);
     if (has === undefined) {
-      has = regExpTest(pattern, pattern === OPEN_FILE ? this.rawAll.replace(/['"\\]/g, "") : this.rawAll);
+      const joined = joinedLines(this.rawAll);
+      has = regExpTest(pattern, pattern === OPEN_FILE ? joined.replace(/['"\\]/g, "") : this.rawAll) || (joined !== this.rawAll && regExpTest(pattern, joined));
       this.asked.set(pattern, has);
     }
     return has;
@@ -1021,7 +1025,8 @@ class ShellLineWalk implements ShellProgramHost {
   functionNames(): ReadonlySet<string> {
     if (this.functionsFor !== this.rawAll) {
       this.functionsFor = this.rawAll;
-      this.functions = collectFunctionNames(this.rawAll);
+      const joined = joinedLines(this.rawAll);
+      this.functions = collectFunctionNames(joined === this.rawAll ? joined : `${this.rawAll}\n${joined}`);
     }
     return this.functions;
   }

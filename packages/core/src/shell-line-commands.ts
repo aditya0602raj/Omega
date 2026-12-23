@@ -37,6 +37,8 @@ export type ShellEvent =
       readonly inLoop: boolean;
       /** `NAME=(…)`: an array assignment, whose elements the guard does not track. */
       readonly array: boolean;
+      /** It stands after the word `time`. That is a program where the shell does not know the word, or not with an option. */
+      readonly timed?: true;
       /** In a list that ends with `&` (`a=1 && b &`): it runs in a subshell, though `certain` says how it stands in the list. */
       readonly background?: true;
     }
@@ -131,6 +133,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false): 
   let data: ShellWord[] = [];
   // `time [-p] [--] pipeline`: the words bash's `time` keyword takes before the pipeline, in order.
   let timeOptions: readonly string[] = [];
+  let timed = false;
   let loopName = "";
   let loopSelects = false;
   // Structure, for `certain`/`inLoop`: open compound commands, and what the current command follows.
@@ -180,7 +183,8 @@ function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false): 
         reached: blocks.length === 0 && !afterAndOr && !coprocNext,
         joined,
         inLoop: loops > 0,
-        array: false
+        array: false,
+        ...(timed ? { timed: true as const } : {})
       };
       events.push(ended);
       list.push(ended);
@@ -190,6 +194,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false): 
     assignments = [];
     words = [];
     redirects = [];
+    timed = false;
     return ended;
   };
   const flushData = (kind: "data" | "pattern", cond = false): void => {
@@ -303,7 +308,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false): 
     if (isAssignmentWord(token, plainSh)) { assignments.push(token); continue; }
     if (text !== undefined && assignments.length === 0 && redirects.length === 0) {
       if (RESETTING_RESERVED.has(text)) {
-        if (text === "time") timeOptions = ["-p", "--"];
+        if (text === "time") { timeOptions = ["-p", "--"]; timed = true; }
         if (text === "while" || text === "until") openLoop();
         else if (text === "if" || text === "{") openBlock("other");
         else if (text === "fi" || text === "done" || text === "}") closeBlock();
