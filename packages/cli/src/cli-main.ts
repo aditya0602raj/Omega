@@ -13,7 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { registerHostedSandboxProviders } from "@omega/sandbox-hosted-provider";
+import { registerExtendedHostedSandboxProviders } from "@omega/sandbox-hosted-provider";
 let {
   TerminalBenchDockerWorkspace,
   createSelfImprovementBenchmarkGateResult,
@@ -366,8 +366,19 @@ import {
 } from "./delegated-work-native-code-worker.js";
 import {
   createOmegaCodeWorkerAdapterManifest,
+  findClaudeCodeBinary,
+  runClaudeCodeWorker,
   type CreateOmegaCodeWorkerAdapterManifestInput
 } from "@omega/code-worker-adapter";
+import {
+  runSwarmHarnessMember,
+  runSwarmWorker,
+  swarmMemberInput,
+  swarmProgressTrace,
+  type SwarmMemberOutput,
+  type SwarmMemberRunner,
+  type SwarmWorkerResult
+} from "./swarm-worker.js";
 import {
   createProviderFromModel,
   EchoModelProvider,
@@ -656,6 +667,9 @@ import {
   readJsonObjectField,
   remoteDelegatedWorkArtifactRecordFromResponse,
   saveRemoteDelegatedWorkArtifactRecord,
+  createSwarmHubClient,
+  swarmHubTarget,
+  type SwarmWorkLease,
   type OmegaCliServerAuth as ServerAuth
 } from "./omega-server-client.js";
 let { memoryCommand } = {} as typeof import("./memory-command.js");
@@ -844,8 +858,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(args.slice(1));
     return;
   }
-  // `sandbox.mode: "remote"` in any spec this process runs: E2B and Daytona machines (keys from the environment).
-  registerHostedSandboxProviders();
+  // `sandbox.mode: "remote"` in any spec this process runs: all hosted providers (keys from the environment).
+  registerExtendedHostedSandboxProviders();
   // The semantic recall leg, installed ONCE at the process's composition root — the only layer that
   // legitimately knows about credentials. Lazy (a factory core invokes at most once, and only if a
   // memory store is built) and total (no credential ⇒ every store keeps its lexical behaviour), so a
@@ -1517,6 +1531,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   if (command === "worker") {
     process.exitCode = await worker(args.slice(1));
+    return;
+  }
+
+  if (command === "swarm") {
+    process.exitCode = await (await import("./swarm-pools-command.js")).swarmCommand(args.slice(1));
     return;
   }
 
@@ -6096,6 +6115,10 @@ async function worker(args: string[]): Promise<number> {
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
   const capabilities = await projectRuntimeCapabilities(args);
   const provider = createProvider(args);
+  const swarmUrl = valueAfter(args, "--swarm");
+  if (swarmUrl) {
+    return swarmWorker(args, provider, capabilities, swarmUrl);
+  }
   const serverUrl = valueAfter(args, "--server") ?? valueAfter(args, "--server-url");
   if (serverUrl) {
     return remoteWorker(args, provider, serverUrl);
@@ -6219,6 +6242,128 @@ function workerIdleTimeout(args: string[], watch: boolean): { readonly ms: numbe
     return { ms: explicit, explicit: true };
   }
   return { ms: watch ? Number.POSITIVE_INFINITY : 0, explicit: false };
+}
+
+/**
+ * `omega worker --swarm <hub>`: join a swarm hub outbound-only and run up to `--slots` of its members at once. Each
+ * member runs through the harness runtime (the worker's `--spec`, else the hub's member spec) or, with
+ * `--code-worker`, through Claude Code in this worker's own directory. SIGINT/SIGTERM hands running members back.
+ */
+async function swarmWorker(
+  args: string[],
+  provider: ProviderSetup,
+  capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>,
+  hubUrl: string
+): Promise<number> {
+  const hub = createSwarmHubClient(swarmTargetFromArgs(args, hubUrl));
+  // A model the managed policy refuses stops the worker here, before it takes a member it could only fail.
+  if (hasFlag(args, "--code-worker")) await swarmCodeWorkerModel(args);
+  const specPath = valueAfter(args, "--spec");
+  const spec = specPath === undefined ? undefined : parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const runMember: SwarmMemberRunner = hasFlag(args, "--fake-executor")
+    ? (lease, signal, report) => runSwarmFakeMember(lease, signal, report)
+    : hasFlag(args, "--code-worker")
+      ? (lease, signal, report, takeSteers) => runSwarmCodeWorkerMember(args, lease, signal, report, takeSteers)
+      : (lease, signal, report, takeSteers) => {
+          const agent = spec ?? swarmMemberAgent(lease, provider);
+          const trace = swarmProgressTrace(report);
+          const runtime = new OmegaRuntime({
+            providers: providerRegistryForAgent(provider.provider, agent),
+            memory: new InMemoryMemoryStore(),
+            trace: teeWithDefaultTraceEgress(trace),
+            ...capabilities,
+            maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
+          });
+          return runSwarmHarnessMember(runtime, agent, trace, lease, signal, report, takeSteers);
+        };
+  const stop = new AbortController();
+  const onSignal = (): void => stop.abort();
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
+  try {
+    const maxRuns = optionalInt(args, "--max-runs");
+    const idleTimeoutMs = optionalInt(args, "--idle-timeout-ms");
+    const result = await runSwarmWorker({
+      hub,
+      workerId: valueAfter(args, "--worker-id") ?? `omega-swarm-worker-${process.pid}`,
+      slots: optionalInt(args, "--slots") ?? 1,
+      labels: swarmLabelsFromArgs(args),
+      watch: hasFlag(args, "--watch"),
+      ...(maxRuns !== undefined ? { maxRuns } : {}),
+      ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
+      signal: stop.signal,
+      // Claude Code (and the fake) take a member's whole input when it starts; only the harness runtime can add a note later.
+      steerable: !hasFlag(args, "--code-worker") && !hasFlag(args, "--fake-executor"),
+      runMember
+    });
+    printSwarmWorkerResult(result, hasFlag(args, "--json"));
+    return swarmWorkerExitCode(result);
+  } finally {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+  }
+}
+
+const SWARM_MEMBER_INSTRUCTIONS = "You are one member of an agent swarm. Complete the subtask you are given and reply with its result.";
+
+/** The agent a member runs as when the worker has no `--spec`: the hub's own member spec, else a plain one. */
+function swarmMemberAgent(lease: SwarmWorkLease, provider: ProviderSetup): AgentSpec {
+  const { payload } = lease.item;
+  return parseAgentSpec(isJsonObject(payload.agent)
+    ? payload.agent
+    : { id: "swarm-member", name: typeof payload.assignee === "string" ? payload.assignee : "swarm-member", instructions: SWARM_MEMBER_INSTRUCTIONS, model: provider.id });
+}
+
+/** Deterministic, free executor used by the multi-host runtime proof; it never invokes a model or shell. */
+async function runSwarmFakeMember(
+  lease: SwarmWorkLease,
+  signal: AbortSignal,
+  report: Parameters<SwarmMemberRunner>[2]
+): Promise<SwarmMemberOutput> {
+  const durationMs = lease.item.payload.durationMs;
+  const failure = lease.item.payload.syntheticFailure === true;
+  if (durationMs !== undefined && (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs < 0))
+    throw new Error(`Swarm fake executor received an invalid duration for ${lease.item.idempotencyKey}.`);
+  report({ toolName: "fake", lastLine: "started" });
+  await sleep(Math.min(120_000, Math.floor((durationMs as number | undefined) ?? 0)), undefined, { signal });
+  if (failure) throw new Error("synthetic_failure");
+  const effectKey = typeof lease.item.payload.effectKey === "string" ? lease.item.payload.effectKey : lease.item.idempotencyKey;
+  report({ lastLine: "done" });
+  return {
+    output: JSON.stringify({ effectKey }),
+    transcript: JSON.stringify({ executor: "fake", effectKey, attempt: lease.item.attempts })
+  };
+}
+
+/** The model `omega worker --swarm --code-worker` starts Claude Code on, checked against the managed model policy. */
+async function swarmCodeWorkerModel(args: string[]): Promise<string | undefined> {
+  const { permittedClaudeCodeModel } = await import("./code-worker-claude-code-route.js");
+  return permittedClaudeCodeModel(valueAfter(args, "--model"), process.env);
+}
+
+async function runSwarmCodeWorkerMember(
+  args: string[],
+  ...[lease, signal, report, takeSteers]: Parameters<SwarmMemberRunner>
+): Promise<SwarmMemberOutput> {
+  const claudeBin = valueAfter(args, "--claude-bin");
+  const lookup = findClaudeCodeBinary(claudeBin !== undefined ? { explicitPath: claudeBin } : {});
+  if (!lookup.ok) throw new Error(lookup.reason);
+  report({ toolName: "claude-code", lastLine: "Claude Code started" });
+  const maxTurns = optionalInt(args, "--max-turns");
+  const model = await swarmCodeWorkerModel(args);
+  // The hub chooses the task, never the directory or the permission mode: both stay this worker's own.
+  const run = await runClaudeCodeWorker({
+    binary: lookup.path,
+    task: swarmMemberInput(lease, takeSteers()),
+    cwd: process.cwd(),
+    signal,
+    ...(model !== undefined ? { model } : {}),
+    ...(maxTurns !== undefined ? { maxTurns } : {})
+  });
+  if (!run.ok) throw new Error(run.reason ?? `Claude Code ended ${run.status}.`);
+  const text = run.result?.result ?? "";
+  report({ lastLine: text });
+  return { output: text, transcript: JSON.stringify(run) };
 }
 
 async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: string): Promise<number> {
@@ -9069,6 +9214,26 @@ function printWorkerResult(input: {
   process.stdout.write(`${lines.join("\n")}\n`);
 }
 
+function swarmWorkerExitCode(result: SwarmWorkerResult): number {
+  return result.stoppedReason === "unauthorized" || result.runs.some((run) => run.status !== "completed") ? 1 : 0;
+}
+
+function printSwarmWorkerResult(result: SwarmWorkerResult, json: boolean): void {
+  if (json) {
+    writeJson({ worker: result, exit: { code: swarmWorkerExitCode(result), reason: result.stoppedReason } });
+    return;
+  }
+  const lines = [
+    `Worker: ${result.workerId}`,
+    `Hub: ${result.serverUrl} (swarm ${result.swarmId})`,
+    `Slots: ${result.slots}`,
+    `Members run: ${result.dispatched}`,
+    `Stopped: ${result.stoppedReason === "unauthorized" ? "the hub refused the swarm token (401)" : result.stoppedReason}`,
+    ...result.runs.map((run) => `- ${run.taskId}: ${run.status}${run.error !== undefined ? ` (${run.error})` : ""}`)
+  ];
+  process.stdout.write(`${lines.join("\n")}\n`);
+}
+
 function printRemoteWorkerResult(input: {
   readonly result: RemoteWorkerResult;
   readonly traceEvents: number;
@@ -9320,6 +9485,30 @@ function serverAuthFromArgs(args: string[]): ServerAuth {
       authorization: `Bearer ${apiKey}`
     }
   };
+}
+
+/** The hub, swarm and token of `omega worker --swarm`; the URL may name the swarm (`…/swarm/v1/swarms/<id>`). */
+function swarmTargetFromArgs(args: string[], hubUrl: string): { readonly serverUrl: string; readonly swarmId: string; readonly token: string } {
+  const target = swarmHubTarget("omega worker --swarm", hubUrl, valueAfter(args, "--swarm-id"));
+  // `--join-token` is the swarm token the hub issued (a pool starts workers with it); `--token` is its short alias. The variable keeps it out of argv.
+  const token = valueAfter(args, "--join-token") ?? valueAfter(args, "--token") ?? process.env.OMEGA_SWARM_TOKEN;
+  if (token === undefined || token.trim() === "") {
+    throw new Error("omega worker --swarm needs the swarm's token, which the hub issued: set OMEGA_SWARM_TOKEN, or pass --join-token <token>.");
+  }
+  return { ...target, token };
+}
+
+/** `--labels k=v` (repeatable, or comma-separated): the worker leases only members whose labels carry these values. */
+function swarmLabelsFromArgs(args: string[]): Readonly<Record<string, string>> {
+  const labels: Record<string, string> = {};
+  for (const pair of valuesAfter(args, "--labels").flatMap((value) => value.split(","))) {
+    const separator = pair.indexOf("=");
+    const key = pair.slice(0, separator).trim();
+    const value = pair.slice(separator + 1).trim();
+    if (separator <= 0 || key === "" || value === "") throw new Error(`--labels expects k=v, got "${pair}".`);
+    labels[key] = value;
+  }
+  return labels;
 }
 
 function summarizeWorkflowRun(output: AgentWorkflowRunOutput): JsonObject {
@@ -10362,7 +10551,10 @@ ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
   omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--concurrency 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url> ...] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
+  omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] [--join-token <swarm-token>] [--slots 1] [--labels k=v] [[--spec omega.agent.json] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] | --code-worker [--claude-bin <path>] | --fake-executor] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
+    Joins a swarm hub outbound-only (plain http only on loopback) with the swarm's token, from OMEGA_SWARM_TOKEN or --join-token, and runs up to --slots members at once, heartbeating each lease, sending coalesced progress and uploading each transcript on completion. Without --watch it drains the members already queued; --watch long-polls for more. A lost lease or a refused token (401) aborts the member; SIGINT/SIGTERM hands running members back for a retry. --fake-executor is deterministic and free, and is intended only for runtime proofs.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
+  omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
   omega eval runs list [--suite <suiteId>] [--limit <n 1..1000>] [--offset <n>] [--eval-store <path>] [--json]

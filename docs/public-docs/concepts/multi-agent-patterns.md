@@ -71,7 +71,7 @@ Three take your `agent({...})` directly: `runAgent`, `createOmega` and `defineTe
 
 <details><summary>Source</summary>
 
-`runAgent` builds a one-agent app and runs it: `packages/core/src/framework.ts:2982-3007`. `agentNodeSolver` calls `runAgent` for each node: `packages/core/src/verified-tree-society-adapter.ts:110-128`. The built-in society member is a synthesized agent run through `runAgent`: `packages/core/src/society-runtime.ts:4266-4284`, and your agent joins through `workerExecutor`: `packages/core/src/society-runtime.ts:2032`.
+`runAgent` builds a one-agent app and runs it: `packages/core/src/framework.ts:2982-3007`. `agentNodeSolver` calls `runAgent` for each node: `packages/core/src/verified-tree-society-adapter.ts:110-128`. The built-in society member is a synthesized agent run through `runAgent`: `packages/core/src/society-runtime.ts:4313-4331`, and your agent joins through `workerExecutor`: `packages/core/src/society-runtime.ts:2077`.
 
 </details>
 

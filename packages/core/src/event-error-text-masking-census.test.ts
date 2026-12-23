@@ -53,6 +53,7 @@ const MASKED_EVENT_ERROR_TEXT_SITES: readonly MaskedCallSiteSpec[] = [
   { file: "shell-background-jobs.ts", count: 2, summary: "launch rejected background job error; job text a host shows" },
   { file: "streaming.ts", count: 1, summary: "modelStreamEventToJson error serializer" },
   { file: "subagents.ts", count: 2, summary: "startReserved failed session error and subagent.session_persist_failed event error" },
+  { file: "swarm-dispatch-executor.ts", count: 1, summary: "settle error text of a swarm hub subtask that did not finish" },
   { file: "workflow.ts", count: 3, summary: "state update errorText, executeWorkflow errorText, and runNode errorMessage" }
 ];
 

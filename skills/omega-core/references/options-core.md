@@ -7640,7 +7640,7 @@ Fields: `enabled`, `register`, `integrator`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/society-runtime.ts`; reached from `SocietyRuntimeOptions.durableDispatch`.
 
-Fields: `enabled`, `queueFilePath`, `inMemory`, `resume`, `workerId`, `recordMessages`, `defaultPriority`.
+Fields: `enabled`, `queueFilePath`, `inMemory`, `resume`, `replan`, `workerId`, `recordMessages`, `defaultPriority`.
 
 ## SocietyLearningRuntimeOptions
 
@@ -8722,6 +8722,12 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/working-mem
 
 Fields: `relevanceJudge`, `chunker`.
 
+## WorkQueueCheckpointOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().checkpoint(options) (@future-agi/omega-core API imported by a docs example)`.
+
+Fields: `settledEventRetentionMs`, `keep`, `now (from WorkQueueTimeOptions)`.
+
 ## WorkQueueLeaseOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().lease(options) (@future-agi/omega-core API imported by a docs example)`.
@@ -8732,23 +8738,23 @@ Fields: `kind`, `tenantId`, `idempotencyKey`, `fenceFor`, `now (from WorkQueueTi
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `filePath`, `eventStore`, `now`, `pressureOf`, `leaseVisibilityMs`, `ageUpMs`, `tenantWeights`, `fairnessWindowMs`, `durable`, `defaultThrottleRetryMs`, `mintItemId`, `mintLeaseId`.
+Fields: `filePath`, `streamId`, `shardEpoch`, `leaseHistorySize`, `groupCommitSize`, `settledEventRetentionMs`, `takeoverGrace`, `eventStore`, `now`, `pressureOf`, `leaseVisibilityMs`, `ageUpMs`, `tenantWeights`, `fairnessWindowMs`, `durable`, `defaultThrottleRetryMs`, `mintItemId`, `mintLeaseId`.
 
 ## WorkQueuePostgresEventStoreOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/postgres-store.ts`; reached from `createWorkQueuePostgresEventStore(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `connectionString`, `client`, `schema`, `table`, `psqlCommand`, `queryTimeoutMs`.
+Fields: `connectionString`, `client`, `schema`, `table`, `psqlCommand`, `streamId`, `queryTimeoutMs`.
 
 ## WorkQueueSqliteEventStoreOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/sqlite-store.ts`; reached from `createWorkQueueSqliteEventStore(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `databasePath`, `timeoutMs`.
+Fields: `databasePath`, `timeoutMs`, `streamId`.
 
 ## WorkQueueTimeOptions
 
-Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().enqueue(options) (@future-agi/omega-core API imported by a docs example)`.
+Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().heartbeat(options) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `now`.
 
