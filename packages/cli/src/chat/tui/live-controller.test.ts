@@ -14361,8 +14361,8 @@ describe("live TUI controller — agent-callable background task tool (task dist
     controller.fireSchedulerEvent!("task-tree:background:done");
 
     await vi.waitFor(() => {
-      expect(c.tools.some((tool) => tool.name === "drive_task_tree")).toBe(true);
-    }, { timeout: 4_000 });
+      expect(c.tools.some((tool) => tool.name === "drive_task_tree" && (tool.state === "ok" || tool.state === "failed"))).toBe(true);
+    }, { timeout: 8_000 });
     // F3 — the operator approved this continuation when it was scheduled; driving the tree they
     // started does not ask again (and an unattended fire must not park on a card nobody sees).
     expect(orchestrationCards(approvals), "a requested continuation is not re-asked").toEqual([]);
@@ -17020,6 +17020,46 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
       )).toBe(true);
     }, { timeout: SLOW_TURN_FOLLOW_UP_TIMEOUT_MS });
   }, SLOW_TURN_CONTINUATION_TEST_TIMEOUT_MS);
+
+  it("asks before the continuation prompt drives a tree that a saved session brought back", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const open = async () => {
+      const approvals: unknown[] = [];
+      const c = collector();
+      const controller = createLiveTuiController({
+        io: { provider: new RunTaskTreeToolProvider(), memory: new InMemoryMemoryStore(), sessionStore, workspace: ws },
+        args: ["--model", "fixture", "--session", "tui-restored-tree", "--forge-tools"],
+        workspaceRoot: ws,
+      });
+      c.handlers.onApproval = (req) => { approvals.push(req); controller.resolveApproval(req.id, "once"); };
+      await controller.start(c.handlers);
+      const drive = async () => {
+        const done = () => c.tools.filter((tool) => tool.name === "drive_task_tree" && (tool.state === "ok" || tool.state === "failed")).length;
+        const before = done();
+        const turns = settledTurnCount(c.status);
+        controller.submit(taskTreeBackgroundContinuationPrompt({ route: "auto", waitMs: 100, maxSteps: 1 }));
+        await vi.waitFor(() => {
+          expect(done()).toBeGreaterThan(before);
+          expect(settledTurnCount(c.status)).toBeGreaterThan(turns);
+        }, { timeout: SLOW_TURN_SETTLE_TIMEOUT_MS });
+      };
+      return { approvals, controller, drive };
+    };
+    const first = await open();
+    first.controller.submit("wire omega chat organism through memory, tools, society, and task distribution");
+    await vi.waitFor(async () => {
+      expect((await persistedTaskTreeReceipts(sessionStore, "tui-restored-tree"))?.length).toBe(1);
+      expect(first.controller.listProcesses?.().some((process) => process.kind === "background-task" && process.status === "running")).toBe(false);
+    }, { timeout: SLOW_TURN_SETTLE_TIMEOUT_MS });
+    await first.drive();
+    expect(orchestrationCards(first.approvals), "the tree this chat started, as asked").toEqual([]);
+    await first.controller.shutdown?.();
+    first.controller.stop();
+
+    const second = await open();
+    await second.drive();
+    expect(orchestrationCards(second.approvals)).toHaveLength(1);
+  }, SLOW_TURN_TEST_TIMEOUT_MS);
 
   it("continues the typo-heavy owner organism goal into elastic society without replanning", async () => {
     const toolNeedle = "OMEGA_TYPO_OWNER_TASK_TREE_TOOL_NEEDLE";
