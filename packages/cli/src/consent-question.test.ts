@@ -236,7 +236,9 @@ async function drive(
     if (step[0] !== "wait" && step[0] !== "read") continue;
     const seen: string[][] = [];
     for (;;) {
-      const end = parsed.marks[mark++]!;
+      const end = parsed.marks[mark++];
+      if (end === undefined)
+        throw new Error(`The question did not come back: ${raw.toString("utf8").slice(-2000)}`);
       await write(terminal, raw.subarray(at, end));
       at = end;
       seen.push(visible(terminal));
