@@ -102,6 +102,21 @@ class ErrorText(unittest.TestCase):
             self.assertNotIn("424242", text)
         self.assertIn("limit\n  Input should be a valid integer", self.text(RuntimeError(str(refusal(Settings, context))), context=context))
 
+    def test_the_cost_grows_with_the_length_of_the_text_only(self):
+        for piece in ("input_value=", "input_value=x, input_type=", ", input_type=", "input_value=\n", "Bearer ", "token ", "token=", "sk-", "a", " ", "'"):
+            value = piece * (1_000_000 // len(piece))
+            for request in ({}, {"input": value}):
+                started = time.monotonic()
+                self.text(ValueError("cannot read " + value), **request)
+                self.assertLess(time.monotonic() - started, 5, piece)  # Far above what it takes; a square of the length takes minutes.
+
+    def test_several_refusals_on_one_line_leave_no_value(self):
+        for text in ("a input_value=one, input_type=int] b input_value=two, input_type=str]", "input_value=one, input_type=int] input_value=two",
+                     "input_value=one, input_type=x two, input_type=int]"):
+            masked = self.text(ValueError(text))
+            self.assertNotIn("one", masked)
+            self.assertNotIn("two", masked)
+
     def test_a_value_is_found_as_an_error_prints_it(self):
         for value in ("planted-line\nplanted-second", "planted-\"both\" 'quotes'", "planted-\u96ea", "planted's", "  planted-spaces\n", "planted\\slash"):
             for printed in (value, repr(value), repr(f"a \"b\" 'c' {value}"), json.dumps(value), json.dumps(value, ensure_ascii=False), value.strip()):

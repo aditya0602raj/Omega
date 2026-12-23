@@ -14,9 +14,7 @@ _REDACTED_PATTERNS = (
     (re.compile(r"(?i)(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 " + HIDDEN),
     (re.compile(r"(?i)\b(api[_-]?key|token|secret|password|passwd|authorization)\s*([=:])\s*([^\s,'\"&;}{]{4,})"), r"\1\2" + HIDDEN),
 )
-# pydantic prints the refused value itself, shortened in the middle, so it cannot be found by its text: it is hidden by
-# its place. Up to the last `, input_type=` of the line, because a value can hold that text too; else to the line's end.
-_INPUT_VALUE = (re.compile(r"input_value=.*(?=, input_type=)"), re.compile(r"input_value=(?!\[REDACTED\]).*"))
+_INPUT_VALUE, _INPUT_TYPE = "input_value=", ", input_type="
 # pydantic's own messages that are made from the schema alone (the limit, the pattern, the allowed values). Any other
 # type is named without its message, because that message can repeat the value; a new type is therefore left out too.
 _SCHEMA_MESSAGES = frozenset("""
@@ -100,6 +98,20 @@ def _hide(text, values):
     return "".join(out) + text[end:]
 
 
+def _hide_input_values(text):
+    """pydantic prints the refused value itself, shortened in the middle, so it cannot be found by its text: it is hidden by
+    its place, up to the last `, input_type=` of the line, because a value can hold that text too; else to the line's end.
+    Plain searches, not a pattern: the caller can choose this text, and its cost must grow only with its length."""
+    lines = text.split("\n")
+    for index, line in enumerate(lines):
+        head, found, rest = line.partition(_INPUT_VALUE)
+        if found:
+            end = rest.rfind(_INPUT_TYPE)
+            tail, again, _ = rest[end:].partition(_INPUT_VALUE) if end != -1 else ("", "", "")
+            lines[index] = head + found + HIDDEN + tail + (again + HIDDEN if again else "")
+    return "\n".join(lines)
+
+
 def _validation_text(error, values):
     """A pydantic ValidationError's own text, built from its parts: the field and the expectation are the schema's, so they
     stay readable when a value the caller sent (`user`, for example) is also a part of a field's name. None for any other."""
@@ -132,9 +144,7 @@ def error_text(error, caller_values=()):
             text = str(error).strip()
         except Exception:
             return ""
-        for pattern in _INPUT_VALUE:
-            text = pattern.sub("input_value=" + HIDDEN, text)
-        text = _hide(text, values)
+        text = _hide(_hide_input_values(text), values)
     for pattern, replacement in _REDACTED_PATTERNS:
         text = pattern.sub(replacement, text)
     return text
