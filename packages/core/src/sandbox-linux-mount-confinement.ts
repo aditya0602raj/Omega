@@ -5,7 +5,7 @@
  * its own. Before the command starts, a fixed shell script (`LINUX_MOUNT_SETUP_SCRIPT`) makes every mount
  * private, binds each protected path onto itself READ-ONLY (a write fails before it lands) and covers each
  * home credential store with an empty read-only tmpfs (a directory) or `/dev/null` (a file), binds `/dev/null` over every host
- * Unix socket it found (no read-only remount: the kernel refuses that remount on a socket's mount point) or an empty read-only tmpfs
+ * Unix socket it found (no read-only remount: what sits there is a device, which that would not protect) or an empty read-only tmpfs
  * over a dedicated socket directory (`/run/dbus`, `/run/user/<uid>/gnupg`), mounts a fresh `/proc`
  * for the command's PID namespace, checks from inside that no planned socket can still be connected to, then drops every
  * capability and sets no-new-privs, so the command cannot unmount or remount what was set up (see the capability note at
@@ -23,7 +23,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants as fsConstants, lstatSync, readFileSync, readdirSync, realpathSync, statSync, watch, type Dirent } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
-import { SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./sandbox-shell-confinement.js";
+import { SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./sandbox-shell-confinement.js"; import { isNotThere, linuxClosedFolderRefusal, LinuxPathUnsettledError, linuxStorePaths, lookUntilSettled, lookUpLinuxPath, mayBeLinuxSocket, movableFoldersAbove } from "./sandbox-linux-hidden-folders.js";
 
 /**
  * The home directory's credential stores, relative to it: the full shared list
@@ -63,7 +63,7 @@ export interface LinuxMountPlan {
   /** {@link LINUX_MOUNT_GROUP_REFUSAL} when `groupIsolation` is `refused-groups`: a sandbox refuses the command (value-free). */
   readonly groupRefusal?: string;
   /** {@link LINUX_MOUNT_GROUP_EXPOSURE_WARNING} when `groupIsolation` is `exposed-groups` (value-free). */
-  readonly groupExposure?: string;
+  readonly groupExposure?: string; /** Why a sandbox refuses the command: a path that must be hidden cannot be. */ readonly refusal?: string; /** The folders above the hidden paths that the caller could rename or remove, outermost first: the script binds each onto itself, still writable. */ readonly heldFolders?: readonly string[];
   /** Private writable tmpfs mounted over `root` (normally `/tmp`) with only `keep` subdirectories bound back in. */
   readonly tmpIsolation?: {
     readonly root: string;
@@ -108,9 +108,9 @@ export const LINUX_MOUNT_SOCKET_CENSUS_ROOTS: readonly string[] = Object.freeze(
 export const LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS: readonly string[] = Object.freeze(["/run", "/var/run"]);
 /** The most directory entries the census reads before it stops (the rest is reported in `skipped`, and a sandbox refuses the command). */
 export const LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES = 100_000;
-/** The fixed refusal when the socket census stopped at its limit: a socket it did not reach would be neither hidden nor probed. */
+/** The refusal when the socket census is incomplete: a socket it did not reach would be neither hidden nor probed. {@link linuxSocketCensusRefusal} adds the cause. */
 export const LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL =
-  "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp stopped at its entry limit, so a host socket could be left reachable.";
+  "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp could not be completed, so a host socket could be left reachable.";
 /**
  * The dedicated parents whose socket may be hidden by an empty read-only tmpfs over the whole directory, when binding
  * `/dev/null` over a socket planned for the bind fails (a socket in a directory of {@link LINUX_MOUNT_DEDICATED_SOCKET_PARENTS} that
@@ -290,12 +290,12 @@ function realpathOrUndefined(target: string): string | undefined {
 
 /** `device:inode` of a path, following no symlink beyond the one `realpath` already resolved. */
 function identityOf(target: string): string | undefined {
-  try {
-    const found = lstatSync(target, { bigint: true });
-    return `${found.dev}:${found.ino}`;
-  } catch {
-    return undefined;
-  }
+  // Looked up until the answer is settled. Only what is not there, or is below a closed
+  // folder, has none; the setup script then compares nothing and covers what sits at the
+  // planned real path.
+  const found = lookUntilSettled(target, () => lstatSync(target, { bigint: true })).value;
+  if (found === undefined) return undefined;
+  return `${found.dev}:${found.ino}`;
 }
 
 function contains(outer: string, inner: string): boolean {
@@ -308,24 +308,24 @@ function contains(outer: string, inner: string): boolean {
  * path and never a link a command could swap), keep only those that exist, and leave out any that would
  * cover the workspace itself (a read-only or hidden workspace is no workspace) or the filesystem root.
  */
-export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMountPlan {
-  const root = realpathOrUndefined(input.root) ?? path.resolve(input.root);
+export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMountPlan { try { return planFromLookups(input); } catch (error) { if (error instanceof LinuxPathUnsettledError) return { readOnly: [], hidden: [], skipped: [], refusal: error.message }; throw error; } } function planFromLookups(input: LinuxMountPlanInput): LinuxMountPlan {
+  const root = lookUpLinuxPath(path.resolve(input.root)).real ?? path.resolve(input.root);
   const readOnly = new Set<string>(), hidden = new Set<string>(), sockets = new Set<string>();
   const identities: Record<string, string> = {};
   const skipped: { path: string; reason: string }[] = [];
   const censusFound = new Set<string>();
-  const add = (target: Set<string>, requested: string, absolute: string, what: string): void => {
-    const real = realpathOrUndefined(absolute);
+  let refusal: string | undefined; const add = (target: Set<string>, requested: string, absolute: string, what: string): void => {
+    const at = lookUpLinuxPath(absolute), real = at.real ?? (at.closed?.own === true ? at.closed.folder : undefined); // a closed folder of the caller's own is bound as a whole
     if (real === undefined) {
-      skipped.push({ path: requested, reason: `${what} does not exist yet, so nothing can be bound over it (it is put back after the command instead)` });
-    } else if (real === path.parse(real).root || contains(real, root)) {
+      skipped.push({ path: requested, reason: at.closed !== undefined ? `${what} is below a closed folder of another user, so the command cannot reach it either` : `${what} does not exist yet, so nothing can be bound over it (it is put back after the command instead)` });
+    } else if (real === path.parse(real).root || contains(real, root)) { if (at.closed !== undefined) refusal ??= linuxClosedFolderRefusal(real);
       skipped.push({ path: requested, reason: `${what} holds the workspace itself, and binding it would change the workspace` });
     } else {
       target.add(real);
       const identity = identityOf(real);
       if (identity !== undefined) identities[real] = identity;
     }
-  };
+  }; const hideClosed = (requested: string, folder: string, what: string): void => { if (contains(folder, root) || (input.socketCensusRoots ?? []).some((entry) => contains(realpathOrUndefined(entry) ?? entry, folder))) refusal ??= linuxClosedFolderRefusal(folder); else add(hidden, requested, folder, what); }; // the closed folder as a whole
   for (const entry of [...(input.protectedPaths ?? []), ...(input.readOnlyPaths ?? [])]) {
     if (entry === "") continue;
     add(readOnly, entry, path.resolve(input.root, entry), "the protected path");
@@ -340,18 +340,18 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     }
     for (const home of new Set(homes.filter((entry) => path.isAbsolute(entry)))) {
       for (const store of LINUX_MOUNT_HOME_SECRET_PATHS) {
-        const absolute = path.join(home, store);
-        if (realpathOrUndefined(absolute) === undefined) continue; // a store the user never made needs no hiding
-        add(hidden, absolute, absolute, "the credential store");
+        const absolute = path.join(home, store), found = linuxStorePaths(absolute); // none for a store the user never made
+        refusal ??= found.refusal;
+        for (const place of found.paths) add(hidden, absolute, place, "the credential store");
       }
     }
     if (input.homeDirectories === undefined && Object.hasOwn(process.env, "OMEGA_HOME")) {
       const omegaHome = process.env.OMEGA_HOME?.trim();
       if (omegaHome !== undefined && omegaHome.length > 0) {
-        const absolute = path.resolve(omegaHome);
-        if (realpathOrUndefined(absolute) !== undefined) {
-          add(hidden, absolute, absolute, "the credential store");
-        }
+        const absolute = path.resolve(omegaHome), found = linuxStorePaths(absolute);
+        refusal ??= found.refusal;
+        for (const place of found.paths) add(hidden, absolute, place, "the credential store");
+        // The store itself, or the closed folder it is below.
       }
     }
     // Hidden credential stores take precedence over read-only protected paths so they are never left readable.
@@ -362,24 +362,24 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
   // Every socket candidate is realpath'd (so `/var/run/x` and `/run/x` are one mount point) and planned once per real path; its
   // device and inode are recorded so the script refuses one that is another inode, or under a symlink, by the time it is mounted.
   const addSocket = (requested: string, what: string, census = false): void => {
-    const real = realpathOrUndefined(requested);
+    const at = lookUpLinuxPath(requested), real = at.real; if (at.closed?.own === true && !(census && contains(root, at.closed.folder))) hideClosed(requested, at.closed.folder, what);
     if (real === undefined) return;
     if (census && contains(root, real)) return; // a socket the census found in the workspace is the workspace's own
     add(hidden, requested, requested, what);
-    if (hidden.has(real) && isSocket(real)) sockets.add(real);
+    if (hidden.has(real) && mayBeLinuxSocket(real)) sockets.add(real);
   };
   if (input.hostSocketPaths !== undefined) {
     for (const socket of input.hostSocketPaths) {
-      if (realpathOrUndefined(socket) === undefined) continue; // a socket this host does not have needs no hiding
+      // a socket this host does not have needs no hiding
       addSocket(socket, "the host socket");
     }
   }
   if (input.runtimeSockets !== undefined) {
-    for (const socket of runtimeSocketCandidates(input.runtimeSockets, skipped)) {
-      const real = realpathOrUndefined(socket);
-      if (real === undefined) {
+    for (const socket of runtimeSocketCandidates(input.runtimeSockets, skipped, hideClosed)) {
+      const at = lookUpLinuxPath(socket), real = at.real;
+      if (at.closed?.own === true) { hideClosed(socket, at.closed.folder, "the runtime socket"); } else if (real === undefined) {
         skipped.push({ path: socket, reason: "the runtime socket does not exist on this host, so nothing is hidden" });
-      } else if (!isSocket(real)) {
+      } else if (!mayBeLinuxSocket(real)) {
         skipped.push({ path: socket, reason: "the runtime path is not a socket, so nothing is hidden" });
       } else {
         addSocket(socket, "the runtime socket");
@@ -437,11 +437,14 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     const census = socketCensus(censusRoots, root, skipped);
     socketCensusComplete = census.complete;
     for (const socket of census.found) {
-      const real = realpathOrUndefined(socket);
+      const real = lookUpLinuxPath(socket).real;
       if (real !== undefined) censusFound.add(real);
       addSocket(socket, "the host socket", true);
     }
   }
+  // Not above a socket the census finds by itself wherever it is, and not in a private `/tmp`, which holds only what is bound back.
+  const heldFolders = movableFoldersAbove([...hidden].filter((entry) => !censusFound.has(entry))).filter((folder) => tmpIsolation === undefined || !contains(tmpIsolation.root, folder) || tmpIsolation.keep.some((kept) => contains(kept, folder)));
+  for (const folder of heldFolders) { const identity = identityOf(folder); if (identity !== undefined) identities[folder] = identity; }
   // Per socket: an empty read-only tmpfs over its dedicated directory, else today's `/dev/null` bind over the socket.
   const socketParents = new Set<string>();
   const socketMechanisms: Record<string, LinuxMountSocketMechanism> = {};
@@ -484,7 +487,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     socketParents: [...socketParents].sort(), socketMechanisms,
     ...(socketCensusComplete === undefined ? {} : { socketCensusComplete }),
     ...(groupIsolation === undefined ? {} : { groupIsolation }),
-    ...(groupIsolation === "refused-groups" ? { groupRefusal: LINUX_MOUNT_GROUP_REFUSAL } : {}),
+    ...(groupIsolation === "refused-groups" ? { groupRefusal: LINUX_MOUNT_GROUP_REFUSAL } : {}), ...(refusal === undefined ? {} : { refusal }), ...(heldFolders.length === 0 ? {} : { heldFolders }),
     ...(groupIsolation === "exposed-groups" ? { groupExposure: LINUX_MOUNT_GROUP_EXPOSURE_WARNING, groupExposedSockets: groupExposedSockets ?? [] } : {}),
     ...(tmpIsolation === undefined ? {} : { tmpIsolation })
   };
@@ -786,7 +789,7 @@ function walkChildSubtree(
       nestedDirStamps: [],
       nonSocketSymlinks: [],
       found: [],
-      skipped: [{ path: childDir, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON }],
+      skipped: [{ path: childDir, reason: SOCKET_CENSUS_BLOCKING_DIR_REASON }],
       entryCount: 0,
       complete: false,
       usedProcFallback: false,
@@ -818,7 +821,7 @@ function walkChildSubtree(
       const dirStat = readDirStatResult(directory);
       if (dirStat.status === "missing") continue;
       if (dirStat.status === "error") {
-        skipped.push({ path: directory, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON });
+        skipped.push({ path: directory, reason: SOCKET_CENSUS_BLOCKING_DIR_REASON });
         complete = false;
         continue;
       }
@@ -839,8 +842,8 @@ function walkChildSubtree(
         if (isSocket(directory) || resolvesToSocket(directory)) found.push(directory);
         continue;
       }
-      skipped.push({ path: directory, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON });
       const outcome = classifyUnreadableChildDir(directory, info, code, procOk, rootProcPaths);
+      skipped.push({ path: directory, reason: outcome.kind === "fail-closed" ? SOCKET_CENSUS_BLOCKING_DIR_REASON : SOCKET_CENSUS_UNLISTABLE_DIR_REASON });
       if (outcome.kind === "fail-closed") {
         complete = false;
       } else if (outcome.kind === "proc-covered") {
@@ -853,7 +856,7 @@ function walkChildSubtree(
     }
     for (const entry of entries) {
       if (budget-- <= 0) {
-        skipped.push({ path: directory, reason: `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden` });
+        skipped.push({ path: directory, reason: SOCKET_CENSUS_LIMIT_REASON });
         return {
           childDir,
           childStamp: rootInfo.stamp,
@@ -976,7 +979,7 @@ function scanRootIncremental(
       rootIdentity: "",
       rootSockets: [],
       rootNonSocketSymlinks: [],
-      rootSkipped: [{ path: realRoot, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON }],
+      rootSkipped: [{ path: realRoot, reason: SOCKET_CENSUS_BLOCKING_DIR_REASON }],
       rootEntryCount: 0,
       children: new Map(),
       complete: false,
@@ -998,7 +1001,7 @@ function scanRootIncremental(
       rootIdentity: rootInfo.identity,
       rootSockets: [],
       rootNonSocketSymlinks: [],
-      rootSkipped: [{ path: realRoot, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON }],
+      rootSkipped: [{ path: realRoot, reason: SOCKET_CENSUS_BLOCKING_DIR_REASON }],
       rootEntryCount: 0,
       children: new Map(),
       complete: false,
@@ -1018,7 +1021,7 @@ function scanRootIncremental(
 
   for (const entry of entries) {
     if (budget-- <= 0) {
-      rootSkipped.push({ path: realRoot, reason: `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden` });
+      rootSkipped.push({ path: realRoot, reason: SOCKET_CENSUS_LIMIT_REASON });
       return {
         rootStamp: rootInfo.stamp,
         rootIdentity: rootInfo.identity,
@@ -1037,7 +1040,7 @@ function scanRootIncremental(
     rootEntryCount += 1;
     const childPath = path.join(realRoot, entry.name);
     if (entry.isDirectory()) {
-      if (!contains(workspace, childPath)) childDirs.push(childPath);
+      if (!contains(workspace, childPath) && !leftOutForTests(realRoot, entry.name)) childDirs.push(childPath);
     } else if (entry.isSocket()) {
       rootSockets.push(childPath);
     } else if (entry.isSymbolicLink()) {
@@ -1185,7 +1188,7 @@ function socketCensus(
     } catch (error) {
       const code = errnoCode(error);
       if (code === "ENOENT" || code === "ENOTDIR") continue;
-      skipped.push({ path: root, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON });
+      skipped.push({ path: root, reason: SOCKET_CENSUS_BLOCKING_DIR_REASON });
       complete = false;
       continue;
     }
@@ -1202,8 +1205,8 @@ function socketCensus(
 function resolvesToSocket(target: string): boolean {
   try {
     return statSync(target).isSocket();
-  } catch {
-    return false;
+  } catch (error) {
+    return !isNotThere(error); // it may be one: the plan looks at it again
   }
 }
 
@@ -1219,7 +1222,7 @@ function isSocket(target: string): boolean {
  * The paths to look up, absolute, each once: the fixed names under every distinct runtime directory, the `S.*` entries of its
  * `gnupg` directory, and each environment's `SSH_AUTH_SOCK`. A `SSH_AUTH_SOCK` that is not absolute is reported and left out.
  */
-function runtimeSocketCandidates(input: LinuxMountRuntimeSockets, skipped: { path: string; reason: string }[]): string[] {
+function runtimeSocketCandidates(input: LinuxMountRuntimeSockets, skipped: { path: string; reason: string }[], hideClosed: (requested: string, folder: string, what: string) => void): string[] {
   const found = new Set<string>();
   const runtimeDirectories = new Set<string>();
   for (const environment of input.environments) {
@@ -1230,12 +1233,12 @@ function runtimeSocketCandidates(input: LinuxMountRuntimeSockets, skipped: { pat
   for (const directory of runtimeDirectories) {
     for (const name of LINUX_MOUNT_RUNTIME_SOCKET_NAMES) found.add(path.join(directory, name));
     const gnupg = path.join(directory, LINUX_MOUNT_RUNTIME_GNUPG_DIRECTORY);
-    let entries: string[] = [];
-    try { entries = readdirSync(gnupg).filter((entry) => entry.startsWith("S.")); } catch { /* no gnupg directory */ }
+    const listed = lookUntilSettled(path.join(gnupg, "S.gpg-agent"), () => readdirSync(gnupg)), entries = (listed.value ?? []).filter((entry) => entry.startsWith("S."));
+    if (listed.closed?.own === true) { hideClosed(gnupg, listed.closed.folder, "the gpg agent's directory"); continue; } // else no gnupg directory, or another user's
     if (entries.length === 0) skipped.push({ path: path.join(gnupg, "S.*"), reason: "the runtime socket does not exist on this host (no gnupg/S.* sockets), so nothing is hidden" });
     for (const entry of entries) {
       const candidate = path.join(gnupg, entry);
-      if (isSocket(candidate)) found.add(candidate);
+      if (mayBeLinuxSocket(candidate)) found.add(candidate);
     }
   }
   for (const environment of input.environments) {
@@ -1286,16 +1289,16 @@ export const LINUX_MOUNT_SOCKET_PROBE_SOURCE = [
  * <pidns> <cg> <nPar> <nRo> <nHide> <nSp> <nSock> (<path> <mountinfo-escaped path> <device:inode>)… <command> <args…>`, the read-only
  * paths first, then the hidden directories and files, then the dedicated socket directories (mounted after the read-only binds, so a
  * protected path that is or holds one cannot cover its tmpfs), then the hidden sockets (the <nSp> sockets in a dedicated directory first). Constant text: paths and the command arrive as arguments, never
- * as script text. A mount that fails, a path that is a symlink or another inode now, or a mount that is not read-only afterwards,
- * exits 125 before the command runs. With no path (a Linux `egress` command with shell confinement off) no mount tool is used.
+ * as script text. A mount that fails, a path that is a symlink or another inode now, or a mount that is not read-only afterwards (`is_ro` reads it), exits 125 before the command runs. With no path no mount tool is used.
+ * `rdonly` names the path once, so `mount` keeps the flags the kernel refuses to drop (`nosuid`, `noexec` …), and twice only when that fails: an older busybox finds no path with a space. With one path `mount` would look it up in `/etc/fstab` first, hence `LIBMOUNT_FSTAB`.
  *
  * Dedicated socket directories ({@link LinuxMountPlan.socketParents}): each gets an empty read-only tmpfs, after the same symlink and
- * device/inode checks (a directory that is gone, a symlink, or another inode now exits 125), and the sockets in it get no bind. A
+ * device/inode checks (a directory that is gone, a symlink, or another inode now exits 125), and the sockets in it get no bind. One that a folder on the way does not let this script enter (`barred`: for a sandbox started by root, another user's private `/run/user/<uid>`) is left out: the probe below still tries each socket in it, with the rights and groups of the command. A
  * socket the host unlinks and re-creates there while the command runs stays hidden, since the lookup goes through the tmpfs; a
  * `/dev/null` bind over a socket is only a point-in-time hide (the kernel drops it when the host unlinks the socket).
  *
- * Sockets: `/dev/null` is bound over each one and NOT remounted read-only (the kernel answers "mount point is not a directory" to
- * that remount on a socket, which made every command exit 125); `lstat` must then show `/dev/null`'s character device. When the
+ * Sockets: `/dev/null` is bound over each one and NOT remounted read-only (a read-only mount does not stop writes to a device, and
+ * `/dev/null` keeps nothing); `lstat` must then show `/dev/null`'s character device. When the
  * bind fails, a socket whose parent is one of {@link LINUX_MOUNT_SOCKET_TMPFS_PARENTS} is hidden by an empty read-only tmpfs over
  * that parent; any other is left to the probe. A socket path, or any parent of it, that is a symlink now exits 125; one that is
  * gone, or is no socket any more, is skipped, and one re-created since the plan is covered as found. With a PID namespace (`<pidns>` non-empty) a fresh `/proc` is mounted, so `/proc/<pid>/root` of a host process
@@ -1318,11 +1321,11 @@ export const LINUX_MOUNT_SOCKET_PROBE_SOURCE = [
 export const LINUX_MOUNT_SETUP_SCRIPT = [
   'mnt=$1; spv=$2; st=$3; mi=$4; ip=$5; np=$6; pj=$7; pidns=$8; cg=$9; troot=${10}; twant=${11}; nkeep=${12}; shift 12',
   'fail() { echo "omega sandbox mount namespace: $1" >&2; exit 125; }',
-  'ident() { "$st" -c "%d:%i" -- "$1" 2>/dev/null; }',
+  'ident() { "$st" -c "%d:%i" -- "$1" 2>/dev/null; }; rdonly() { LIBMOUNT_FSTAB=/dev/null "$mnt" -o remount,bind,ro -- "$1" 2>/dev/null || "$mnt" -o remount,bind,ro -- "$1" "$1"; }',
   // The last mountinfo line for the mount point decides; its options must hold `ro`.
   'is_ro() { found=; while read -r _ _ _ _ mp opts _; do [ "$mp" = "$1" ] && found=$opts; done < "$mi"; case ",$found," in *,ro,*) return 0;; esac; return 1; }',
-  // The plan names real paths: a symlink at the path or at any parent of it now means the tree changed under the plan.
-  'nolink() { q=$1; while [ -n "$q" ]; do [ -L "$q" ] && return 1; q=${q%/*}; done; return 0; }',
+  // The plan names real paths: a symlink at the path or at any parent of it now means the tree changed under the plan. `barred`: the nearest folder above the path that can be seen cannot be entered. `cd` asks the kernel; the words of `stat` differ by system, and busybox's `test -x` says yes to uid 0.
+  'nolink() { q=$1; while [ -n "$q" ]; do [ -L "$q" ] && return 1; q=${q%/*}; done; return 0; }; barred() { q=${1%/*}; until (cd -- "${q:-/}") 2>/dev/null; do [ -d "${q:-/}" ] && return 0; q=${q%/*}; done; return 1; }',
   'if [ -n "$troot" ]; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
   'if [ -n "$troot" ]; then',
   '  nolink "$troot" || fail "temp root is, or is under, a symlink now: $troot"',
@@ -1355,6 +1358,13 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '    "$mnt" -n -t tmpfs -o nosuid,nodev,mode=1777 tmpfs "$troot" || fail "cannot mount private tmpfs on $troot"',
   '  fi',
   'fi',
+  // The folders above the hidden paths, each bound onto itself and still writable, so that they stay in place. The working directory is entered again through these mounts.
+  'nheld=$1; shift; if [ "$nheld" -gt 0 ] && [ -z "$troot" ]; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
+  'i=0; while [ "$i" -lt "$nheld" ]; do p=$1; want=$2; shift 2; i=$((i+1)); [ -d "$p" ] || continue',
+  '  nolink "$p" || fail "a folder above a hidden path is, or is under, a symlink now: $p"',
+  '  [ -z "$want" ] || [ "$(ident "$p")" = "$want" ] || fail "a folder above a hidden path is not the one that was planned: $p"',
+  '  "$mnt" --rbind -- "$p" "$p" || fail "cannot hold $p in place"',
+  'done; if [ "$nheld" -gt 0 ]; then { cwd=$(pwd -P) && cd -- "$cwd"; } || fail "cannot enter the working directory again"; unset OLDPWD; fi',
   'npar=$1; nro=$2; nhide=$3; nsp=$4; nsock=$5; shift 5',
   'if [ -z "$troot" ] && { [ "$npar" -gt 0 ] || [ "$nro" -gt 0 ] || [ "$nhide" -gt 0 ] || [ "$nsock" -gt 0 ]; }; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
   'i=0; while [ "$i" -lt "$nro" ]; do p=$1; e=$2; want=$3; shift 3; i=$((i+1))',
@@ -1364,7 +1374,7 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '  [ -n "$want" ] || want=$before',
   '  [ "$before" = "$want" ] || fail "protected path is not the one that was planned: $p"',
   '  "$mnt" --bind -- "$p" "$p" || fail "cannot bind $p"',
-  '  "$mnt" -o remount,bind,ro -- "$p" "$p" || fail "cannot make $p read-only"',
+  '  rdonly "$p" || fail "cannot make $p read-only"',
   '  [ "$(ident "$p")" = "$want" ] || fail "protected path changed under the bind: $p"',
   '  is_ro "$e" || fail "$p is not read-only after the remount"',
   "done",
@@ -1377,15 +1387,17 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '  elif [ -e "$p" ]; then',
   '    [ -z "$want" ] || [ "$(ident "$p")" = "$want" ] || fail "hidden path is not the one that was planned: $p"',
   '    "$mnt" --bind -- /dev/null "$p" || fail "cannot hide $p"',
-  '    "$mnt" -o remount,bind,ro -- "$p" "$p" || fail "cannot hide $p"',
+  '    rdonly "$p" || fail "cannot hide $p"',
   '    is_ro "$e" || fail "$p is not hidden read-only"',
+  // Below a closed folder of the caller's own, which should have been planned as a whole.
+  '  elif barred "$p" && [ -O "$q" ]; then fail "the folder $q is closed, so what is below it cannot be hidden; open it again with chmod u+rwx"',
   "  fi",
   "done",
   // After the read-only binds (a non-recursive bind of a parent would cover it, and a protected path that is this directory must be
   // checked before it), a dedicated socket directory: an empty read-only tmpfs over it, so a socket the host re-creates in it is looked up through the tmpfs.
   'i=0; while [ "$i" -lt "$npar" ]; do p=$1; e=$2; want=$3; shift 3; i=$((i+1))',
   '  nolink "$p" || fail "socket directory is, or is under, a symlink now: $p"',
-  '  [ -d "$p" ] || fail "socket directory is gone: $p"',
+  '  [ -d "$p" ] || { barred "$p" && continue; fail "socket directory is gone: $p"; }',
   '  [ -z "$want" ] || [ "$(ident "$p")" = "$want" ] || fail "socket directory is not the one that was planned: $p"',
   '  "$mnt" -t tmpfs -o ro,nosuid,nodev,noexec,mode=0555,size=4k tmpfs "$p" || fail "cannot hide $p"',
   '  is_ro "$e" || fail "$p is not hidden read-only"',
@@ -1747,7 +1759,7 @@ export function linuxMountCommand(
       // The socket probe is always this process's own Node with the constant probe source (`-e`, fixed by the script).
       sandboxSocketProbeCurrentNode, LINUX_MOUNT_SOCKET_PROBE_SOURCE, mounts ? "1" : "", helpers ? "1" : "",
       tmpIso?.root ?? "", tmpIso !== undefined ? (plan.identities?.[tmpIso.root] ?? "") : "", String(tmpIso?.keep.length ?? 0),
-      ...keepEntries,
+      ...keepEntries, String(plan.heldFolders?.length ?? 0), ...(plan.heldFolders ?? []).flatMap((folder) => [folder, plan.identities?.[folder] ?? ""]),
       String(mounts ? parents.length : 0), String(plan.readOnly.length), String(others.length), String(mounts ? nsp : 0), String(sockets.length),
       ...plan.readOnly.flatMap(entry), ...others.flatMap(entry), ...(mounts ? parents.flatMap(entry) : []), ...sockets.flatMap(entry),
       command, ...args
@@ -1827,4 +1839,32 @@ export function warnUnrecognisedLinuxMountGate(): void {
 /** Test seam: let the next unrecognised value log again. */
 export function resetLinuxMountGateWarningForTests(): void {
   warnedUnrecognisedGate = false;
+}
+
+/** Why the census is incomplete, as `skipped` says it: it stopped at its limit, or it met a directory it cannot list and cannot rule out. */
+const SOCKET_CENSUS_LIMIT_REASON =
+  `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden`;
+const SOCKET_CENSUS_BLOCKING_DIR_REASON =
+  "the directory cannot be listed by this user, and a command could still reach a socket in it";
+
+/** {@link LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL} with the directory that stopped the census, and why. */
+export function linuxSocketCensusRefusal(skipped: readonly { readonly path: string; readonly reason: string }[]): string {
+  const cause = skipped.find(({ reason }) => reason === SOCKET_CENSUS_BLOCKING_DIR_REASON || reason === SOCKET_CENSUS_LIMIT_REASON);
+  if (cause === undefined) return LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL;
+  // Anyone on the host can name a directory in /tmp, and this text reaches a terminal and a model, where somebody may copy
+  // the name into a shell: one line, bounded, and nothing that a shell runs or expands inside double quotes.
+  const name = cause.path.replace(/[\p{C}\p{Zl}\p{Zp}$`\\"]/gu, "?").slice(0, 300);
+  const changed = name === cause.path ? "" : " (not the exact name: cut at 300 characters, or ? stands for a character left out)";
+  // Both crash report scrubbers (core's oss-telemetry/scrub.ts, the CLI's telemetry/crash-scrub.ts) cut from " Cause: " on.
+  return `${LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL} Cause: "${name}"${changed}: ${cause.reason}.`;
+}
+
+let socketCensusTmpPrefixForTests: string | undefined;
+/** Test seam: of the directories in `/tmp`, search only those whose name starts with `prefix`, so that a test does not depend on what other programs keep there (`undefined` searches all). */
+export function setLinuxSocketCensusTmpPrefixForTests(prefix: string | undefined): void {
+  socketCensusTmpPrefixForTests = prefix;
+  clearSocketCensusCache();
+}
+function leftOutForTests(realRoot: string, name: string): boolean {
+  return socketCensusTmpPrefixForTests !== undefined && realRoot === "/tmp" && !name.startsWith(socketCensusTmpPrefixForTests);
 }

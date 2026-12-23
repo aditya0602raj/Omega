@@ -94,7 +94,7 @@ Nothing moves a delivery to `expired`: a delivery past its `expiresAt` keeps its
 
 <details><summary>Source</summary>
 
-The store interface and both stores (`packages/core/src/agent-mailbox.ts:291-763`), the store the CLI opens (`packages/cli/src/agent-mailbox-command.ts:62-72`), the file lock (`packages/core/src/file-store-lock.ts:32-79`), which statuses can be claimed (`packages/core/src/agent-mailbox.ts:1009-1017`, `:1103-1111`), the original a recovery copy replaced (`packages/core/src/agent-mailbox.ts:982-1007`), who may acknowledge (`packages/core/src/agent-mailbox-guards.ts:103-151`) and what each acknowledgement status becomes (`packages/core/src/agent-mailbox.ts:1328-1333`).
+The store interface and both stores (`packages/core/src/agent-mailbox.ts:291-763`), the store the CLI opens (`packages/cli/src/agent-mailbox-command.ts:63-73`), the file lock (`packages/core/src/file-store-lock.ts:32-79`), which statuses can be claimed (`packages/core/src/agent-mailbox.ts:1009-1017`, `:1103-1111`), the original a recovery copy replaced (`packages/core/src/agent-mailbox.ts:982-1007`), who may acknowledge (`packages/core/src/agent-mailbox-guards.ts:103-151`) and what each acknowledgement status becomes (`packages/core/src/agent-mailbox.ts:1328-1333`).
 
 </details>
 
@@ -595,7 +595,7 @@ To load the file again, remove that session and its deliveries from it. Editing 
 
 <details><summary>Source</summary>
 
-The policy is normalized and stored (`packages/core/src/agent-mailbox.ts:1187-1199`, `packages/core/src/agent-mailbox.ts:796`) and checked when it is created (`packages/core/src/agent-mailbox-policy.ts:54-79`) and when a stored session is loaded (`packages/core/src/agent-mailbox-policy.ts:323-328`, called at `packages/core/src/agent-mailbox.ts:1145`). Each built-in store refuses a delivery (`packages/core/src/agent-mailbox-policy.ts:213-242`, called at `packages/core/src/agent-mailbox.ts:362` and `:587`), defaults a claim's lease and dead-letters (`packages/core/src/agent-mailbox-policy.ts:245-278`, `packages/core/src/agent-mailbox.ts:1247-1274`), and refuses a close (`packages/core/src/agent-mailbox-policy.ts:287-305`, `packages/core/src/agent-mailbox.ts:1276-1288`). The claim's own lease (`packages/core/src/agent-mailbox.ts:1019-1036`), the CLI flags (`packages/cli/src/agent-mailbox-command.ts:500-529`) and the dispatch commands' use of them (`packages/cli/src/delegated-work-dispatch-command.ts:739-746`).
+The policy is normalized and stored (`packages/core/src/agent-mailbox.ts:1187-1199`, `packages/core/src/agent-mailbox.ts:796`) and checked when it is created (`packages/core/src/agent-mailbox-policy.ts:54-79`) and when a stored session is loaded (`packages/core/src/agent-mailbox-policy.ts:323-328`, called at `packages/core/src/agent-mailbox.ts:1145`). Each built-in store refuses a delivery (`packages/core/src/agent-mailbox-policy.ts:213-242`, called at `packages/core/src/agent-mailbox.ts:362` and `:587`), defaults a claim's lease and dead-letters (`packages/core/src/agent-mailbox-policy.ts:245-278`, `packages/core/src/agent-mailbox.ts:1247-1274`), and refuses a close (`packages/core/src/agent-mailbox-policy.ts:287-305`, `packages/core/src/agent-mailbox.ts:1276-1288`). The claim's own lease (`packages/core/src/agent-mailbox.ts:1019-1036`), the CLI flags (`packages/cli/src/agent-mailbox-command.ts:501-530`) and the dispatch commands' use of them (`packages/cli/src/delegated-work-dispatch-command.ts:739-746`).
 
 </details>
 
@@ -1024,7 +1024,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createAgentMailboxDelivery` (`packages/core/src/agent-mailbox.ts:802-843`), appending (`packages/core/src/agent-mailbox.ts:348-366`), the derived sequence (`packages/core/src/agent-mailbox.ts:1301-1316`, `:370-372`, `:763`), the identity check (`packages/core/src/agent-mailbox.ts:1347-1372`), availability and claimability (`packages/core/src/agent-mailbox.ts:976`, `:783-791`, `:1086-1094`) and the snapshot (`packages/core/src/agent-mailbox.ts:415-418`, `:826-843`).
+`createAgentMailboxDelivery` (`packages/core/src/agent-mailbox.ts:802-843`), appending (`packages/core/src/agent-mailbox.ts:348-366`), the derived sequence (`packages/core/src/agent-mailbox.ts:1301-1316`, `:354`, `:805`), the identity check (`packages/core/src/agent-mailbox.ts:1347-1372`), availability and claimability (`packages/core/src/agent-mailbox.ts:976`, `:1318-1326`, `:1009-1017`) and the snapshot (`packages/core/src/agent-mailbox.ts:415-418`, `:1052-1069`).
 
 </details>
 

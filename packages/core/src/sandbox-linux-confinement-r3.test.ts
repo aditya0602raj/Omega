@@ -207,6 +207,23 @@ describe("N2: a signal exit ends the bridge with 128+signo, so the namespace and
     expect(result.code).toBe(128 + osConstants.signals.SIGTERM);
   });
 
+  // The bridge source with a pause right before or right after the line that starts the command, so a signal lands exactly there.
+  it.each([
+    ["before", "SIGTERM"], ["before", "SIGINT"], ["before", "SIGHUP"], ["after", "SIGTERM"], ["after", "SIGINT"], ["after", "SIGHUP"]
+  ] as const)("a signal just %s the command starts (%s) ends the bridge with 128+signo and the command with it", async (where, signal) => {
+    const lines = BRIDGE_SOURCE.split("\n");
+    const at = lines.findIndex((line) => line.includes('child = spawn("/bin/sh"'));
+    expect(at).toBeGreaterThan(0);
+    lines.splice(where === "before" ? at : at + 1, 0, 'require("node:fs").writeSync(1, "at the start\\n"); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);');
+    const ran = path.join(await scratch("omega-r3-signal-"), "ran");
+    const child = spawn(process.execPath, ["-e", lines.join("\n"), "--", ...bridgeLeadingArgs(await strictSetpriv(), await freePort()), "/bin/sh", "-c", 'sleep 1; echo x > "$1"', "sh", ran], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
+    child.stdio[3]!.on("error", () => undefined);
+    child.stdout!.once("data", () => child.kill(signal));
+    const ended = await new Promise((resolve) => child.on("exit", (code, by) => resolve({ code, by })));
+    expect(ended).toEqual({ code: 128 + osConstants.signals[signal], by: null });
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    expect(await exists(ran)).toBe(false);
+  });
   it("a command that exits normally keeps its own exit status", async () => {
     expect((await runBridge(["/bin/sh", "-c", "exit 7"])).code).toBe(7);
   });
@@ -471,7 +488,7 @@ describe("Q4: host Unix sockets are hidden with the mount namespace", () => {
     expect(plan.hidden).toEqual([await realpath(socketPath)]);
   });
 
-  it("a hidden socket is covered by /dev/null and not remounted read-only (the kernel refuses that remount on a socket; stub mount)", async () => {
+  it("a hidden socket is covered by /dev/null and not remounted read-only (stub mount)", async () => {
     const dir = await scratch("omega-r3-sockstub-");
     const socketPath = path.join(dir, "docker.sock");
     const server = createNetServer();
@@ -487,7 +504,7 @@ describe("Q4: host Unix sockets are hidden with the mount namespace", () => {
     spawnSync(script[0]!, script.slice(1), { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
     const calls = (await readFile(log, "utf8")).trim().split("\n");
     expect(calls).toContain(`mount --bind -- /dev/null ${socketPath}`);
-    expect(calls).not.toContain(`mount -o remount,bind,ro -- ${socketPath} ${socketPath}`);
+    expect(calls).not.toContain(`mount -o remount,bind,ro -- ${socketPath}`);
   });
 
   it("a sandbox's plan hides every default host socket that exists on this host (and nothing that does not exist)", async () => {

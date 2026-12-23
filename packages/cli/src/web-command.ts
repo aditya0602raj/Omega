@@ -46,7 +46,7 @@ import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { createServeSpeechProvider } from "./serve-speech-provider.js";
-import { createSecondSignal, type SecondSignal } from "./second-signal.js"; import { createWebTurns, refuseWhileStopping, WEB_STOP_TURN_MS, WEB_STOPPING, type WebTurns } from "./web-turns.js";
+import { createSecondSignal, tellGroup, type SecondSignal } from "./second-signal.js"; import { createWebTurns, refuseWhileStopping, WEB_STOP_TURN_MS, WEB_STOPPING, type WebTurns } from "./web-turns.js";
 /**
  * Omega Chat — local Web GUI.
  *
@@ -79,16 +79,16 @@ function webTools(fetchUrl: CreateWebChatServerOptions["fetchUrl"] = {}): ToolDe
 }
 
 /** A sandbox rooted at the web workspace, with the same denylist + anti-leak as the terminal chat. */
-function webSandbox(root: string, confineShell: SandboxShellConfinementMode, track: SecondSignal["command"] = (run) => run()): LocalSandbox {
+function webSandbox(root: string, confineShell: SandboxShellConfinementMode, track?: SecondSignal["command"]): LocalSandbox {
   const sandbox = new LocalSandbox({
     mode: "local",
-    root, confineShell, // `--confine-shell`, default `auto` as in `omega chat` (audit L05-F18)
+    root, confineShell, unattended: true, // `--confine-shell`, default `auto` as in `omega chat` (audit L05-F18)
     inheritEnv: false, env: { ...omegaToolCallEnv("omega web") },
     commandDenylist: [...WEB_DENIED_COMMANDS],
-    antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }
+    antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenNames: CHAT_FORBIDDEN_NAMES, forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }
   });
   const run = sandbox.run.bind(sandbox);
-  sandbox.run = (command) => track(() => run(command));
+  if (track !== undefined) sandbox.run = (command) => track((started) => run(tellGroup(command, started)));
   return sandbox;
 }
 
@@ -1971,7 +1971,7 @@ import type { SandboxShellConfinementMode } from "@omega/core";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CHAT_HOME_SECRET_DIRS, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
+import { CHAT_FORBIDDEN_NAMES, CHAT_HOME_SECRET_DIRS, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
 import { resolveSurfaceShellConfinement, shellConfinementFlagProblem } from "./shell-confinement-flag.js";
 
 export interface CreateWebChatServerOptions {

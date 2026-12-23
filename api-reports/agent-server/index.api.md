@@ -138,6 +138,8 @@ export interface AgentServerOptions {
     } | {
         readonly kind: "env";
     };
+    // (undocumented)
+    readonly unmatchedAuthPolicy?: "allow" | "deny";
     readonly whatsapp?: WhatsAppChannelConfig | readonly WhatsAppChannelConfig[];
     readonly workerExecArgv?: readonly string[];
 }
@@ -150,6 +152,8 @@ export interface AgentServerOptions {
     readonly memoryStore?: Omit<ServeMemoryStoreOptions, "storePolicy">;
     readonly omegaMemoryStore?: MemoryStore | undefined;
     readonly platformCredentialDigest?: string;
+    // (undocumented)
+    readonly projectMemory?: MemoryStore | undefined;
     readonly projectMemoryStorePath?: string;
     readonly stage?: AgentServerStage;
     // (undocumented)

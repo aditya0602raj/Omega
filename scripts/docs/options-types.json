@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1724,
-    "fields": 13912
+    "types": 1726,
+    "fields": 13948
   },
   "types": [
     {
@@ -5238,6 +5238,11 @@
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
         },
         {
+          "name": "containerRuntime",
+          "from": "ContainerSandboxProviderConfig",
+          "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
+        },
+        {
           "name": "maxOutputBytes",
           "from": "ContainerSandboxProviderConfig",
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
@@ -5309,6 +5314,7 @@
         "baseDir",
         "workspaceDeletion",
         "binaryPath",
+        "containerRuntime",
         "image",
         "network",
         "defaultTimeoutMs",
@@ -9783,6 +9789,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "outputEncoding",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "inheritEnv",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -9811,6 +9822,11 @@
           "name": "maxOutputBytes",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "unattended",
+          "from": "SandboxAttendancePolicy",
+          "in": "packages/core/src/sandbox.ts"
         },
         {
           "name": "antiLeak",
@@ -9863,6 +9879,7 @@
           "in": "packages/core/src/sandbox.ts"
         },
         "dockerExecutable",
+        "containerRuntime",
         "memory",
         "cpus",
         "userNamespace"
@@ -11640,6 +11657,11 @@
           "name": "writeGate",
           "from": "MemoryStoreWriteGateOptions",
           "in": "packages/memory/src/stores/memory-store-write-gate.ts"
+        },
+        {
+          "name": "automaticRecordLimit",
+          "from": "MemoryAutomaticRecordOptions",
+          "in": "packages/memory/src/stores/automatic-records.ts"
         }
       ]
     },
@@ -13684,6 +13706,11 @@
         },
         {
           "name": "memoryModel",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolRateLimits",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -16064,6 +16091,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "outputEncoding",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "inheritEnv",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -16092,6 +16124,11 @@
           "name": "maxOutputBytes",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "unattended",
+          "from": "SandboxAttendancePolicy",
+          "in": "packages/core/src/sandbox.ts"
         },
         "antiLeak",
         "egressAllowedPorts",
@@ -16663,6 +16700,11 @@
         },
         {
           "name": "readinessTimeoutMs",
+          "from": "StartServiceInput",
+          "in": "packages/core/src/harness-os/sandbox/service-types.ts"
+        },
+        {
+          "name": "onProgress",
           "from": "StartServiceInput",
           "in": "packages/core/src/harness-os/sandbox/service-types.ts"
         },
@@ -22380,6 +22422,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolRateLimits",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "maxModelCalls",
           "from": "RuntimeMiddlewareOptions",
           "in": "packages/core/src/runtime-middleware.ts"
@@ -22800,6 +22847,11 @@
         },
         {
           "name": "memoryModel",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolRateLimits",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -26583,7 +26635,24 @@
         "enabled",
         "enabledTools",
         "disabledTools",
-        "deferLoading"
+        "deferLoading",
+        {
+          "name": "rateLimits",
+          "from": "OmegaMcpServerConfig",
+          "in": "packages/core/src/mcp-config.ts"
+        }
+      ]
+    },
+    {
+      "id": "OmegaMcpServerRateLimits",
+      "name": "OmegaMcpServerRateLimits",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/mcp-config.ts",
+      "reachedFrom": "OmegaMcpServerConfig.rateLimits",
+      "fields": [
+        "maxConcurrentCalls",
+        "apiKey",
+        "apiKeyMaxConcurrentCalls"
       ]
     },
     {
@@ -29193,6 +29262,11 @@
         },
         {
           "name": "memoryModel",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolRateLimits",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -35002,6 +35076,7 @@
       "reachedFrom": "buildRunArgs(policy) (@omega/core API imported by a docs example)",
       "fields": [
         "binaryPath",
+        "runtime",
         "image",
         "network",
         "memory",
@@ -35645,6 +35720,11 @@
         },
         {
           "name": "memoryModel",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolRateLimits",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -36737,6 +36817,7 @@
       "reachedFrom": "DockerSandboxPolicy.antiLeak",
       "fields": [
         "forbiddenPaths",
+        "forbiddenNames",
         "readOnlyPaths",
         "protectIgnoredPaths",
         "forbiddenCommandTokens",
@@ -36908,6 +36989,7 @@
         "dockerSocket",
         "timeoutMs",
         "env",
+        "outputEncoding",
         "inheritEnv",
         "secretEnv",
         "commandAllowlist",
@@ -36956,7 +37038,8 @@
         "signal",
         "onStdoutChunk",
         "onStderrChunk",
-        "maxOutputBytes"
+        "maxOutputBytes",
+        "outputEncoding"
       ]
     },
     {
@@ -38688,6 +38771,7 @@
         "cwd",
         "healthPath",
         "readinessTimeoutMs",
+        "onProgress",
         "maxLogBytes"
       ]
     },
@@ -39592,8 +39676,11 @@
         "fetch",
         "timeoutSec",
         "errorBackoffMs",
+        "startupRetries",
+        "statusIntervalMs",
         "sleep",
         "onDispatchError",
+        "onStatus",
         "concurrentDispatch"
       ]
     },
@@ -40285,7 +40372,12 @@
       "reachedFrom": "createToolMediaAdmissionBudget(limits) (@omega/core API imported by a docs example)",
       "fields": [
         "maxParts",
-        "maxEncodedBytes"
+        "maxEncodedBytes",
+        {
+          "name": "evictToParts",
+          "from": "ToolMediaAdmissionLimits",
+          "in": "packages/core/src/tools.ts"
+        }
       ]
     },
     {
@@ -40360,6 +40452,24 @@
         "method",
         "path",
         "version"
+      ]
+    },
+    {
+      "id": "ToolRateLimitsOptions",
+      "name": "ToolRateLimitsOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/tool-rate-limits.ts",
+      "reachedFrom": "GovernedBrowserRunOptions.toolRateLimits",
+      "fields": [
+        "perServer",
+        "perApiKey",
+        "serverApiKeys",
+        "rateLimitRetries",
+        "maxRetryDelayMs",
+        "baseRetryDelayMs",
+        "now",
+        "sleep",
+        "random"
       ]
     },
     {

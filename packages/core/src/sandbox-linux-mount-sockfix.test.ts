@@ -11,8 +11,8 @@ import * as mountModule from "./sandbox-linux-mount-confinement.js";
 import * as confinement from "./sandbox-network-confinement.js";
 
 /**
- * Linux mount confinement on a real kernel: host sockets are hidden by a `/dev/null` bind with no read-only remount (the remount
- * fails on a socket and made every confined command exit 125), the hides are checked inside the namespace (character device and
+ * Linux mount confinement on a real kernel: host sockets are hidden by a `/dev/null` bind with no read-only remount (it does not
+ * stop writes to a device), the hides are checked inside the namespace (character device and
  * `connect()`), every socket under /run, /var/run and /tmp is planned, the command cannot undo the hides, nothing it starts outlives
  * it, and the abstract-socket scope is stated. Evidence classes, kept apart:
  *  - deterministic: plan, argv, script text, the /proc/net/unix parser, report and doc lines;
@@ -34,6 +34,8 @@ const SCOPE_LINE = 'Mount confinement hides filesystem sockets only. With networ
 const created: string[] = [];
 const servers: NetServer[] = [];
 const sandboxes: LocalSandbox[] = [];
+// Other programs' and other test files' directories in /tmp are left out of the socket search.
+(mount.setLinuxSocketCensusTmpPrefixForTests as ((prefix: string) => void) | undefined)?.("omega-sockfix-");
 afterEach(async () => {
   (mount.setLinuxMountProbeForTests as (probe: unknown) => void)(undefined);
   (mount.setLinuxProcNetUnixPathForTests as ((file: unknown) => void) | undefined)?.(undefined);
@@ -187,7 +189,7 @@ describe.runIf(LINUX)("socket hides: a /dev/null bind with no read-only remount,
     expect(result.calls).toContain(`mount --bind -- /dev/null ${socketPath}`);
     expect(result.calls.filter((call) => call.includes("remount") && call.includes(socketPath))).toEqual([]);
     expect(result.calls).toContain(`mount --bind -- /dev/null ${file}`);
-    expect(result.calls).toContain(`mount -o remount,bind,ro -- ${file} ${file}`);
+    expect(result.calls).toContain(`mount -o remount,bind,ro -- ${file}`);
     expect(result.calls.some((call) => call.startsWith("mount -t tmpfs") && call.endsWith(store))).toBe(true);
   });
 
@@ -417,7 +419,7 @@ async function fixtureSocket(): Promise<string> {
   return socketPath;
 }
 function hostSockets(): string[] {
-  const found = spawnSync("/usr/bin/find", ["/run", "/tmp", "-type", "s"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+  const found = spawnSync("/usr/bin/find", ["/run", "/tmp", "-type", "s"], { encoding: "utf8" }).stdout.split("\n").filter((line) => line !== "" && (!/^\/tmp\/.*\//u.test(line) || line.startsWith("/tmp/omega-sockfix-")));
   return found.filter((socketPath) => spawnSync(process.execPath, CONNECT(socketPath), { encoding: "utf8", timeout: 3000 }).stdout === "CONNECTED");
 }
 function processesWith(marker: string): number {

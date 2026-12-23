@@ -25,7 +25,7 @@ Run agents on models that Groq hosts by writing `groq:<model>` as the agent's mo
 | Tool calls | yes | A tool name is sent with each character other than letters, digits, `_` and `-` replaced by `_`, and mapped back |
 | Streaming | yes | The runtime streams by default and asks for usage in the last chunk |
 | Token usage | yes | `result.usage` adds up every call of the run |
-| Image input | yes | Sent as `image_url` parts; the model you name must accept images |
+| Image input | yes | Sent as `image_url` parts; the model you name must accept images. `openai/gpt-oss-120b` and `openai/gpt-oss-20b` read text only, so Omega refuses the image before the call |
 | File, audio and video input | no | Refused before the request is sent |
 | Temperature | yes | From a run's `modelSettings.temperature`, else the agent's spec |
 | Output cap (`max_tokens`) | yes | The run's cap (a spend budget's per-call cap, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set), else `defaultMaxOutputTokens` on `chatCompletionsModel`, else none |
@@ -376,7 +376,7 @@ The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The recovery from a refused tool call: `packages/core/src/tool-choice-none-recovery.ts:1-15`, `packages/core/src/tool-choice-none-recovery.ts:57-96`; every direct route applies it: `packages/core/src/models.ts:7246-7248`, `packages/cli/src/connect/backend.ts:1857-1867`, `packages/cli/src/providers/resolve-selection.ts:445-455`. The body fields the provider can send: `packages/core/src/models.ts:1654-1722`; `max_tokens` from the request's limit or `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`, the limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5439-5446`, `packages/core/src/runtime.ts:5482-5484`; `top_p` from `modelSettings.topP`: `packages/core/src/runtime.ts:5466`, `packages/core/src/chat-completions-sampling.ts:18-50`. What it reads from a reply: `packages/core/src/models.ts:1320-1376`, `packages/core/src/models.ts:8975-9081`. The error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`.
+The recovery from a refused tool call: `packages/core/src/tool-choice-none-recovery.ts:1-15`, `packages/core/src/tool-choice-none-recovery.ts:57-96`; every direct route applies it: `packages/core/src/models.ts:7246-7248`, `packages/cli/src/connect/backend.ts:1833-1843`, `packages/cli/src/providers/resolve-selection.ts:471-481`. The body fields the provider can send: `packages/core/src/models.ts:1654-1722`; `max_tokens` from the request's limit or `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`, the limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5439-5446`, `packages/core/src/runtime.ts:5482-5484`; `top_p` from `modelSettings.topP`: `packages/core/src/runtime.ts:5466`, `packages/core/src/chat-completions-sampling.ts:18-50`. What it reads from a reply: `packages/core/src/models.ts:1320-1376`, `packages/core/src/models.ts:8975-9081`. The error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`.
 
 </details>
 
