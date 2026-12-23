@@ -1,5 +1,6 @@
 import { useReducer, useRef } from "react";
 import { useInput, type Key } from "ink";
+import { regExpExec } from "../../own-fields.js";
 import { replaceControlCharsWithSpaces } from "../terminal-text-sanitizer.js";
 import { PASTE_STALE_MS } from "./terminal-input-guard.js";
 
@@ -175,7 +176,7 @@ export function usePickerInput(
       if (key.return) press("", ESCAPE_KEY);
       return;
     }
-    const control = key.ctrl ? undefined : CONTROL_KEY.exec(ch);
+    const control = key.ctrl ? undefined : regExpExec(CONTROL_KEY, ch);
     if (control !== undefined && control !== null) {
       endRead();
       const before = ch.slice(0, control.index);

@@ -1198,6 +1198,24 @@ describe("Composer — keys that arrive in one read, before the list for them is
     expect(view.draft()).toBe(draft);
   });
 
+  it.each([
+    ["is typed", true],
+    ["comes with the text", false],
+  ])("the file list: an Enter that %s does not answer a question that opens before the folder is read", async (_name, marks) => {
+    if (marks) marksPastes();
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write("ask @bob\r");
+    const folder = await asked();
+    view.rerender(<BurstHarness drafts={view.drafts} onSubmit={view.onSubmit} listPathEntries={listPathEntries} answeringQuestion />);
+    folder.list([]);
+    await pause(200);
+    expect(view.onSubmit).not.toHaveBeenCalled();
+    expect(view.draft()).toBe("ask @bob");
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(view.onSubmit.mock.calls).toEqual([["ask @bob"]]));
+  });
+
   it("the file list: a skill whose name matches is not taken for the file that is still being read", async () => {
     const { listPathEntries, asked } = heldFolder();
     const view = mount({ listPathEntries, skillMentionNames: ["reader"] });

@@ -18,6 +18,7 @@
  * that is lost (ssh, sudo, a changed TERM) tmux and screen name themselves when they are asked.
  */
 
+import { regExpExec, regExpTest } from "../../own-fields.js";
 import {
   TERMINAL_REPLY_WINDOW_MS,
   writeTtyControlSequence,
@@ -108,7 +109,7 @@ export function createPasteMarkers(
     read(event) {
       const whole = start + event;
       start = "";
-      const name = NAME_ANSWER.exec(whole);
+      const name = regExpExec(NAME_ANSWER, whole);
       if (name !== null) {
         named = answerDue;
         if (answerDue && MULTIPLEXER_NAMES.includes(name[1] ?? "")) {
@@ -118,7 +119,7 @@ export function createPasteMarkers(
         const rest = whole.slice(name[0].length);
         return rest.length > 0 ? this.read(rest) : undefined;
       }
-      const answer = PASTE_MODE_ANSWER.exec(whole);
+      const answer = regExpExec(PASTE_MODE_ANSWER, whole);
       if (answer !== null) {
         if (answerDue && now() < answerDueUntil)
           known = counts && named && (answer[1] === "1" || answer[1] === "3");
@@ -127,7 +128,7 @@ export function createPasteMarkers(
         const rest = whole.slice(answer[0].length);
         return rest.length > 0 ? rest : undefined;
       }
-      if (PASTE_MODE_ANSWER_START.test(whole) || NAME_ANSWER_START.test(whole)) {
+      if (regExpTest(PASTE_MODE_ANSWER_START, whole) || regExpTest(NAME_ANSWER_START, whole)) {
         start = whole;
         return undefined;
       }

@@ -207,9 +207,8 @@ describe("text that comes together with a command", () => {
       expect(frames.join("\n") + saved.join("\n")).not.toContain(TYPED.slice(9));
       if (answer.length === 0) {
         stdin.write("\r"); // here the command waited for its own Enter
-        await vi.waitFor(() =>
-          expect(frames.at(-1)?.replace(/\u001b\[[0-9;]*m/gu, "")).toMatch(/you\s+\/theme/u),
-        );
+        await vi.waitFor(() => expect(frames.at(-1)).toContain("live preview"));
+        await pause(150);
         stdin.write("\u001b");
         await pause(250);
       }
