@@ -189,10 +189,12 @@ describe("a sandbox that asks about risky commands", () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
   const run = (line: string) => sandbox.run({ command: "bash", args: ["-c", line] });
-  it.each(["HOME=x git --version", "cd . && HOME=. git --version", "PATH=. ls", "PATH=.:$PATH node app.js"])(
-    "does not start %s",
-    (line) => expect(run(line)).rejects.toThrow("requires_approval"),
-  );
+  it.each([
+    "HOME=x git --version",
+    "cd . && HOME=. git --version",
+    "PATH=. ls",
+    "PATH=.:$PATH node app.js",
+  ])("does not start %s", (line) => expect(run(line)).rejects.toThrow("requires_approval"));
   it("runs a line whose variables change nothing, and one whose program runs the folder's code", async () => {
     expect((await run("HOME=x NO_COLOR=1 ls")).stdout).toContain("x");
     expect((await run("HOME=. node app.js")).stdout).toContain("2");
@@ -224,7 +226,11 @@ describe("a line rated as one that runs in a kernel sandbox", () => {
   });
   it("is raised by everything else, and the next line is rated as always", () => {
     expect(rated("LD_PRELOAD=./x.so ls").factors).toContain("env_command_injection");
-    expect(() => rateConfinedLine(() => { throw new Error("x"); })).toThrow("x");
+    expect(() =>
+      rateConfinedLine(() => {
+        throw new Error("x");
+      }),
+    ).toThrow("x");
     isRaised("PATH=.:$PATH ls");
   });
 });

@@ -38,7 +38,9 @@ beforeEach(async () => {
       },
     }),
   );
-  expect(await pluginCommand(["add", plugin, "--yes"], { env, isTty: true, stdout: () => undefined })).toBe(0);
+  expect(
+    await pluginCommand(["add", plugin, "--yes"], { env, isTty: true, stdout: () => undefined }),
+  ).toBe(0);
 });
 afterEach(async () => {
   if (controller?.shutdown) await controller.shutdown();

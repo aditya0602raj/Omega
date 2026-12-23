@@ -117,7 +117,11 @@ async function install(
   );
   const out: string[] = [];
   expect(
-    await pluginCommand(["add", dir, "--yes"], { env, isTty: true, stdout: (text) => out.push(text) }),
+    await pluginCommand(["add", dir, "--yes"], {
+      env,
+      isTty: true,
+      stdout: (text) => out.push(text),
+    }),
     out.join(""),
   ).toBe(0);
 }
@@ -260,7 +264,9 @@ describe("a plugin server that would run without limits", () => {
       expect(updated).toHaveBeenCalledTimes(1);
       // The manifest stays the same and only the program it runs changes.
       writeFileSync(path.join(dir, "server.mjs"), `${SERVER}// changed\n`);
-      expect(await pluginCommand(["add", dir, "--yes"], { env, isTty: true, stdout: () => undefined })).toBe(0);
+      expect(
+        await pluginCommand(["add", dir, "--yes"], { env, isTty: true, stdout: () => undefined }),
+      ).toBe(0);
       const files = answering(false);
       expect((await start(files)).started).toEqual([]);
       expect(files).toHaveBeenCalledTimes(1);
@@ -386,7 +392,11 @@ describe("a plugin server that would run without limits", () => {
       const work = { ...env, OMEGA_PROFILE: "work" };
       const off = change === undefined ? ["--disabled"] : [];
       expect(
-        await pluginCommand(["add", dir, "--yes", ...off], { env: work, isTty: true, stdout: () => {} }),
+        await pluginCommand(["add", dir, "--yes", ...off], {
+          env: work,
+          isTty: true,
+          stdout: () => {},
+        }),
       ).toBe(0);
       change?.();
       const notes = async (source: "project" | "environment") => {

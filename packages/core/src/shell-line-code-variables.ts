@@ -131,7 +131,9 @@ function reachOf(name: string, value?: string): Reach {
   if (variable === undefined || isHarmless) return 0;
   if (name !== "PATH") return variable.reach;
   const any = value === undefined || findsProjectFirst(value) ? ANY_NAME : 0;
-  return any | (value !== undefined && regExpTest(PROJECT_PATHS, value) ? PROJECT_PATH : variable.reach);
+  return (
+    any | (value !== undefined && regExpTest(PROJECT_PATHS, value) ? PROJECT_PATH : variable.reach)
+  );
 }
 
 /** How far a word reaches when it is a setting (`NAME=value`); undefined when it is none. */
