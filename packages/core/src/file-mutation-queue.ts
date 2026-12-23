@@ -10,7 +10,16 @@
  * The fix is a per-key promise chain. Different files stay fully parallel; the same file queues.
  * The key is the sandbox's canonical path when it can produce one, so two spellings of one file
  * (`./a.txt`, `a.txt`, a symlink, a hard link) share a lock instead of racing.
+ *
+ * Two processes race the same way: two chats open in one folder. So a file with a canonical path is also locked for
+ * this user's other processes, by a small file under /tmp that goes when the edit is done. Not under the Omega home: two
+ * chats may use two homes. Where that file cannot be written the edit goes on under the in-process queue alone.
  */
+import { createHash } from "node:crypto";
+import { lstatSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { withFileLock } from "./file-lock.js";
 import type { Sandbox } from "./types.js";
 
 /**
@@ -25,8 +34,13 @@ export async function fileMutationKey(sandbox: Sandbox, filePath: string): Promi
     try {
       return `real:${await sandbox.realPath(filePath)}`;
     } catch {
-      // A path that does not exist yet (a create) cannot be canonicalized; fall through to the
-      // textual key, which is still stable for the duration of the mutation.
+      // A path that does not exist yet (a create) cannot be canonicalized, but on this machine its folder can.
+      // Otherwise fall through to the textual key, which is still stable for the duration of the mutation.
+      if (sandbox.mode === "local") {
+        try {
+          return `real:${path.join(await sandbox.realPath(path.dirname(filePath)), path.basename(filePath))}`;
+        } catch { /* the folder is new too */ }
+      }
     }
   }
   const normalized = filePath.replace(/\\/gu, "/").replace(/\/{2,}/gu, "/").replace(/^\.\//u, "");
@@ -39,7 +53,8 @@ export async function fileMutationKey(sandbox: Sandbox, filePath: string): Promi
  */
 export async function withFileMutationLock<T>(key: string, mutate: () => Promise<T>): Promise<T> {
   const previous = chains.get(key) ?? Promise.resolve();
-  const settled = previous.then(mutate, mutate);
+  const locked = () => withProcessLock(key, mutate);
+  const settled = previous.then(locked, locked);
   // Park a never-rejecting tail so the next waiter is not poisoned by this mutation's failure.
   const tail = settled.then(
     () => undefined,
@@ -50,6 +65,41 @@ export async function withFileMutationLock<T>(key: string, mutate: () => Promise
     return await settled;
   } finally {
     if (chains.get(key) === tail) chains.delete(key);
+  }
+}
+
+/** How long an edit waits for another process's edit of the same file. A lock whose process is gone is taken at once. */
+const PROCESS_LOCK_WAIT_MS = 40_000;
+
+async function withProcessLock<T>(key: string, mutate: () => Promise<T>): Promise<T> {
+  const lockPath = key.startsWith("real:") ? processLockPath(key) : undefined;
+  if (lockPath === undefined) return mutate();
+  let running: Promise<T> | undefined;
+  try {
+    await withFileLock(lockPath, async () => {
+      running = mutate();
+      await running.catch(() => undefined);
+    }, { timeoutMs: PROCESS_LOCK_WAIT_MS });
+  } catch (error) {
+    if (running === undefined && error instanceof Error && error.message.startsWith("Timed out")) {
+      throw new Error("Nothing was written: another Omega process is still changing this file. Read it again and retry.");
+    }
+  }
+  return running ?? mutate();
+}
+
+/** The lock file for `key` in a folder only this user can write, or undefined when there is no such folder. */
+function processLockPath(key: string): string | undefined {
+  // Not TMPDIR on POSIX: two terminals can have two of them, and then they would not share a lock.
+  const uid = process.getuid?.();
+  const folder = path.join(uid === undefined ? tmpdir() : "/tmp", `omega-edit-locks${uid === undefined ? "" : `-${uid}`}`);
+  try {
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const info = lstatSync(folder);
+    if (!info.isDirectory() || (uid !== undefined && (info.uid !== uid || (info.mode & 0o022) !== 0))) return undefined;
+    return path.join(folder, `${createHash("sha256").update(key).digest("hex")}.lock`);
+  } catch {
+    return undefined;
   }
 }
 
