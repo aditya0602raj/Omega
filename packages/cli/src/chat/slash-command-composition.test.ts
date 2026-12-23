@@ -33,7 +33,7 @@ import {
   type ChatSlashCompositionInput
 } from "./slash-command-composition.js";
 import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./tui/slash.js";
-import { CHAT_TRANSCRIPT_METADATA_KEY, restoreTranscript } from "./session-controls.js";
+import { adoptSavedTranscript, CHAT_TRANSCRIPT_METADATA_KEY, restoreTranscript } from "./session-controls.js";
 import { liveChatSessionRef } from "./session-switch.js";
 import { pendingChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
 import { createChatHardBudgetController } from "./hard-budget.js";
@@ -7309,7 +7309,7 @@ describe("/restart in a chat", () => {
     takeChatRelaunch();
     rememberStartCommand(undefined);
   });
-  const restart = async (stored: unknown): Promise<string> => {
+  const restart = async (sessionStore: unknown = { get: async () => undefined, update: async () => ({}) }): Promise<string> => {
     const root = tempWorkspace();
     const command = path.join(root, "omega.cjs");
     writeFileSync(command, "");
@@ -7328,7 +7328,7 @@ describe("/restart in a chat", () => {
       io: { ...input.io, env },
       getHardBudget: () => budget,
       backgroundRuntime: { ...input.backgroundRuntime, tasks: [] } as never,
-      sessionStore: { get: async () => stored, update: async () => ({}) } as never,
+      sessionStore: sessionStore as never,
     });
     expect(await runtime.registry.dispatch("/restart", runtime.context)).toBe(true);
     const value = pendingChatRelaunch()?.restart?.note;
@@ -7338,11 +7338,17 @@ describe("/restart in a chat", () => {
   };
 
   it("takes the money the spend cap has counted along", async () => {
-    expect(JSON.parse(await restart(undefined))).toMatchObject({ spentUsd: 0.25 });
+    expect(JSON.parse(await restart())).toMatchObject({ spentUsd: 0.25 });
   });
 
   it("tells the new chat that another window wrote in this one too", async () => {
-    const metadata = { [CHAT_TRANSCRIPT_METADATA_KEY]: [{ role: "user", content: "from the other window" }] };
-    expect(JSON.parse(await restart({ id: "session-record-fixture", metadata }))).toMatchObject({ changedElsewhere: true });
+    const saved = (rows: unknown[]) => ({ id: "session-record-fixture", metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: rows } }) as never;
+    const record = saved([{ role: "user", content: "from the other window" }]);
+    const store = {
+      get: async () => record,
+      updateFrom: async (_id: string, patch: (current: unknown) => object) => ({ ...(record as object), ...patch(record) }),
+    };
+    adoptSavedTranscript(store as never, saved([]));
+    expect(JSON.parse(await restart(store))).toMatchObject({ changedElsewhere: true });
   });
 });
