@@ -58,6 +58,10 @@ Each command prints a receipt with the new setting, and `/config` shows them all
 
 The first two change the display: `plain` turns off rich rendering, and the status line after each reply goes away. The last four change what the agent is told on every turn. Settings made this way expire when the process ends; [Share settings with your team](#share-settings-with-your-team) shows how to keep them.
 
+## Open work answers
+
+In the full-screen chat, an answer that says requested steps remain open does not trigger another model call by default. Omega shows one quiet line telling you to send `continue`; set `autoContinue: true` in chat config (or `OMEGA_TUI_AUTO_CONTINUE=on`) when you want one bounded automatic follow-up. Line mode, JSON output and piped chat do not print this full-screen hint.
+
 <details><summary>Source</summary>
 
 The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/src/chat/terminal-preferences-surface.ts:49-90`, and rich rendering follows `chatRichEnabled`, `packages/cli/src/chat/operator-state.ts:327-329`. The answer commands are `packages/cli/src/chat/operator-controls-surface.ts:101-127`. A personality or style of `default`, `reset` or `clear` resets it, and a goal of `clear`, `reset` or `none` clears it (`packages/cli/src/chat/operator-controls-surface.ts:344-369`).

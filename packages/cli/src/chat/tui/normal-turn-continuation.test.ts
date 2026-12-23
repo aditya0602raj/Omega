@@ -5,6 +5,7 @@ import {
   NORMAL_TURN_GOAL_OPEN_MARKER,
   assessNormalTurnContinuation,
   formatNormalTurnContinuationStop,
+  formatNormalTurnContinuationHint,
   normalTurnContinuationEnabled,
   normalTurnContinuationGoalMet,
   normalTurnContinuationInstruction,
@@ -100,7 +101,11 @@ describe("normal-turn continuation", () => {
         { [NORMAL_TURN_CONTINUATION_ENV]: "1" },
       ),
     ).toBe(true);
-    expect(normalTurnContinuationEnabled(undefined, {})).toBe(true);
+    expect(normalTurnContinuationEnabled(undefined, {})).toBe(false);
+    expect(normalTurnContinuationEnabled({ autoContinue: true }, {})).toBe(true);
+    expect(formatNormalTurnContinuationHint()).toBe(
+      "Steps remain open — send `continue` to go on; set autoContinue=true to continue automatically.",
+    );
   });
 
   it("gives the continuation a bounded instruction and removes its terminal marker", () => {

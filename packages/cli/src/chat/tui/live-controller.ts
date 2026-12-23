@@ -291,6 +291,7 @@ import {
   NORMAL_TURN_CONTINUATION_MAX_PASSES,
   assessNormalTurnContinuation,
   formatNormalTurnContinuationStart,
+  formatNormalTurnContinuationHint,
   normalTurnContinuationEnabled,
   normalTurnContinuationInstruction,
   settleNormalTurnContinuation,
@@ -12310,15 +12311,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             && out.handoff === undefined
             && !providerRecoveryFailed
             && !suppressAutomaticContinuations
-            && normalTurnContinuationOn
             && goalLoop.workflowRouteTextFor(text) === undefined
             && societyTaskTreeEntry === undefined
           ) {
             const assessment = assessNormalTurnContinuation(routeText, textOf(out.content));
             if (assessment.shouldContinue && assessment.reason !== undefined) {
-              const pass = 1;
-              const cap = NORMAL_TURN_CONTINUATION_MAX_PASSES;
-              const continuation = await dispatchAutomaticContinuation({
+              if (!normalTurnContinuationOn) {
+                h.onMessage({
+                  id: `normal-turn-goal-open-${turn}-${createIdentifierSuffix()}`,
+                  role: "system",
+                  text: formatNormalTurnContinuationHint(),
+                });
+              } else {
+                const pass = 1;
+                const cap = NORMAL_TURN_CONTINUATION_MAX_PASSES;
+                const continuation = await dispatchAutomaticContinuation({
                 id: "normal-turn-goal-continuation",
                 statusLabel: "continuing toward the goal",
                 visibleReceipt: formatNormalTurnContinuationStart({ pass, cap, reason: assessment.reason }),
@@ -12333,19 +12340,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 labelShownAnswerAsProgress: true,
                 showVisibleReceipt: true,
               });
-              if (continuation.ran && continuation.firstOut !== undefined) {
-                // A failed pass keeps the first answer; its receipt says the pass failed, not "goal met".
-                const failed = continuation.failed === true;
-                const settledOut = failed
-                  ? runOutputWithRecoveredToolTrace(continuation.firstOut, turnToolTraceResults)
-                  : mergeAutomaticContinuationOutput(continuation.firstOut, continuation.continuationOut);
-                const settled = settleNormalTurnContinuation({ answer: textOf(settledOut.content), pass, cap, failed });
-                out = { ...settledOut, content: settled.answer };
-                h.onMessage({
-                  id: `normal-turn-goal-stop-${turn}-${createIdentifierSuffix()}`,
-                  role: "system",
-                  text: settled.receipt,
-                });
+                if (continuation.ran && continuation.firstOut !== undefined) {
+                  // A failed pass keeps the first answer; its receipt says the pass failed, not "goal met".
+                  const failed = continuation.failed === true;
+                  const settledOut = failed
+                    ? runOutputWithRecoveredToolTrace(continuation.firstOut, turnToolTraceResults)
+                    : mergeAutomaticContinuationOutput(continuation.firstOut, continuation.continuationOut);
+                  const settled = settleNormalTurnContinuation({ answer: textOf(settledOut.content), pass, cap, failed });
+                  out = { ...settledOut, content: settled.answer };
+                  h.onMessage({
+                    id: `normal-turn-goal-stop-${turn}-${createIdentifierSuffix()}`,
+                    role: "system",
+                    text: settled.receipt,
+                  });
+                }
               }
             }
           }
