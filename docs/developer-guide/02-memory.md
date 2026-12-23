@@ -375,7 +375,7 @@ there anything there?".
 To be fair to the library, this is deliberate and stated: `@omega/memory`'s own test
 (`packages/memory/src/memory-deletion.test.ts`) is named *"treats an absent record as
 already-erased (found:false, verified:true)"*, and `omega memory delete --verify` prints
-`not found (already absent) — verified erased`, which tells you the truth in the order you need it.
+`not found (already absent)` first, then that a copy of the text in another record may not show in that check.
 The hazard is on the reader's side: if you consume the **receipt** from `verifiablyDeleteMemory`
 in your own erasure flow, `verified` is named after the
 guarantee and is therefore the field you are most likely to check, and on a mistyped or stale id it

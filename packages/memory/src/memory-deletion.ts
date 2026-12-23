@@ -406,10 +406,10 @@ export function memoryDeletionReceiptToJson(receipt: MemoryDeletionReceipt): Jso
   };
 }
 
-/** One-line human summary for CLI/audit display. */
+/** One-line human summary for CLI/audit display. The text of an id that is gone cannot be compared any more, so its line claims no more than the id. */
 export function summarizeMemoryDeletionReceipt(receipt: MemoryDeletionReceipt): string {
   if (!receipt.found && receipt.verified && !receipt.auditContentResidual && !receipt.physicalResidual) {
-    return `memory ${receipt.recordId} not found (already absent) — verified erased`;
+    return `memory ${receipt.recordId} not found (already absent) — nothing found under this id; a copy of its text in another record may not show here`;
   }
   // A tenant view that may not delete the id (unknown, another tenant's, or shared) prints one line for all three, so
   // the text says nothing about whether the id exists elsewhere. The receipt still reports verified: false.

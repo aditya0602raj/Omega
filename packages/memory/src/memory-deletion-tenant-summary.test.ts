@@ -80,8 +80,8 @@ describe("erasure summary without a tenant view", () => {
     expect(summarizeMemoryDeletionReceipt(receipt)).toBe("memory mem_never_seen NOT erased · links cascaded=0 · audit redacted=0 · AUDIT RESIDUAL ⚠ · VERIFY FAILED ✗");
   });
 
-  it("keeps the verified line for an id that is absent from the whole store", async () => {
+  it("says for an absent id only what was looked for, not that its text is erased", async () => {
     const receipt = await verifiablyDeleteMemory(new InMemoryMemoryStore(), "mem_never_seen", { now });
-    expect(summarizeMemoryDeletionReceipt(receipt)).toBe("memory mem_never_seen not found (already absent) — verified erased");
+    expect(summarizeMemoryDeletionReceipt(receipt)).toBe("memory mem_never_seen not found (already absent) — nothing found under this id; a copy of its text in another record may not show here");
   });
 });

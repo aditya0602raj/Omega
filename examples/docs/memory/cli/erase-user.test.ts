@@ -52,7 +52,7 @@ test("erase one user's records as one set, one receipt per record", async (t) =>
   assert.equal(eraseCopy?.status, 0);
   assert.match(eraseCopy!.stdout, /verified ✓/);
   assert.equal(recheck?.status, 0);
-  assert.match(recheck!.stdout, /not found \(already absent\) — verified erased/);
+  assert.match(recheck!.stdout, /not found \(already absent\) — nothing found under this id/);
 
   assert.equal(eraseGus?.status, 0, "the copy the request held inside a longer text verifies with the set");
   assert.match(eraseGus!.stdout, /^erase: 2 records match \(workspace gus\) in memory\.json: 1 chat turn, 1 remembered fact\n/);
