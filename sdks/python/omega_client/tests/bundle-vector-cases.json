@@ -1129,6 +1129,58 @@
       ]
     },
     {
+      "id": "content-uri-with-a-default-under-a-plain-name-is-kept",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "src/AUTHOR.txt", "parts": ["redis://${AUTHOR:-", "made-up}@db.example/0\n"]},
+        {"path": "src/DB_AUTHORITY.txt", "parts": ["redis://${DB_AUTHORITY:-", "made-up}@db.example/0\n"]},
+        {"path": "src/CREDIT_USER.txt", "parts": ["redis://${CREDIT_USER:-", "made-up}@db.example/0\n"]},
+        {"path": "src/INCREDIBLE.txt", "parts": ["redis://${INCREDIBLE:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-redis-auth-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${REDIS_AUTH:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-db-authorization-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${Db_Authorization:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-author-auth-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${AUTHOR_AUTH:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-redis-cred-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${REDIS_CRED:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-db-creds-1-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${db_creds_1:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-redis-credentials-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${REDIS_CREDENTIALS:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
       "id": "content-uri-with-a-default-under-a-key-name-refused",
       "files": [
         {"path": "agent.py", "text": "print('hi')\n"},

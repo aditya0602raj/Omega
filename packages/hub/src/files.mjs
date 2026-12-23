@@ -235,6 +235,20 @@ export const SECRET_PATTERNS = [
 
 const LARGEST_CHECKED = 64 * 1024 * 1024;
 
+/** The text of a file: UTF-16 when a mark at its start or the zero bytes of its first 8192 bytes say so, else UTF-8. */
+function decodedText(bytes) {
+  const head = bytes.subarray(0, 8192);
+  if (!head.includes(0)) return bytes.toString("utf8");
+  const zeros = [0, 0];
+  for (let at = 0; at < head.length; at += 1) if (head[at] === 0) zeros[at % 2] += 1;
+  const units = Math.floor(head.length / 2);
+  const little = (head[0] === 0xff && head[1] === 0xfe) || (zeros[1] * 2 > units && zeros[0] * 8 < units);
+  const big = (head[0] === 0xfe && head[1] === 0xff) || (zeros[0] * 2 > units && zeros[1] * 8 < units);
+  if (!little && !big) return bytes.toString("utf8");
+  const even = bytes.subarray(0, bytes.length - (bytes.length % 2));
+  return (little ? even : Buffer.from(even).swap16()).toString("utf16le");
+}
+
 /**
  * R6 on the text of the files: no credential value. A finding names the file and the kind of value, never the text.
  * An entry folder refuses other kinds of files and larger ones by R3; `everyFile` (a source folder) reads those too.
@@ -242,13 +256,15 @@ const LARGEST_CHECKED = 64 * 1024 * 1024;
 export function checkSecretText(walked, where, everyFile = false) {
   const out = [];
   for (const file of walked.files) {
-    if (!everyFile && (!isText(file.rel) || file.bytes > LIMITS.textBytes * 4)) continue;
+    const limit = isImage(file.rel) ? LIMITS.imageBytes : isText(file.rel) ? LIMITS.textBytes * 4 : -1;
+    if (!everyFile && file.bytes > limit) continue;
     if (file.bytes > LARGEST_CHECKED) {
       out.push(finding("R6", `${where}/${file.rel}`, "is too large to check for values", "keep it out of the folder"));
       continue;
     }
-    const text = readFileSync(file.abs, "utf8");
-    if (isText(file.rel) && text.includes("\0")) out.push(finding("R6", `${where}/${file.rel}`, "is not UTF-8 text, so its values cannot be checked", "save it as UTF-8"));
+    const bytes = readFileSync(file.abs);
+    const text = decodedText(bytes);
+    if (isText(file.rel) && bytes.includes(0)) out.push(finding("R6", `${where}/${file.rel}`, "is not UTF-8 text, so its values cannot be checked", "save it as UTF-8"));
     for (const [label, pattern] of SECRET_PATTERNS) {
       if (pattern.test(text)) out.push(finding("R6", `${where}/${file.rel}`, `holds what looks like ${label}`, "remove it; entries name keys, never values or personal paths"));
     }

@@ -10,6 +10,7 @@ import {
   type DockerRunner, type ImageBuild
 } from "@omega/agent-server";
 import { excludedLines, type DeployCommandIo } from "./deploy-command.js";
+import { allowedFileNotes } from "./deploy-walk-output.js";
 import { maskEchoedSpan } from "./environment-variable-name.js";
 import { BUILD_OVERRIDE_FLAGS, DeployBuildOverrideUsageError, isBuildOverrideFlag, withBuildOverride, type BuildOverrides } from "./deploy-build-overrides.js";
 
@@ -30,6 +31,8 @@ export interface ImageArgs {
   readonly dockerBuildArgs?: readonly string[];
   /** --install-command / --build-command: replace the project's build.install and build.command for this run. */
   readonly buildOverrides?: BuildOverrides;
+  /** --allow-secret-file paths, as given. */
+  readonly allowSecretFiles?: readonly string[];
   /** Only option names, never values, for JSON output. */
   readonly forwarded?: readonly string[];
   /** dockerfile: the directory to write the Dockerfile and its build context into. */
@@ -97,7 +100,7 @@ export function imageUsage(verb: ImageVerb): string {
 export function parseImageArgs(verb: ImageVerb, args: readonly string[], cwd: string = process.cwd()): ImageArgs {
   const values = new Map<string, string>();
   const switches = new Set<string>();
-  const dockerBuildArgs: string[] = [], forwarded: string[] = [];
+  const dockerBuildArgs: string[] = [], forwarded: string[] = [], allowSecretFiles: string[] = [];
   let buildOverrides: BuildOverrides | undefined;
   let positional: string | undefined;
   for (let index = 0; index < args.length; index += 1) {
@@ -116,6 +119,7 @@ export function parseImageArgs(verb: ImageVerb, args: readonly string[], cwd: st
         buildOverrides = withBuildOverride(buildOverrides, flag, value);
         if (verb === "build") forwarded.push(flag);
       }
+      if (flag === "--allow-secret-file") allowSecretFiles.push(value);
       values.set(flag, value);
       if (verb === "build" && DOCKER_VALUE_FLAGS.includes(flag)) {
         dockerBuildArgs.push(flag, value);
@@ -155,6 +159,7 @@ export function parseImageArgs(verb: ImageVerb, args: readonly string[], cwd: st
     rebuildRuntime: switches.has("--rebuild-runtime"), stdout, force, compose, json: switches.has("--json"),
     ...(dockerBuildArgs.length === 0 ? {} : { dockerBuildArgs }), ...(forwarded.length === 0 ? {} : { forwarded }),
     ...(buildOverrides === undefined ? {} : { buildOverrides }),
+    ...(allowSecretFiles.length === 0 ? {} : { allowSecretFiles }),
     ...(switches.has("--no-studio") ? { studio: false } : {}),
     ...(name === undefined ? {} : { name }),
     ...(prefix === undefined ? {} : { prefix }),
@@ -175,6 +180,7 @@ export async function deployBuildCommand(args: readonly string[], io: DeployComm
   const project = checkDeployProject(parsed.projectPath, ...(buildOverrides === undefined ? [] : [buildOverrides]));
   const name = parsed.name ?? deploymentNameFrom(project.name);
   const log = parsed.json ? () => undefined : (line: string) => io.print(`  ${line}`);
+  for (const line of allowedFileNotes(project.root, Object.hasOwn(parsed, "allowSecretFiles") ? parsed.allowSecretFiles! : [])) io.printError(line);
   if (!parsed.json) io.print(`Building ${name} as ${tag}`);
   const docker = spawnDocker();
   // Own fields only: an inherited dockerBuildArgs or forwarded must not reach Docker or the JSON.
