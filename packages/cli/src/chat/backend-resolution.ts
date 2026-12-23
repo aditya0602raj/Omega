@@ -90,8 +90,8 @@ export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
   "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
 
 /** The refusal for `--model <id>` when no backend is named or configured, so the model has nowhere to run. */
-export function formatModelWithoutBackendMessage(model: string): string {
-  return (
+export function formatModelWithoutBackendMessage(model: string): string { const bedrock = bedrockModelNamed(model);
+  return bedrock !== undefined ? `--model ${model} names no backend, and none is configured. Pass --backend bedrock --model ${bedrock}.` : (
     `--model ${model} names no backend, and none is configured. ` +
     `Pass --model <vendor>:${model} (for example --model openai:gpt-4o-mini), or --backend <vendor> --model ${model}.`
   );
@@ -239,7 +239,7 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
-  options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean },
+  options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean; readonly chatTurns?: boolean }, // chatTurns: the chat itself asks
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -518,16 +518,16 @@ export async function resolveChatBackend(
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
   if (custom.ok) return { ok: true, provider: custom.provider, model: custom.model };
-  // Bedrock is @omega/core's own route, built as `omega run` builds it; a custom provider named bedrock wins above.
+  // Bedrock is @omega/core's own route (chat/bedrock-backend.ts); a custom provider named bedrock wins above.
   // No `model`: the provider registers as `bedrock:<id>`, so a caller that names the agent's model takes `provider.id`.
-  // An entry of that name in models.json that is not in use never takes the route out of service; one line says so.
-  const unusedEntry = backendId === "bedrock" && overlayBackendUnavailable(backendId, io.env ?? process.env) === custom.reason;
-  if (backendId === "bedrock" && (unusedEntry || custom.reason.startsWith("unknown custom provider:"))) {
-    if (unusedEntry) (io.stderr ?? process.stderr).write(`omega: ${custom.reason}. Using the built-in bedrock instead.\n`);
-    if (!requestedModel) return { ok: false, message: "--backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0." };
-    const maxRetries = resolveExplicitMaxRetries(args);
-    const core = coreRouteProvider(backendId, requestedModel, io.env ?? process.env, { ...stallOptions, maxRetries, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
-    return "provider" in core ? { ok: true, provider: core.provider } : { ok: false, message: core.reason };
+  const bedrock = builtInBedrock({
+    backend: backendId, refusal: custom.reason, model: requestedModel, env: io.env ?? process.env,
+    maxRetries: resolveExplicitMaxRetries(args), chatTurns: options?.chatTurns === true,
+    ...stallOptions, fetch: io.fetch,
+    warn: (line) => (io.stderr ?? process.stderr).write(line),
+  });
+  if (bedrock !== undefined) {
+    return "provider" in bedrock ? { ok: true, provider: bedrock.provider } : { ok: false, message: bedrock.reason };
   }
   return { ok: false, message: custom.reason };
 }
@@ -668,5 +668,4 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js";
-import { coreRouteProvider } from "../run-spec-file.js";
-import { overlayBackendUnavailable } from "../connect/model-registry-providers.js";
+import { bedrockModelNamed, builtInBedrock } from "./bedrock-backend.js";
