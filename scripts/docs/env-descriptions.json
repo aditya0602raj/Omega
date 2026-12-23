@@ -989,7 +989,7 @@
     },
     "OMEGA_CODE_WORKER_MODEL": {
       "group": "Code worker",
-      "description": "Model when `--model` is not passed. The default is `gpt-4o-mini` (after `OPENAI_MODEL`), or `claude-sonnet-4-6` with `--provider anthropic`."
+      "description": "Model when `--model` is not passed. The default is `gpt-6-luna` (after `OPENAI_MODEL`; `gpt-4o-mini` with a base URL of your own), or `claude-sonnet-4-6` with `--provider anthropic`."
     },
     "OMEGA_CODE_WORKER_AUTH_MODE": {
       "group": "Code worker",
