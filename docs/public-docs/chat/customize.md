@@ -56,7 +56,7 @@ Each command prints a receipt with the new setting, and `/config` shows them all
 /config       theme plain, statusline false, personality concise, output style bullet
 ```
 
-The first two change the display: `plain` turns off rich rendering, and the status line after each reply goes away. The last four change what the agent is told on every turn. Settings made this way expire when the process ends; [Share settings with your team](#share-settings-with-your-team) shows how to keep them.
+The first two change the display: `plain` turns off rich rendering, and the status line after each reply goes away. The last four change what the agent is told on every turn. They expire when the process ends; [a config file](#share-settings-with-your-team) keeps the display settings.
 
 <details><summary>Source</summary>
 
@@ -66,7 +66,7 @@ The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/
 
 ## Open work answers
 
-In the full-screen chat, an answer that says requested steps are still open does not start another model call. One line says so, and you go on by sending `continue`. To have the chat go on once by itself after such an answer, start it with `OMEGA_TUI_AUTO_CONTINUE=on`, or put `"autoContinue": true` in `.omega/chat.config.json` or your user config. Line mode, JSON output and piped chat print no such line.
+In the full-screen chat, an answer that says requested steps are still open does not start another model call. One line says so; send `continue` to go on. To have the chat go on once by itself, start it with `OMEGA_TUI_AUTO_CONTINUE=on`, or put `"autoContinue": true` in `.omega/chat.config.json` or your user config. Line mode, JSON output and piped chat print no such line.
 
 ## What the model sees
 
@@ -152,7 +152,7 @@ The project cannot loosen five things:
 - It cannot raise a token or dollar budget above yours.
 - It cannot turn off `preactionDeny` once you turned it on.
 - It cannot widen your browser policy: its `browser.allowedOrigins` is cut to your list, and its `browser.blockIpLiterals` cannot turn your block off.
-- It cannot start an MCP server. A cloned repository would otherwise run a program on your machine the moment you open a chat in it.
+- It cannot start an MCP server: a cloned repository could otherwise run a program when you open a chat in it.
 
 <details><summary>Source</summary>
 
@@ -162,7 +162,7 @@ The two paths and the load are `packages/cli/src/chat/config.ts:527-760`, and th
 
 ## Get told when work finishes
 
-A long task tree or a background lane can run for minutes. The chat can tell you when it matters and stay quiet otherwise. Turn off the per-turn notification, and send every other one to a program of yours:
+A long task tree or a background lane can run for minutes; the chat can tell you when it matters. Turn off the per-turn notification, and send every other one to a program of yours:
 
 <!-- include: examples/docs/chat/ch2/notifications.session -->
 ```text
@@ -241,7 +241,7 @@ tui-keymap.json             {"palette":"ctrl+o"}
 ```
 
 - The theme starts as `auto`, which follows your terminal's background:
-  - At launch the chat asks the terminal for its background colour, with OSC 11 and then DA1, which terminal emulators answer. It does not ask, and so does not wait for an answer, under `/theme plain`, while `NO_COLOR` is set, when `TERM` is `dumb` (Emacs `M-x shell`, for example), or when its input or output is not a terminal.
+  - At launch the chat asks the terminal for its background colour, with OSC 11 and then DA1. It does not ask, or wait, under `/theme plain`, while `NO_COLOR` is set, when `TERM` is `dumb` (Emacs `M-x shell`, for example), or when its input or output is not a terminal.
   - On a light terminal `auto` opens on the light palette, and on a dark one on the dark palette. When nothing says which (no answer, no `COLORFGBG` and no earlier measurement for that terminal), it opens on a neutral palette with no fill behind cards.
 - A theme you choose yourself (a saved `/theme <name>`, or the one you keep in the `/theme` picker) wins over detection.
 
@@ -255,15 +255,15 @@ tui-keymap.json             {"palette":"ctrl+o"}
 - In every theme, body text, the `omega` and `you` headers and the prompt are your terminal's own text colour. `/skin neon` and `/skin paper` recolour the headers and the prompt; `/skin mono` keeps them in your terminal's colour and draws its accents bold.
 - `/theme plain` uses no colour at all, and the chat switches to it whenever `NO_COLOR` is set, without the colours of a `/skin`. Secondary text and borders are dim; accents, warnings and errors are bold. With `NO_COLOR` set the full-screen chat writes no colour code anywhere. The card the chat shows if it fails itself takes the theme's error colour, and none under `NO_COLOR` or a saved `/theme plain`, where a `✗` and bold mark it.
 - `/access on` is the calm profile: no motion, no colour (`/theme plain` with `/skin mono`), quiet notifications, and the terminal's own cursor kept at the input point for screen magnifiers. It also names linear mode, `omega chat --no-tui --plain`. `/access off` puts back what you had before.
-- `OMEGA_REDUCED_MOTION=1` starts the full-screen chat with no motion (like `/motion off`) for that session, without changing the saved `/motion`. The chat also starts with no motion when its output is not a terminal (a pipe or a log). With no motion, spinners are a still `●` and elapsed times still count, every few seconds.
+- `OMEGA_REDUCED_MOTION=1` starts the full-screen chat with no motion (like `/motion off`) for that session, without changing the saved `/motion`. The chat also starts with no motion when its output is not a terminal (a pipe or a log). With no motion, spinners are a still `●` and elapsed times count every few seconds.
 - `omega chat --fullscreen` runs in the terminal's alternate screen: a fixed header, a transcript that scrolls inside the window with PageUp, PageDown and the mouse wheel, and the composer pinned at the bottom. Without it, the transcript goes to your terminal's scrollback. `OMEGA_TUI_FULLSCREEN_MOUSE=0` leaves the wheel to the terminal.
-- Without `--fullscreen`, no frame the chat draws reaches the terminal's height, so opening a menu, a picker or an approval card, or typing a long draft, leaves the shell output above the chat in place.
+- Without `--fullscreen`, no frame reaches the terminal's height, so a menu, a picker, an approval card or a long draft leaves the shell output above the chat in place.
 
   Something taller than the terminal shows its bottom rows, with the composer, its hints and the status bar, and leaves out its top.
 
-  The commands `/clear` (and `/cls`), `/new`, `/resume`, `/rewind` and `/delete confirm`, and coming back from the ⌃G editor, still clear the screen and the scrollback on purpose, so the transcript is drawn again from its start.
+  The commands `/clear` (and `/cls`), `/new`, `/resume`, `/rewind` and `/delete confirm`, and coming back from the ⌃G editor, still clear the screen and the scrollback, and draw the transcript again from its start.
 - `/terminal-setup`, in either mode, reports what the chat detected: whether the terminal is interactive, rich rendering, the theme, the status line and the keymap. It lists setup commands and changes nothing.
-- `/vim on|off`, `/keymap vim|default` and `/config vim=` or `keymap=` turn vim keys on or off in the composer and save the choice in `tui-preferences.json`. With no saved choice, the composer starts from `terminalPreferences.vimMode` or `terminalPreferences.keymap` in the chat config. Line mode has no vim editing: there `/vim` and `/keymap` show the preference, and every value, `/config vim=` and `/config keymap=` are refused and change nothing.
+- `/vim on|off`, `/keymap vim|default` and `/config vim=` or `keymap=` turn vim keys on or off in the composer and save the choice in `tui-preferences.json`. With no saved choice, the composer starts from `terminalPreferences.vimMode` or `terminalPreferences.keymap` in the chat config. Line mode has no vim editing: there `/vim` and `/keymap` show the preference and refuse every value, as do `/config vim=` and `/config keymap=`.
 - `/keymap set <action> <key>` rebinds one of nine actions (`palette`, `sessions`, `editor`, `history-search`, `clipboard-paste`, `effort-down`, `effort-up`, `newline`, `submit`) to a `ctrl+` or `meta+` chord, or to `enter` with or without a modifier, and saves it to `~/.omega/tui-keymap.json`. Chords the terminal needs for itself are refused, and so is a chord another action holds. `/keymap reset` restores the defaults, and `/keys` shows the keys in force.
 
 The keys, as `/keys` lists them:
@@ -310,7 +310,7 @@ The names are `TUI_THEME_NAMES` and `SPINNER_STYLE_NAMES` (`packages/cli/src/cha
 
 ## While a turn runs
 
-One activity line stays under the answer for as long as the chat is busy. It says what is happening, how long it has taken, and how to stop it:
+One activity line stays under the answer for as long as the chat is busy. It says what is happening, for how long, and how to stop it:
 
 ```text
 ⠹ thinking · Planning the migration  8s · esc to interrupt
@@ -323,8 +323,8 @@ One activity line stays under the answer for as long as the chat is busy. It say
 
 - The phase is `thinking` while the model reasons (with its latest reasoning summary, when the provider sends one), what the running tools do (`reading 3 files`, `searching the code`, `running tests`, `fetching docs.example.com`), and `writing` while the answer streams. A command or a pass of its own shows its own label, such as `running /plan` or `verifying answer grounding`.
 - The time is the whole turn's. The token count is an estimate (characters ÷ 4) of the answer and reasoning streamed so far.
-- A wait before a retry, or a reconnect, counts down, and a switch to another provider shows for a few seconds.
-- When nothing has arrived from the model for 15 seconds the line says `no data for 15s`, and a model call with no reasoning or answer on screen is then shown as `waiting for provider` rather than `thinking`. At 30 seconds it turns to a warning with a still `!`, never a spinner over a quiet stream, and names what to do: Esc stops the turn and ↑ brings your message back to send again. A running tool is not counted as silence, and neither is an answer the chat holds back to check before showing it, or reasoning the provider streams that the chat does not show; a tool that runs over a minute shows `still running after 1m 02s`. `OMEGA_TUI_STALL_NOTICE_MS` sets the warning's threshold in milliseconds (the first note comes at half of it).
+- A wait before a retry, or a reconnect, counts down, and a switch of provider shows for a few seconds.
+- When nothing has arrived from the model for 15 seconds the line says `no data for 15s`, and a model call with no reasoning or answer on screen is then shown as `waiting for provider` rather than `thinking`. At 30 seconds it turns to a warning with a still `!` and names what to do: Esc stops the turn and ↑ brings your message back to send again. A running tool is not silence, nor is an answer the chat holds back to check, or streamed reasoning it does not show; a tool that runs over a minute shows `still running after 1m 02s`. `OMEGA_TUI_STALL_NOTICE_MS` sets the warning's threshold in milliseconds (the first note comes at half of it).
 - When the turn ends, the status line keeps how it ended until the next one starts: `✓ done in 12s · 3 tools · ~1.2k tokens`, `✗ failed after 4s — <reason>` or `■ interrupted after 9s`.
 - The line animates at no more than 10 frames a second, the tools above it and the answer's cursor stay still while it is up, and nothing repaints while the chat is idle. It fits one row at any width: the token count, then the summary, then the hint give way first.
 - Work outside the turn, such as background lanes and MCP servers that are connecting, shows in a tray above the status line ([Run work in the background](background-tasks.md#run-work-in-the-background)).
@@ -437,7 +437,7 @@ The config keys are `ChatConfig`, `ChatTerminalPreferencesConfig` and `ChatBrows
 - The full-screen chat shows the first three warnings at startup; `omega doctor` lists all of them.
 - A `/keymap set` that would claim a reserved chord, or one another action holds, is refused and changes nothing.
 - A corrupt `tui-preferences.json` reads as the defaults, except that automatic folds are off. `/compact --auto status` names the file, and `/compact --auto on` or `off` replaces it with that one setting. A corrupt `notify-settings.json` is set aside under a `.corrupt-<time>` name, and the defaults apply.
-- `/color`, `/focus`, `/scroll-speed`, `/tui` and `/profile` are not offered in any menu. Typed, each prints one line naming what to use instead, such as `/tui → the full-screen layout is a launch flag: omega chat --fullscreen`, and changes nothing. In the full-screen terminal, ⇥ on `/profile` fills in `/profiles`.
+- `/color`, `/focus`, `/scroll-speed`, `/tui` and `/profile` are in no menu and change nothing in either mode. Typed, each prints one line naming what to use instead, such as `/tui → the full-screen layout is a launch flag: omega chat --fullscreen`; colours are `/theme` and profiles `/profiles`. In the full-screen terminal, ⇥ on `/profile` fills in `/profiles`.
 
 The docs tests check the first three and the last one.
 
@@ -456,11 +456,7 @@ Parse failures become warnings at `packages/cli/src/chat/config.ts:238-271`; a c
 >
 >   Personality, output style, goal and side notes have no config key.
 >
-> - Notification hooks run in the full-screen terminal, line mode, and headless runs.
->
->   Line mode and headless runs do not render terminal chrome, but configured Notification hooks still run.
->
-> - `/color`, `/focus`, `/scroll-speed`, `/tui` and `/profile` change nothing, in either mode: colours are `/theme`, the full-screen layout is `omega chat --fullscreen`, and profiles are `/profiles`.
+> - Notification hooks run in the full-screen terminal, line mode and headless runs; the last two render no terminal chrome.
 >
 > - The full-screen settings on this page are checked against the full-screen terminal's own modules, not driven in a terminal.
 >

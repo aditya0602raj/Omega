@@ -5,7 +5,7 @@ Connect `omega chat` to a model: a cloud vendor, a model on your machine, your o
 
 <!-- glance -->
 - **Commands:** `omega login`, `omega auth status`, `omega setup`, and `omega chat --backend <name>`; inside a session, `/login`, `/model` and `/getstarted`
-- **Where credentials go:** `~/.omega/connect.json` (mode `0600`) for Connect vendor API keys and OAuth tokens (`omega login <vendor>`, `omega auth status|logout`); `~/.omega/auth.json` (mode `0600`) for Future AGI AI Gateway sessions and `--provider <id>` multi-provider keyring profiles (`omega auth list|providers|switch|remove|refresh`), shared by every `OMEGA_PROFILE`; an API key in the vendor's environment variable or a `~/.omega/<vendor>.key` file works too
+- **Where credentials go:** `~/.omega/connect.json` for Connect vendor API keys and OAuth tokens; `~/.omega/auth.json` for Future AGI AI Gateway sessions and `--provider <id>` multi-provider keyring profiles ([Log in](#log-in)); an API key in the vendor's environment variable or a `~/.omega/<vendor>.key` file works too
 - **Evidence:** tested in CI: every transcript on this page is the built CLI in a temporary home directory, with placeholder keys and no network call
 - **Run it:** `pnpm docs:snippets --only chat/ch1`
 - **Errors:** `omega login` refuses an unknown vendor and lists the known ones. See [How it behaves under failure](#how-it-behaves-under-failure)
@@ -116,7 +116,7 @@ $ echo "/model" | omega chat --no-tui    # the saved default /model block
 
 Typed into a terminal, `omega login anthropic --api-key` asks for the key with a masked prompt, so it stays out of your shell history.
 
-For a headless ChatGPT/Codex sign-in, use `omega login openai --oauth --device`. Omega prints the OpenAI device URL and user code, polls the device authorization, then completes the returned PKCE authorization-code exchange and stores the OAuth credential. A real browser approval is required; the device URL and exchange are covered by fixture tests.
+For a headless ChatGPT/Codex sign-in, `omega login openai --oauth --device` prints the OpenAI device URL and user code, polls until you approve in a real browser, then completes the PKCE authorization-code exchange and stores the OAuth credential. Fixture tests cover the device URL and exchange.
 
 <details><summary>Source</summary>
 
@@ -196,6 +196,10 @@ With no terminal, a ready vendor exits 0, and so do `ollama` and `lmstudio`, wit
 TEAM_VLLM_KEY=... omega code-worker chat --base-url http://127.0.0.1:8000/v1 --api-key-env TEAM_VLLM_KEY --model qwen2.5-coder-32b --task "Summarize the README"
 ```
 
+Every `omega code-worker` subcommand but `help`, and every `repl` slash command but `/help` and `/fresh <task>`, refuses the `--flag=value` form. Only `chat`, `continue`, a `repl` task and each delivery `mailbox-run` or `daemon` runs read a `--spend-*` flag, in either form, refusing any other shape. Other subcommands, except help, refuse it. With an argument, `/exit` and `/quit` end the REPL and refuse it.
+
+A refused flag shows only its declared name or position; an unknown `--provider` exits 2 naming the closest names, or listing every name when none is close; an unclosed quote fails the slash command's turn with exit code 2.
+
 <details><summary>Source</summary>
 
 The vendors, their aliases, key and model variables, default models and wire formats are `VENDOR_PROFILES`, `packages/cli/src/connect/vendor-metadata.ts:31-394`. The built-in `echo`, `gateway` and `vertex` backends are `packages/cli/src/chat/provider-catalog-data.ts:30-80`. The catalog check on `--model`, with `openrouter` exempt, is `packages/cli/src/chat/backend-resolution.ts:298-330`. The saved-model rule is `packages/cli/src/chat/config.ts:997-1017`. The Vertex AI model variables are `packages/cli/src/chat/vertex-backend.ts:37-40`. The credential variables and their precedence are `VERTEX_CREDENTIAL_ENV_KEYS` and `resolveVertexCredentialsPath`, `packages/core/src/vertex-credentials.ts:3-18`; the backend uses the resolver at `packages/cli/src/chat/vertex-backend.ts:92-104`. A providers-file entry of another `kind` is dropped without a warning at `packages/cli/src/chat/custom-providers/normalize.ts:49-52`. The code worker’s endpoint, key variable and model with no `--provider`: `packages/cli/src/code-worker-provider-setup.ts:211-214`; the names its `--provider` takes: `packages/cli/src/code-worker-provider-names.ts:16-17`. `omega setup --provider`: what it names and each refusal, `packages/cli/src/connect/setup-provider-flag.ts:35-140`, checked as setup starts at `packages/cli/src/setup-command.ts:193-197`; the vendor’s readiness `:233`, its key prompt `:336-341`, and no terminal `:297`.
@@ -247,7 +251,7 @@ With no `--backend`, the chat decides in this order:
 
 1. The backend saved in `.omega/chat.config.json` or `~/.omega/config.json`.
 2. A `--model <provider>/<model>` that names its vendor, resolved through the accounts `omega providers add` stores. Providers you added count too: `my-proxy/my-model` or `my-proxy:my-model`.
-3. Vertex AI, when the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS` names a readable key. A stderr line names the variable and the project it bills.
+3. Vertex AI, when the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS` names a readable key ([Use Vertex AI](#use-vertex-ai)).
 4. `gateway`, when `OMEGA_CHAT_LIVE` holds any value; it needs `OMEGA_MODEL_BASE_URL`.
 5. The offline `echo` backend; one-shot and `--json` launches exit 1. Replies and that refusal name the credential or added provider, or say none is connected; an explicit `--backend echo` or `--model echo` runs quietly.
 
@@ -286,7 +290,7 @@ $ omega chat --backend vertex
   setup required: No Vertex service-account credential found.
 ```
 
-Local backends resolve with no server running: the chat contacts a model only when you send a message. `OMEGA_OPENROUTER_MODEL` changed one vendor's default model. `omega setup --answers` saved a backend for the project, so a plain `omega chat` used it. The last three found no credential and opened setup mode, naming what to set.
+`OMEGA_OPENROUTER_MODEL` changed one vendor's default model. `omega setup --answers` saved a backend for the project, so a plain `omega chat` used it. The last three found no credential and opened setup mode, naming what to set.
 
 <details><summary>Source</summary>
 
@@ -326,7 +330,7 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 
 ## Subscriptions and OAuth
 
-Anthropic Claude Pro/Max subscriptions sign in directly through the native OAuth PKCE flow (`omega login anthropic --oauth` or `omega login claude --oauth`) and can also import an existing Claude Code login read-only (`omega auth login --anthropic --reuse`) from the Claude Code credential file or the macOS `Claude Code-credentials` Keychain item; Omega copies the OAuth tokens into its own store and never modifies the source. 16 vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, including **Google Gemini / AI Ultra subscription (Sign in with Google)**, alongside BYOK API keys (39 cloud vendors and local `ollama`/`lmstudio`, 41 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw. The local Claude Code bridge remains available as `omega login claude-code`.
+Anthropic Claude Pro/Max subscriptions sign in directly through the native OAuth PKCE flow (`omega login anthropic --oauth` or `omega login claude --oauth`) and can also import an existing Claude Code login read-only (`omega auth login --anthropic --reuse`). 16 vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, including **Google Gemini / AI Ultra subscription (Sign in with Google)**, alongside BYOK API keys (39 cloud vendors and local `ollama`/`lmstudio`, 41 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw. The [local Claude Code bridge](#your-claude-subscription-through-claude-code) remains available as `omega login claude-code`.
 
 | Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI | Alternatives |
 | --- | --- | --- | --- | --- | --- |
@@ -363,8 +367,6 @@ In full-screen chat, `/getstarted` opens the setup wizard with the same sign-in 
 
 A turn on a ChatGPT account login (Codex) has no dollar figure in `/cost`, whatever the model: it is `billed by your plan, not per token`, so a USD budget cannot count it, as the chat says ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat); [additional interactive check calls and the `--lean` alternative](index.md#answer-display-and-check-calls)).
 
-A Claude subscription can use native Anthropic OAuth or the local Claude Code bridge described below.
-
 <details><summary>Source</summary>
 
 The login methods, five-choice picker and pairing flow are `packages/cli/src/auth-command.ts:453-587`, `:1621-1631`. Pairing approves through a store under the Omega home, and the approval link needs `OMEGA_PAIR_URL_BASE` (`packages/cli/src/chat/pair-login.ts:6-24`, `packages/cli/src/chat/pair-login.ts:609`). `omega login claude` opens the Console and reads the key at `packages/cli/src/auth-claude-routes.ts:69-95`, and `omega login --reuse` checks for Claude Code at `packages/cli/src/auth-claude-routes.ts:108-118`. The acknowledgment gate runs before the ChatGPT subscription login, `packages/cli/src/auth-command.ts:1638-1669`; it wraps the warning with `formatSubscriptionTermsNotice` (`packages/cli/src/auth-command.ts:1644-1674`). The chat's menu rows and their order: `packages/cli/src/chat/tui/components/AuthOverlay.tsx:76-102`, and with a saved login found, `packages/cli/src/chat/tui/components/AuthOverlay.tsx:115-129`. The terms card and its keys: `packages/cli/src/chat/tui/components/AuthOverlay.tsx:335-390`, shown at `packages/cli/src/chat/tui/App.tsx:5733-5741`; the unoffered ChatGPT row’s retained handler asks through it and prints the browser line only after it, `packages/cli/src/chat/tui/App.tsx:6429-6440`. The chat answers the gate's question from the card (`packages/cli/src/chat/tui/oauth-login-relay.ts:65-111`) in `packages/cli/src/chat/tui/live-controller.ts:15079-15113`. The subscription OAuth clients, Anthropic's first, are `CONNECT_OAUTH_PROVIDERS` (`packages/cli/src/connect/providers.ts:130-495`), and a stored Anthropic OAuth token is used, not skipped (`packages/cli/src/connect/store.ts:596-599`, `packages/cli/src/connect/backend.ts:1483-1505`); `/getstarted` connects a model without claiming to reuse a login (`packages/cli/src/chat/help-text.ts:34`). A route built for a subscription login is plan-billed, and the ChatGPT account endpoint is by its endpoint (`packages/cli/src/providers/resolve-selection.ts:555-556`, `packages/cli/src/providers/resolve-selection.ts:602-635`).
@@ -384,7 +386,7 @@ omega code-worker chat --provider claude-code --task "Fix the failing test in te
 
 Omega does:
 
-- It finds `claude` on your `PATH`, or takes the file `--claude-bin <path>` names. Without it, the command stops before running anything, saying to install Claude Code or run `omega login claude` for an API key.
+- It finds `claude` on your `PATH`, or takes the file `--claude-bin <path>` names. Without it, the command runs nothing and says to install Claude Code or run `omega login claude` for an API key.
 - It starts `claude -p --output-format json --permission-mode <mode>` in the sandbox root (`--sandbox-root` or `--cwd`; by default the current directory) and writes the task to its standard input. `--model` and `--max-turns` are passed to Claude Code.
 - It removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from Claude Code's environment, so it uses your sign-in, not a key.
 - It prints the result Claude Code reports. `--json` prints the whole run (`omega-claude-code-worker-run/v0`), with its `status`: `success`, `refused` or `failed`. `--out <file>` also writes it. The exit code is 0 for `success` and 1 otherwise, with Claude Code's own message.
@@ -413,12 +415,8 @@ Both given and real paths can establish sandbox-root membership; pathless edits 
 
 Claude Code runs its own agent loop and tools, so the route refuses the Omega runtime's other code-worker flags. A value flag with no value or given twice, and both `--sandbox-root` and `--cwd`, are usage errors.
 
-Every `omega code-worker` subcommand but `help`, and every `repl` slash command but `/help` and `/fresh <task>`, refuses the `--flag=value` form. Only `chat`, `continue`, a `repl` task and each delivery `mailbox-run` or `daemon` runs read a `--spend-*` flag, in either form, refusing any other shape. Other subcommands, except help, refuse it. With an argument, `/exit` and `/quit` end the REPL and refuse it.
-
-A refused flag shows only its declared name or position; an unknown `--provider` exits 2 naming the closest names, or listing every name when none is close; an unclosed quote fails the slash command's turn with exit code 2.
-
 > [!NOTE]
-> The `claude-code` route runs your local `claude` binary without reading or storing credentials. Native Anthropic OAuth is available with `omega login anthropic --oauth`; `omega auth login --anthropic --reuse` imports an existing Claude Code login read-only into Omega's own Connect store. Use `omega login claude` for an Anthropic Console API key.
+> This route reads and stores no credentials. [Subscriptions and OAuth](#subscriptions-and-oauth) has native Anthropic OAuth and the read-only import of a Claude Code login; `omega login claude` takes an Anthropic Console API key.
 
 <details><summary>Source</summary>
 
@@ -449,7 +447,7 @@ What the endpoint received:
   request 2 carries the tool result: true
 ```
 
-The endpoint gets streaming Chat Completions requests with the chat's system prompt and core tools, and the second request carries the file the tool read ([when the terminal shows the answer](index.md#answer-display-and-check-calls)). Tools, approvals, memory and sessions work as with a cloud vendor; the model must support tool calls.
+The endpoint gets streaming Chat Completions requests with the chat's system prompt and core tools, and the second request carries the file the tool read ([when the terminal shows the answer](index.md#answer-display-and-check-calls)). All else works as with a cloud vendor; the model must support tool calls.
 
 `/cost` gives a turn on this backend a dollar figure only when the endpoint reports each call's cost, as the Future AGI gateway does ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat)).
 
@@ -567,7 +565,7 @@ No API key provided. Pass --key-stdin or --key <value>, or run interactively.
 - **A wrong key** is not checked at launch: the first message gets the vendor's own error, such as a 401, and `/retry` resends it once the key is fixed.
 - **A prompt given as an argument that fails after the launch**, from a wrong key, a model the server does not have or a server that is down, prints the vendor's error and the fix once and exits 1, keeping the message in the session and naming the command that reopens it with the same `--backend` and `--model`.
 - **A model id the catalog does not know** is refused at launch ([message and fix](slash-commands.md#a-model-id-the-catalog-does-not-know)).
-- **A local server that is not running** resolves at launch and fails on the first message with a connection error.
+- **A local server that is not running** resolves at launch, since the chat contacts a model only when you send a message, and that message fails with a connection error.
 - **`--backend gateway` without `OMEGA_MODEL_BASE_URL`** opens in setup mode instead of calling a placeholder URL.
 
 <details><summary>Source</summary>
@@ -589,16 +587,14 @@ Setup mode and the held message: the `setupRequired` record and the startup bloc
 >
 > - Without a method flag, `omega login <vendor>` opens the Anthropic Console API-keys page for `anthropic` (`claude`), defaults to `--reuse` for `azure`, defaults to `--oauth` for `github-copilot`, `opencode`, `openai-chatgpt`, and `gitlab`, and defaults to `--api-key` for every other vendor.
 >
->   Pass `--api-key`, `--oauth`, or `--reuse` explicitly when you want a specific method.
->
 > - Amazon Bedrock has no `omega login`: use `omega chat --backend bedrock --model <id>` with AWS credentials ([AWS Bedrock](../integrations/models/aws-bedrock.md)).
 > - `azure` takes an API key, or your Azure sign-in with `omega auth login --azure --reuse`.
 >
-> - `omega code-worker chat --provider claude-code` runs the local code worker, while `omega chat` reaches Claude through an Anthropic API key (`omega login claude`), native Claude Pro/Max OAuth (`omega login claude --oauth` or `omega auth login --anthropic --reuse`), or your local Claude Code CLI (`omega chat --backend claude-code`).
+> - `omega code-worker chat --provider claude-code` runs the local code worker, while `omega chat` reaches Claude through an Anthropic API key, [native OAuth](#subscriptions-and-oauth) or your local Claude Code CLI (`--backend claude-code`).
 >
 >   Tests use a `claude` stand-in emitting Claude Code JSON, including refusals; CI runs no real Claude Code, so its mode descriptions and `permission_denials` are unverified against it.
 >
-> - Two mode-`0600` credential files exist by design: Connect vendor credentials live in `~/.omega/connect.json` (`omega login <vendor>`, `omega auth status|logout`), while Future AGI AI Gateway sessions (`--device`, `--api-key <key> --gateway-url`) and `--provider <id>` keyring profiles live in `~/.omega/auth.json` (`omega auth list|providers|switch|remove|refresh`). `omega auth remove <provider>` leaves the copy that `--provider` put in `connect.json`; `omega auth logout <vendor>` removes both.
+> - The two credential files ([Log in](#log-in)) exist by design; `auth.json` holds the Future AGI AI Gateway sessions of `--device` and `--api-key <key> --gateway-url`. `omega auth remove <provider>` leaves the copy that `--provider` put in `connect.json`; `omega auth logout <vendor>` removes both.
 >
 > - The `google` backend reads `GEMINI_API_KEY` only, not `GOOGLE_API_KEY`.
 >
