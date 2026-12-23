@@ -3463,8 +3463,8 @@ async function runChatCommand(
       durationMs: phase1ElapsedMs,
       sessionId: liveSessionId
     }).catch(() => undefined);
-    const capturedEpisode: CaptureTaskEpisodeResult = learningEnabled && livingMemoryCoordinator !== undefined
-      ? await livingMemoryCoordinator.captureTaskEpisode({
+    const capturing: Promise<CaptureTaskEpisodeResult> = learningEnabled && livingMemoryCoordinator !== undefined
+      ? livingMemoryCoordinator.captureTaskEpisode({
           goal: line,
           status: "completed",
           verifyVerdict: verifyTreeReceipt?.verdict ?? "unverified",
@@ -3478,9 +3478,10 @@ async function runChatCommand(
           sessionId: liveSessionId,
           runId: run.id
         }).catch((): CaptureTaskEpisodeResult => ({ captured: false }))
-      : { captured: false };
+      : Promise.resolve({ captured: false });
     if (learningEnabled && (toolCalls.length > 0 || run.toolResults.length > 0)) {
       const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
+      if (recalledPlaybookIds.length > 0) await capturing; // its outcome is recorded before the playbooks are looked at again; else both records share one write
       await recordClosedLoopActionEpisode({
         memory,
         tenant: { ...chatLivingTenant({ workspaceId: projectId, agentId: agent.spec.id, userId }), sessionId: liveSessionId },
@@ -3494,6 +3495,7 @@ async function runChatCommand(
         toolResults: run.toolResults
       });
     }
+    const capturedEpisode = await capturing;
     const structuredOutputReceipt = outputSchemaFlag.schema === undefined ? undefined : {
       mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
       repairs: structuredOutputRepairs
