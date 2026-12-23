@@ -1204,9 +1204,13 @@ function wholeVendorNote(rule: string, modelId: string, providerId: string | und
   return ` The rule "${rule}" covers it because ${providerId} can pass the request on to ${vendor}. To permit it, an administrator replaces that rule with rules for the models meant ("${vendor}:<model>").`;
 }
 type NamedModel = readonly [id: string, providerId: string | undefined];
-/** The short name typed, when it is one Omega itself has for `modelId` at this provider (`sonnet` at Anthropic). */
+/**
+ * The short name typed, when it is one Omega itself has for `modelId` at this provider (`sonnet` at Anthropic). One that
+ * is a model of its own is none: a rule for `gpt-5` does not permit `gpt-5.5`, which that name sends.
+ */
 function ownShortName(typed: string, modelId: string, providerId: string): string | undefined {
   const name = withoutProviderName(typed, providerId).trim();
+  if (/\d|^sonar-reasoning$/iu.test(name)) return undefined;
   const vendor = (chatProviderCatalogEntryForBackend(providerId.trim().toLowerCase())?.backend ?? providerId) as ConnectVendor;
   return name.toLowerCase() !== modelId.toLowerCase() && canonicalizeModelAlias(vendor, name) === modelId ? name : undefined;
 }
