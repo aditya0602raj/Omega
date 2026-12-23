@@ -116,7 +116,7 @@ The background update never runs for Homebrew. A background `brew upgrade` could
 
 Turn the background npm update off with `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0`, or `"autoUpdate": false` in `~/.omega/config.json`; the notice stays. `OMEGA_NO_UPDATE_CHECK=1` and `OMEGA_OFFLINE=1` turn off the daily check and the notice too. After `omega update rollback --yes`, the background update does not reinstall the version you left.
 
-omega 1.9.0 and older let npm replace the installed copy in place. An update from one of those versions on a nearly full disk can leave an omega that does not start, or no `omega` command. `npm i -g` can then fail with `ENOTEMPTY`. To repair it:
+omega versions before 1.10.0 let npm replace the installed copy in place. An update from one of those versions on a nearly full disk can leave an omega that does not start, or no `omega` command. `npm i -g` can then fail with `ENOTEMPTY`. To repair it:
 
 1. Free about 170 MB of disk space.
 2. Remove the folders npm left: `rm -rf "$(npm root -g)"/@future-agi/.omega-*`.

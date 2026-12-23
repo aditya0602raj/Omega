@@ -236,6 +236,7 @@ describe("which saved provider a plain chat uses", () => {
     expect(chatRouteNamed(["--backend=echo"], at.env)).toBe(true);
     expect(await storedChatChoice(["--backend=openai"], at.env)).toBeUndefined();
     expect(chatRouteNamed(["--backend=groq"], at.env)).toBe(true); // read like `--backend groq`
+    expect(await storedChatChoice(["--backend=--groq"], at.env)).toBeUndefined(); // not a name, and no saved provider
     expect(await storedChatChoice([], { ...at.env, OMEGA_CHAT_LIVE: "1" })).toBeUndefined();
   });
 

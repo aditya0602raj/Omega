@@ -29,7 +29,7 @@ export interface StoredChatChoice {
   readonly other?: ConnectVendor;
 }
 
-/** The value of `--backend=openai`: the chat's launch check lets this form through, and the resolver does not read it. */
+/** The value in `--backend=openai`, also one that starts with `--`, which `valueAfter` leaves out. */
 function gluedFlagValue(args: readonly string[], flag: string): string | undefined {
   return args
     .find((arg) => arg.startsWith(`${flag}=`))
@@ -95,7 +95,7 @@ export async function storedChatChoice(
 ): Promise<StoredChatChoice | undefined> {
   if (chatRouteNamed(args, env)) return undefined;
   const stored = await storedChatVendors(env);
-  // `--backend=echo` never turns into a paid provider; `--backend=groq` is the saved Groq or nothing.
+  // A `--backend=` that `chatRouteNamed` does not count as a name never turns into a saved provider.
   const glued = gluedFlagValue(args, "--backend");
   const vendors = [...stored.keys()].filter((vendor) => glued === undefined || vendor === glued);
   const last = readChatModelMemory(env).lastVendor;
