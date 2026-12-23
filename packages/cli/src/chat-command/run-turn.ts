@@ -16,6 +16,8 @@ import {
   renderToolResultCard,
   toolCallRecordsFromModelStreamEvent,
 } from "../chat/stream-records.js";
+import { isInteractiveChatIo } from "../chat/terminal-io.js";
+import { replacedChangeNotice } from "../chat/tui/tool-output-preview.js";
 import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js";
 import { contentToText, writeOut } from "../chat/utils.js";
 
@@ -256,6 +258,9 @@ export async function runChatCommandTurnRuntime(
             modelActivityActive = false;
             input.activity.stop();
             writeOut(input.io, renderToolResultCard(result, { verbose: input.verboseTools }));
+            // Only a person's chat says it on screen; a script's output stays as it was, and the model is told either way.
+            const replaced = isInteractiveChatIo(input.io) && input.io.oneShot !== true ? replacedChangeNotice(result.content, "line") : undefined;
+            if (replaced !== undefined) writeOut(input.io, `  ${replaced}\n`);
             input.activity.set({
               phase: "composing",
               toolCount: toolCalls.length,
