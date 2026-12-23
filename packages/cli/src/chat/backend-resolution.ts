@@ -288,7 +288,7 @@ export async function resolveChatBackend(
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model, resolvedCredentialVendor: "gateway" };
+      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, futureAgi: true, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model, resolvedCredentialVendor: "gateway" };
     }
   }
 
@@ -435,7 +435,7 @@ export async function resolveChatBackend(
     return {
       ok: true,
       provider: createGatewayChatProvider(effectiveEnv, model, {
-        maxRetries,
+        maxRetries, futureAgi: effectiveEnv !== gatewayEnv,
         ...stallOptions,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
