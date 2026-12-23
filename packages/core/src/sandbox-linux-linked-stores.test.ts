@@ -173,6 +173,14 @@ describe.runIf(LINUX)("what a link may not hide for good", () => {
     await session();
     expect(existsSync(list)).toBe(false);
   });
+  it("but not the folder that npm run and npx put on PATH: a new place that holds it is remembered", async () => {
+    const programs = path.join(kept, "node_modules/.bin");
+    mkdirSync(programs, { recursive: true });
+    vi.stubEnv("PATH", `${programs}:${process.env.PATH}`);
+    await session();
+    unlink();
+    expect((await session()).hidden).toContain(kept);
+  });
   it("but PATH uncovers no place on the list, since a project may put folders on it", async () => {
     await session();
     unlink();
