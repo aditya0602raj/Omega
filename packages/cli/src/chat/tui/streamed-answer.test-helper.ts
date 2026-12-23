@@ -15,9 +15,16 @@ export function collectStream(deltas: string[]): Pick<TuiEventHandlers, "onStrea
     finished: (message) => {
       if (message.role !== "assistant" && message.liveStream !== "discard") return;
       // Only a held end: a longer rest was never streamed, and the test should see that.
-      const rest = message.role === "assistant" && message.text.startsWith(open) ? message.text.slice(open.length) : "";
-      if (open !== "" && rest !== "" && rest.length < 8) deltas.push(rest);
+      const rest = message.role === "assistant" ? heldEnd(open, message.text) : "";
+      if (rest !== "") deltas.push(rest);
       open = "";
     },
   };
+}
+/** The end of `text`, under eight characters, that the stream lacks. A turn that asks the model again streams more than its last answer. */
+function heldEnd(streamed: string, text: string): string {
+  for (let held = 0; held < 8 && held < text.length; held += 1) {
+    if (streamed.endsWith(text.slice(0, text.length - held))) return text.slice(text.length - held);
+  }
+  return "";
 }

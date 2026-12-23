@@ -13844,10 +13844,13 @@ describe("live TUI controller — /processes lists running shell work (f0000)", 
     await controller.start(c.handlers);
     controller.submit("wait a little");
     let row: RunningProcess | undefined;
+    // Each look runs `ps` and reads /proc while everything else waits. At the usual 50 ms, a machine with thousands of
+    // processes does little else, and the command starts seconds late.
     await vi.waitFor(() => {
-      row = controller.listProcesses!().find((p) => p.kind === "shell" && p.status === "running" && p.label.includes("sleep"));
-      expect(row, JSON.stringify(controller.listProcesses!())).toBeDefined();
-    }, { timeout: 15_000 });
+      const rows = controller.listProcesses!();
+      row = rows.find((p) => p.kind === "shell" && p.status === "running" && p.label.includes("sleep"));
+      expect(row, JSON.stringify(rows)).toBeDefined();
+    }, { timeout: 15_000, interval: 500 });
     if (row!.id.startsWith("tool-")) {
       // The turn owns it: `k` explains the real control instead of signalling a guessed pid.
       const answer = await controller.killProcess!(row!.id);
