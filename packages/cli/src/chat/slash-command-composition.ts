@@ -556,7 +556,7 @@ export function createChatSlashComposition(
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
-
+  const onBuiltInBedrock = (): boolean => io.provider === undefined && isBuiltInBedrockProvider({ id: input.getActiveProviderId() });
   const modelSlashCommands = createModelSlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
@@ -565,14 +565,14 @@ export function createChatSlashComposition(
     getProviderId: input.getActiveProviderId,
     getContextWindow: () => modelContextWindow(input.getProvider?.() ?? input.provider),
     getBackend: () => liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
-    isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined,
+    isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined || onBuiltInBedrock(),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     switchModel: async (target): Promise<ChatModelSwitchResult> => {
       if (input.switchModel !== undefined) return await input.switchModel(target);
-      if (input.chatVendor === undefined) {
+      if (input.chatVendor === undefined && !onBuiltInBedrock()) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
-      const switched = await resolveConnectBackend({
+      const switched = input.chatVendor === undefined ? await resolveBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
         ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
@@ -2860,3 +2860,6 @@ function isCompactionStop(error: unknown, signal: AbortSignal | undefined): bool
   return signal?.aborted === true || isHeldSecretAdmissionRefused()
     || error instanceof OmegaSpendBudgetExceededError || findChatHardBudgetExceededError(error) !== undefined;
 }
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { isBuiltInBedrockProvider } from "./bedrock-backend.js";
+import { resolveBedrockModel } from "./bedrock-model-switch.js";

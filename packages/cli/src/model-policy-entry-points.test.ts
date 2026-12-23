@@ -80,6 +80,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   // What those resolvers are made of.
   "chat/backend-resolution.ts > resolveChatBackend": [12, "passes"],
   "chat/bedrock-backend.ts > builtInBedrock": [1, "passes"],
+  "chat/bedrock-model-switch.ts > resolveBedrockModel": [1, "checked"],
   "chat/backend-resolution.ts > resolveCanonicalModelSelection": [2, "passes"],
   "chat/backend-resolution.ts > tryCreateOneKeyGatewayProvider": [1, "passes"],
   "chat/claude-code-backend.ts > resolveClaudeCodeChatBackend": [1, "passes"],

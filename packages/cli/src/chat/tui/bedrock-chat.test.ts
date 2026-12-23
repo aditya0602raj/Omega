@@ -4,15 +4,18 @@
  * request, which is what the account is billed for.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { encodeAwsEventStreamMessage, InMemoryMemoryStore } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../../chat-command.js";
 import { resolveChatBackend } from "../backend-resolution.js";
+import { setProjectChatModelChoice } from "../config.js";
+import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import { createLiveTuiController } from "./live-controller.js";
-import type { ChatTuiController, TuiEventHandlers } from "./types.js";
+import { resolveTypedModelTarget } from "./model-query.js";
+import type { ChatTuiController, TuiEventHandlers, TuiModelOption } from "./types.js";
 const MODEL = "amazon.nova-lite-v1:0";
 const PART = "Part of an answer";
 /**
@@ -56,6 +59,7 @@ function respond(reply: Reply): Response {
 const roots: string[] = [];
 const controllers: ChatTuiController[] = [];
 afterEach(async () => {
+  setManagedSettingsSystemPathForTests(undefined);
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   for (const controller of controllers.splice(0)) {
@@ -121,6 +125,8 @@ function world(...replies: readonly Reply[]) {
   const fullScreen = async (args: readonly string[]) => {
     const messages: string[] = [];
     let busy = false;
+    let list: readonly TuiModelOption[] = [];
+    let vendor: string | undefined;
     const handlers: TuiEventHandlers = {
       onMessage: (message) => void messages.push(message.text),
       onStreamDelta: () => {},
@@ -129,9 +135,10 @@ function world(...replies: readonly Reply[]) {
       onThinking: () => {},
       onStatus: (status) => {
         if (status.busy !== undefined) busy = status.busy;
+        if (status.vendor !== undefined) vendor = status.vendor;
       },
       onApproval: () => {},
-      onModelOptions: () => {},
+      onModelOptions: (next) => void (list = next),
       onSocietyTree: () => {},
       onExit: () => {},
     };
@@ -147,7 +154,13 @@ function world(...replies: readonly Reply[]) {
       await vi.waitFor(() => expect(busy).toBe(true), { timeout: 10_000 });
       await vi.waitFor(() => expect(busy).toBe(false), { timeout: 40_000 });
     };
-    return { controller, turn, said: () => messages.join("\n") };
+    /** `/model <query>` as the screen reads it: what it means, and the switch when it is one. */
+    const typeModel = async (query: string) => {
+      const target = resolveTypedModelTarget(query, list, undefined, vendor);
+      if (target.kind !== "switch") return target;
+      return await controller.switchModel!(target.vendor, target.modelId);
+    };
+    return { controller, turn, typeModel, list: () => list, said: () => messages.join("\n") };
   };
   return { env, workspace, sent, line, fullScreen };
 }
@@ -212,5 +225,80 @@ describe("what a Bedrock chat sends again", { timeout: 60_000 }, () => {
     const { out } = await chat.line(bedrock(MODEL));
     expect(chat.sent).toEqual([MODEL]);
     expect(times(out, PART)).toBe(1);
+  });
+});
+
+describe("/model in a Bedrock chat", { timeout: 60_000 }, () => {
+  const PRO = "amazon.nova-pro-v1:0";
+  const ARN = "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.amazon.nova-pro-v1:0";
+  for (const target of [PRO, ARN, "us.anthropic.claude-sonnet-4-5-20250929-v1:0"]) {
+    it(`line mode sends the next message to ${target}`, async () => {
+      const chat = world("whole");
+      const { out } = await chat.line(bedrock(MODEL), [
+        "hello\n",
+        `/model ${target}\n`,
+        "hello\n",
+        "/exit\n",
+      ]);
+      expect(out).not.toContain("not-switchable");
+      expect(chat.sent).toEqual([MODEL, target]);
+    });
+    it(`full screen sends the next message to ${target}`, async () => {
+      const chat = world("whole");
+      const screen = await chat.fullScreen(bedrock(MODEL));
+      await screen.turn("hello");
+      expect(await screen.typeModel(target)).toMatchObject({
+        ok: true,
+        vendor: "bedrock",
+        model: target,
+      });
+      await screen.turn("hello");
+      expect(chat.sent).toEqual([MODEL, target]);
+    });
+  }
+  it("full screen lists Bedrock with the model in use, also after a switch to another provider", async () => {
+    const chat = world("whole");
+    chat.env.OPENAI_API_KEY = ["open", "ai"].join("-");
+    const screen = await chat.fullScreen(bedrock(MODEL));
+    const row = () => screen.list().filter((option) => option.vendor === "bedrock");
+    expect(row()).toEqual([expect.objectContaining({ defaultModel: MODEL, configured: true })]);
+    expect(await screen.typeModel("not-a-model")).toMatchObject({ kind: "picker" });
+    expect(await screen.typeModel(`bedrock ${PRO}`)).toMatchObject({ ok: true, model: PRO });
+    expect(await screen.typeModel("openai")).toMatchObject({ ok: true, vendor: "openai" });
+    screen.controller.refreshModelOptions?.();
+    expect(row()).toEqual([expect.objectContaining({ defaultModel: PRO })]);
+    expect(await screen.typeModel("bedrock")).toMatchObject({ ok: true, model: PRO });
+  });
+  it("a chat on another provider does not list Bedrock", async () => {
+    const screen = await world("whole").fullScreen(["--backend", "echo"]);
+    expect(screen.list().some((option) => option.vendor === "bedrock")).toBe(false);
+  });
+  it("keeps the retry rules and the retry count after a switch", async () => {
+    const lineChat = world("whole", 500);
+    const lines = ["hello\n", `/model ${PRO}\n`, "hello\n", "/exit\n"];
+    await lineChat.line(bedrock(MODEL, "--max-retries", "1"), lines);
+    expect(lineChat.sent).toEqual([MODEL, PRO, PRO]);
+    const screenChat = world(500);
+    const screen = await screenChat.fullScreen(bedrock(MODEL, "--max-retries", "1"));
+    await screen.typeModel(PRO);
+    await screen.turn("hello");
+    expect(screenChat.sent).toEqual([PRO, PRO]);
+  });
+  it("refuses a model the managed settings deny, on both screens", async () => {
+    const chat = world("whole");
+    const managed = path.join(chat.env.HOME!, "managed.json");
+    writeFileSync(managed, JSON.stringify({ models: { denylist: ["amazon.nova-pro*"] } }));
+    setManagedSettingsSystemPathForTests(managed);
+    for (const typed of [PRO, `bedrock:${PRO}`])
+      await chat.line(bedrock(MODEL), [`/model ${typed}\n`, "hello\n", "/exit\n"]);
+    expect(chat.sent).toEqual([MODEL, MODEL]);
+    const screen = await chat.fullScreen(bedrock(MODEL));
+    expect(await screen.typeModel(PRO)).toMatchObject({ ok: false });
+  });
+  it("starts the next chat on a model saved for the project", async () => {
+    const chat = world("whole");
+    setProjectChatModelChoice(chat.workspace, "bedrock", PRO);
+    await chat.line([]);
+    expect(chat.sent).toEqual([PRO]);
   });
 });

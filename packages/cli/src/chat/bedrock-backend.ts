@@ -2,6 +2,7 @@ import type { ModelProvider } from "@omega/core";
 import { overlayBackendUnavailable } from "../connect/model-registry-providers.js";
 import { coreRouteProvider } from "../run-spec-file.js";
 import { isTransientChatError } from "./retry-policy.js";
+import type { TuiModelOption } from "./tui/types.js";
 export interface BuiltInBedrockOptions {
   readonly backend: string;
   /** Why no custom provider of that name answered (`resolveCustomProviderBackend`). */
@@ -60,4 +61,29 @@ export const bedrockTurnRetry = { isAdditionalReplaySafe: isTransientChatError }
 /** True for the built-in Bedrock route's provider (`bedrock:<model id>`). */
 export function isBuiltInBedrockProvider(provider: Pick<ModelProvider, "id">): boolean {
   return provider.id.startsWith("bedrock:");
+}
+/**
+ * True for a name only Bedrock uses: an ARN, or `<provider>.<model>` with or without a region in front
+ * (`amazon.nova-pro-v1:0`, `us.anthropic.claude-…`). A version such as `gpt-5.6` or `qwen2.5` is not one.
+ */
+export function isBedrockModelId(name: string): boolean {
+  return /^(?:arn:|(?:us-gov\.)?[a-z0-9]+\.[a-z])/iu.test(name);
+}
+/**
+ * Bedrock's row for the full-screen model list, which is made of the vendors `omega login` and models.json know. It is
+ * there while the session runs on the built-in Bedrock and after a switch away, with the last Bedrock model.
+ */
+export function createBedrockModelRow(
+  active: () => { readonly vendor: string; readonly providerId: string; readonly model: string },
+): (listed: readonly TuiModelOption[]) => readonly TuiModelOption[] {
+  let defaultModel: string | undefined;
+  return (listed) => {
+    const { vendor, providerId, model } = active();
+    if (vendor === "bedrock" && isBuiltInBedrockProvider({ id: providerId })) defaultModel = model;
+    if (defaultModel === undefined || listed.some((option) => option.vendor === "bedrock"))
+      return [];
+    return [
+      { vendor: "bedrock", label: "Amazon Bedrock", defaultModel, configured: true, via: "env" },
+    ];
+  };
 }

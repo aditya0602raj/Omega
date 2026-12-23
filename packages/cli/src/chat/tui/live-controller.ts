@@ -5681,10 +5681,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // SC-004 — include `gateway` whenever an OpenAI-compatible gateway endpoint is configured or active so
   // `/model <id>`, `/model gateway/<id>`, and `/model gateway <id>` can switch models in-session.
   let claudeCodeAuthProbed: ClaudeCodeAuthStatus | undefined;
-
+  const bedrockRow = createBedrockModelRow(() => ({ vendor: activeProvider, providerId: activeProviderId, model }));
   const modelOptions = (): readonly TuiModelOption[] => {
     const effectiveEnv = options.io.env ?? process.env;
-    const base = withProbedLocalServers(detectAllProviderOptions(effectiveEnv));
+    const found = withProbedLocalServers(detectAllProviderOptions(effectiveEnv)), base = [...found, ...bedrockRow(found)];
     const gatewayConfigured =
       activeProvider === "gateway" ||
       activeProviderId === "gateway" ||
@@ -6033,7 +6033,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       workspaceRoot: options.workspaceRoot,
       env: options.io.env ?? process.env,
       cwd: options.workspaceRoot,
-      ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+      ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}), maxRetries: providerRetryMaxRetries,
     });
     if (!resolved.ok) {
       return { ok: false, reason: resolved.reason };
@@ -6329,7 +6329,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         activeBackend = injectedProvider ? "injected" : rt.liveTerminalUx.backend;
         routeWitnessBackend = rt.requestedBackend ?? activeBackend;
         activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend;
-        activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other";
+        activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other"; if (activeProvider === "bedrock") h.onModelOptions(modelOptions()); // the first list was made before the route was known
         const activeRouteOption = modelOptions().find(
           (option) => option.vendor.trim().toLowerCase() === activeProvider.trim().toLowerCase(),
         );
@@ -8478,7 +8478,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               workspaceRoot: options.workspaceRoot,
               env: options.io.env ?? process.env,
               cwd: options.workspaceRoot,
-              ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+              ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}), maxRetries: providerRetryMaxRetries,
             });
             if (!resolved.ok) return { refused: resolved.reason };
             // models.json (a user's or a trusted project's) names this model, so the managed policy decides as for /model.
@@ -14364,7 +14364,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           workspaceRoot: options.workspaceRoot,
           env: options.io.env ?? process.env,
           cwd: options.workspaceRoot,
-          ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+          ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}), maxRetries: providerRetryMaxRetries,
         });
         if (!resolved.ok) {
           return { ok: false, reason: safeTuiError("TUI-PROVIDER-002", "Provider setup") };
@@ -15721,4 +15721,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
-import { bedrockTurnRetry, isBuiltInBedrockProvider } from "../bedrock-backend.js";
+import { bedrockTurnRetry, createBedrockModelRow, isBuiltInBedrockProvider } from "../bedrock-backend.js";
