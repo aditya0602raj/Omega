@@ -308,7 +308,7 @@ The step's `main` gives the analyst all three tools and asks for monthly revenue
 draw_chart ok
   SELECT month AS x, region AS series, SUM(revenue_usd) AS y FROM sales GROUP BY month, region ORDER BY month, region
 answer: I drew a line chart of monthly revenue for North, South and West, January to June.
-stored sha256-e14442b5a8c9…: "Monthly revenue by region"
+stored sha256-e3d1856a4c3a…: "Monthly revenue by region"
   tiles: H1 revenue $221.2k (+9% vs H2 2025); Fastest growth South (+50% Jan to Jun); June revenue $40.4k (+21% vs January)
   source: Company sales ledger
   North: 12400, 12900, 13300, 13800, 14500, 15100

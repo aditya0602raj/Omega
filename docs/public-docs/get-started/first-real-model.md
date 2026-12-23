@@ -166,7 +166,7 @@ node --import tsx examples/docs/get-started/options/omega-spend-budget-policy/wh
 { maxRunTokens: 5000 }
   answered in 2 calls; output caps 1024, 1024; cost $0.000020
 { maxRunTokens: 1300, priceTable }
-  answered in 2 calls; output caps 782, 452; cost $0.000900
+  answered in 2 calls; output caps 783, 453; cost $0.000900
 { maxRunTokens: 800, priceTable }
   refused before call 2 (tokens)
 { maxRunUsd: 0.05, reserveOutputTokens: 256, priceTable }

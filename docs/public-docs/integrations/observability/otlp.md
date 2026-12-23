@@ -196,7 +196,7 @@ Port 62318 is the OTLP receiver, 62686 the UI and query API. Run the test; `OMEG
 OMEGA_TEST_JAEGER_REQUIRED=1 node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/integrations/ix2/otlp/live/jaeger.docker.test.ts
 ```
 
-What the test read back on 2026-11-25, ids left out (the live check is opt-in and compares a new run with this capture):
+What the test read back on 2026-11-25, ids left out (the live check is opt-in and compares a new run with this capture, which the example made on `gpt-4o-mini`):
 
 <!-- output-of: cat examples/docs/integrations/ix2/otlp/live/captured/jaeger.txt -->
 ```text
@@ -206,9 +206,9 @@ trace: 6 spans, one 32-hex-digit trace id
 invoke_agent order-desk  (span.kind=internal)
   └─ agent.contract.evaluated  (span.kind=internal)
   └─ run.checkpointed  (span.kind=internal)
-  └─ chat gpt-6-luna  (span.kind=client, gen_ai.response.model=gpt-6-luna, gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10)
+  └─ chat gpt-4o-mini  (span.kind=client, gen_ai.response.model=gpt-4o-mini, gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10)
   └─ execute_tool lookup_order  (span.kind=internal, gen_ai.tool.name=lookup_order)
-  └─ chat gpt-6-luna  (span.kind=client, gen_ai.response.model=gpt-6-luna, gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10)
+  └─ chat gpt-4o-mini  (span.kind=client, gen_ai.response.model=gpt-4o-mini, gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10)
 ```
 
 What to look at:

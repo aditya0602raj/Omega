@@ -807,7 +807,7 @@ A small model can sink this run. Measured on 9 October 2026, two live runs each,
 | `openai:gpt-5.4-mini` | 1 of 2 | Works some of the time. |
 | `google:gemini-3.5-flash` | 0 of 2 | Fails a helper's check. |
 | `openai:gpt-4.1` | 0 of 1 | A helper cut at the wrong word boundary three times. |
-| `openai:gpt-6-luna` | 0 of 2 | Fails; do not use it for this showcase. |
+| `openai:gpt-4o-mini` | 0 of 2 | Fails; do not use it for this showcase. |
 
 The default `openai:gpt-6-luna` in the code is the stand-in id the keyless run answers with, not a recommendation for a live run: set `OMEGA_LIVE_MODEL` as in the commands above.
 

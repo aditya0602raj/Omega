@@ -186,7 +186,7 @@ That run uses a scripted model and a fake Daytona server. With `OPENAI_API_KEY` 
 
 <details><summary>Source</summary>
 
-Live, on `openai:gpt-6-luna` and a real Daytona machine, the agent called `run_python` once and the program printed `1 4 9 16 25`; the model's answer was "The squares of numbers from 1 to 5 are: **1 4 9 16 25**." The same task through the package's live test (`packages/sandbox-hosted-provider/src/agent.live.test.ts`) took 3 model calls per service, against a cap of 10: one `write_file`, one `run_command`, then the answer. The same test ran a scripted model on Daytona and on E2B and got the same output.
+Live, on `openai:gpt-4o-mini` and a real Daytona machine, the agent called `run_python` once and the program printed `1 4 9 16 25`; the model's answer was "The squares of numbers from 1 to 5 are: **1 4 9 16 25**." The same task through the package's live test (`packages/sandbox-hosted-provider/src/agent.live.test.ts`) took 3 model calls per service, against a cap of 10: one `write_file`, one `run_command`, then the answer. The same test ran a scripted model on Daytona and on E2B and got the same output.
 
 The adapter (`packages/sandbox-hosted-provider/src/sandbox.ts:30-114`).
 

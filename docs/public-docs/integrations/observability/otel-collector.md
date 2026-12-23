@@ -187,7 +187,7 @@ OMEGA_TEST_OTELCOL_REQUIRED=1 node --import tsx --import ./examples/docs/_shared
 
 The test reads the run back twice: from the Collector's log, and from Phoenix's REST API (`GET /v1/projects/order-desk/spans`). Below is what it read on 2026-10-06, with ids left out (the live check is opt-in and compares a new run with this capture):
 
-Captured from a real backend before chat spans were named by the wire model: today this span is named chat gpt-4o-mini, so the opt-in live check needs a new capture.
+Captured from a real backend before chat spans were named by the wire model: today this span is named chat gpt-6-luna, so the opt-in live check needs a new capture.
 
 <!-- output-of: cat examples/docs/integrations/ix2/otlp/live/captured/otel-collector.txt -->
 ```text
@@ -196,17 +196,17 @@ trace: 6 spans, one 32-hex-digit trace id
 invoke_agent order-desk  (kind=Internal)
   └─ agent.contract.evaluated  (kind=Internal)
   └─ run.checkpointed  (kind=Internal)
-  └─ chat openai:gpt-6-luna  (kind=Client)
+  └─ chat openai:gpt-4o-mini  (kind=Client)
   └─ execute_tool lookup_order  (kind=Internal)
-  └─ chat openai:gpt-6-luna  (kind=Client)
+  └─ chat openai:gpt-4o-mini  (kind=Client)
 phoenix: GET /v1/projects/order-desk/spans found the run
 trace: 6 spans, one 32-hex-digit trace id
 invoke_agent order-desk  (span_kind=AGENT)
   └─ agent.contract.evaluated  (span_kind=UNKNOWN)
   └─ run.checkpointed  (span_kind=UNKNOWN)
-  └─ chat openai:gpt-6-luna  (span_kind=LLM, llm.model_name=openai:gpt-6-luna, llm.token_count.total=60)
+  └─ chat openai:gpt-4o-mini  (span_kind=LLM, llm.model_name=openai:gpt-4o-mini, llm.token_count.total=60)
   └─ execute_tool lookup_order  (span_kind=TOOL, tool.name=lookup_order)
-  └─ chat openai:gpt-6-luna  (span_kind=LLM, llm.model_name=openai:gpt-6-luna, llm.token_count.total=60)
+  └─ chat openai:gpt-4o-mini  (span_kind=LLM, llm.model_name=openai:gpt-4o-mini, llm.token_count.total=60)
 ```
 
 What to look at:
