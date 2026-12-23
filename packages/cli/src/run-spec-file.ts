@@ -221,6 +221,8 @@ export function checkedRunSpec(value: unknown): AgentSpec {
   try {
     return parseAgentSpec(value);
   } catch (error) {
-    throw error instanceof Error ? withExitReason(error, "invalid_spec") : error;
+    // A refusal is a plain Error. A TypeError or a RangeError here is a fault of Omega and stays a crash.
+    const refused = error instanceof Error && Object.getPrototypeOf(error) === Error.prototype;
+    throw refused ? withExitReason(error, "invalid_spec") : error;
   }
 }

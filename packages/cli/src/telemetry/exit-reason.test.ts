@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { checkedRunSpec } from "../run-spec-file.js";
 import {
+  declaredExitReason,
   exitNoteOf,
   noteExitError,
   noteExitReason,
@@ -74,6 +76,23 @@ describe("why a command failed", () => {
     expect(isExpectedCliUserError(refusal)).toBe(true);
     // Core says the same when the record of a running session is gone. That stays a crash.
     expect(isExpectedCliUserError(new Error("Unknown subagent session: subagent_0"))).toBe(false);
+  });
+
+  it("takes a refused agent spec for a refusal, and a fault in the check for a crash", () => {
+    const thrown = (value: unknown): unknown => {
+      try {
+        return checkedRunSpec(value);
+      } catch (error) {
+        return error;
+      }
+    };
+    expect(declaredExitReason(thrown({}))).toBe("invalid_spec");
+    const fail = (): never => {
+      throw new TypeError("fault");
+    };
+    const broken = new Proxy({}, { get: fail, has: fail, getOwnPropertyDescriptor: fail });
+    expect(thrown(broken)).toBeInstanceOf(TypeError);
+    expect(declaredExitReason(thrown(broken))).toBeUndefined();
   });
 
   it("gives each note once", () => {
