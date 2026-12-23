@@ -76,8 +76,8 @@ export const SOCIETY_RUN_DEFAULT_SECONDS: Readonly<Record<SocietyRunRoute, numbe
   tree: 1_800
 });
 
-/** The largest `--max-seconds`: one hour. */
-export const SOCIETY_RUN_MAX_SECONDS = 3_600;
+/** The largest `--max-seconds`: the longest a timer can wait, about 24 days. */
+export const SOCIETY_RUN_MAX_SECONDS = 2_147_483;
 
 /** What `terminatedBy` says when a run stops at its whole-run time limit of `seconds`: the limit and the flag that sets it. */
 export function societyRunTimeLimitStop(seconds: number): string {
@@ -253,7 +253,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   const secondsArg = valueAfter(args, "--max-seconds");
   const maxSeconds = secondsArg === undefined ? undefined : /^[1-9][0-9]*$/u.test(secondsArg) ? Number(secondsArg) : Number.NaN;
   if (maxSeconds !== undefined && !(maxSeconds >= 1 && maxSeconds <= SOCIETY_RUN_MAX_SECONDS)) {
-    return usage(err, `--max-seconds needs a whole number of seconds from 1 to ${SOCIETY_RUN_MAX_SECONDS}, not ${JSON.stringify(secondsArg)}.`);
+    return usage(err, `--max-seconds needs a whole number of seconds from 1 to ${SOCIETY_RUN_MAX_SECONDS} (the longest a timer can wait, about 24 days), not ${JSON.stringify(secondsArg)}.`);
   }
   const limitSeconds = maxSeconds ?? SOCIETY_RUN_DEFAULT_SECONDS[route]; const memberTimeout = parseSocietyRunCount(valueAfter(args, "--member-timeout"), false); if (Number.isNaN(memberTimeout)) return usage(err, `--member-timeout needs a whole number of seconds of at least 1, not ${JSON.stringify(valueAfter(args, "--member-timeout"))}.`);
   const tokenArg = valueAfter(args, "--token-budget");
