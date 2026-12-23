@@ -246,14 +246,14 @@ const jwtDetector: GuardDetector = {
 
 /**
  * Credit-card detector: digit runs (optionally space/dash separated) of 13-19 digits that pass
- * Luhn, which keeps ordinary long ids/order numbers from flagging. A run that starts inside a UUID is not a card.
+ * Luhn, which keeps ordinary long ids/order numbers from flagging. A run that starts inside a UUID is not a card; right after `<uuid>-`, only one with a card's length and first digits is.
  */
 const creditCardDetector: GuardDetector = {
   id: "pii.credit-card",
   class: "pii",
   scan(text: string): readonly GuardFinding[] {
     const findings: GuardFinding[] = [];
-    for (const match of regExpMatchAll(text, /(?<![\d-])(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g)) {
+    for (const match of regExpMatchAll(text, /(?:(?<![\d-])|(?<=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}-)(?=(?:3[47](?:[ -]?\d){13}|(?:4\d|5[1-5]|2[2-7]|35|6[0245])(?:[ -]?\d){14})(?![\dA-Za-z-])))(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g)) {
       const raw = match[0];
       if (match.index === undefined) {
         continue;
