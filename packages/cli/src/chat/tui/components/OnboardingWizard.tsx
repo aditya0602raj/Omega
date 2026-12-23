@@ -5,6 +5,7 @@ import { ModelPickerRow } from "./ModelPicker.js";
 import { gettingStartedChecklist } from "../../getting-started-checklist.js";
 import { recommendedModelVendor } from "../../onboarding-model-picker.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { splitPickerChunk } from "../picker-input.js";
 
 /** The guided-path onboarding steps, in order. */
 export const WIZARD_STEPS = ["welcome", "login", "model", "connectors", "index", "ready"] as const;
@@ -435,7 +436,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     ? options.find((o) => o.configured && o.via === "local")
     : undefined;
 
-  useInput((ch, key) => {
+  const onKey = (ch: string, key: WizardKey): void => {
     const marker = carriesPasteMarker(ch);
     const pastePayload = pastingRef.current || marker;
     if (marker && /\[200~/.test(ch)) { pastingRef.current = true; }
@@ -508,6 +509,20 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       onSkip();
     } else if (effect.kind === "stray") {
       onStrayInput?.(effect.text);
+    }
+  };
+  useInput((ch, key) => {
+    // Backspace read together with other text erases the character in front of it. A single letter that
+    // starts the text may be a key of the wizard, so such text is read whole, and so is a paste.
+    const steps = pastingRef.current || carriesPasteMarker(ch) || /[\r\n]/u.test(ch) ? undefined : splitPickerChunk(ch);
+    const first = steps?.[0];
+    if (steps === undefined || (stateRef.current.typed !== true && first?.kind === "text" && first.text.length < 2)) {
+      onKey(ch, key);
+      return;
+    }
+    for (const step of steps) {
+      if (step.kind === "text") onKey(step.text, {});
+      else onKey("", { backspace: true });
     }
   });
 

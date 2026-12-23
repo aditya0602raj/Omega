@@ -1043,7 +1043,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly loading: boolean;
     readonly initialQuery?: string;
   } | undefined>(undefined);
-  const [mcpToolsChecklist, setMcpToolsChecklist] = useState<{
+  // Live copy: Space and Enter can come in one read, and Enter must save what Space just changed.
+  const [mcpToolsChecklist, setMcpToolsChecklist, liveMcpToolsChecklist] = useLiveState<{
     /** Distinct per open: a second probe's result mounts a new checklist, never one already armed. */
     readonly opened: number;
     readonly server: string;
@@ -6101,7 +6102,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           onToggle={(index) => setMcpToolsChecklist((current) => current === undefined ? current : { ...current, items: toggleMcpChecklistItem(current.items, index) })}
           onSave={() => {
-            const current = mcpToolsChecklist;
+            const current = liveMcpToolsChecklist();
             if (current === undefined) return;
             setMcpToolsChecklist(undefined);
             const selection: McpToolSelectionConfig = selectionFromMcpChecklist(current.items, current.selection);
