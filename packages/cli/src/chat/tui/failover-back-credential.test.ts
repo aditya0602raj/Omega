@@ -131,10 +131,10 @@ async function chat(env: NodeJS.ProcessEnv, args: readonly string[]) {
 }
 
 describe("a chat that tried another provider and went back to its own", () => {
-  it.each([
+  it.each<[changed: Vendor, goesOnWith: string]>([
     ["openai", "the new key of its provider"],
     ["anthropic", "the key it had, when the other provider got a new one"],
-  ] as const)(
+  ])(
     "after a new key for %s goes on with %s",
     async (changed) => {
       const env = newHome();
