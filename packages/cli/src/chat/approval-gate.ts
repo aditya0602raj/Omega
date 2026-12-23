@@ -59,7 +59,7 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
+import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
@@ -1166,7 +1166,7 @@ async function approveTerminalCommand(
   // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
   // A protected file the line lists or loads is named on the card, so the person knows what they are asked about.
   const named = (inspection?.unresolved ?? []).flatMap((entry) => (entry.path !== undefined ? [`protected path: ${entry.path} (${entry.detail})`] : []));
-  const detail = [...named, ...(inputDetail.length > 0 ? [inputDetail] : [])].join("\n");
+  const detail = [...whereTheCheckStopped(inspection), ...named, ...(inputDetail.length > 0 ? [inputDetail] : [])].join("\n");
   const spawn = sandboxSpawnForRequest(request, sandbox);
   const zshDivergence = spawn === undefined ? undefined : zshCommandLineDivergence([spawn.command, ...(spawn.args ?? [])]);
   const unresolved = inspection?.unresolved[0]
@@ -2579,7 +2579,7 @@ async function approveToolNotOmegas(
   if (refusal !== undefined) {
     return { approved: false, reason: notOmegasCommandRefusal(request, refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
   }
-  return unfinished !== undefined ? askAboutUnfinishedLine(request, io, isTty, unfinished) : approveNonShellTool(
+  return unfinished !== undefined ? askAboutUnfinishedLine(request, io, isTty, unfinished, whereTheCheckStopped(inspection)) : approveNonShellTool(
     request, io, isTty, sandbox, trustAllowsAutoApprovals,
     undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules
   );
@@ -3119,12 +3119,12 @@ export function terminalCommandEscalation(
 }
 
 /** A tool that is not Omega's own carries a line the sandbox could not check to its end: once or deny, never remembered. */
-async function askAboutUnfinishedLine(request: ToolApprovalRequest, io: ChatCommandIo, isTty: boolean, refusal: string): Promise<ToolApprovalDecision> {
+async function askAboutUnfinishedLine(request: ToolApprovalRequest, io: ChatCommandIo, isTty: boolean, refusal: string, stopped: readonly string[]): Promise<ToolApprovalDecision> {
   const { approved, cause } = await requestChatConfirmationOutcome(io, isTty, {
     command: `${String(request.toolName)}: ${commandLineFromArgs(request.arguments, true)}`,
     ...(hasHiddenApprovalText([request.toolName, request.arguments]) ? { hasHiddenControlCharacters: true } : {}),
     risk: "high",
-    factor: UNFINISHED_LINE_FACTOR,
+    factor: UNFINISHED_LINE_FACTOR, detail: stopped.join("\n"),
     tool: String(request.toolName),
     grants: []
   });

@@ -246,6 +246,108 @@ describe("a line Omega could not check to its end, in the chat", () => {
   });
 });
 
+/** `line` inside `levels` shells, each started by the one around it. */
+function nested(line: string, levels: number): string {
+  let text = line;
+  for (let level = 0; level < levels; level += 1) {
+    text = `bash -c ${text.replace(/[^\w/.]/gu, "\\$&")}`;
+  }
+  return text;
+}
+/** Lines with a part that is left unchecked while the rest is read: what the card says of it. */
+const LEFT: ReadonlyArray<readonly [string, string, string]> = [
+  ["levels", nested("touch made", 10), "nested too deeply"],
+  [
+    "values",
+    "for x in {1..60}{1..60}{1..60}; do break; done; touch made",
+    "too large to enumerate",
+  ],
+  [
+    "combinations",
+    `for x in {1..60}{1..60}; do :; done; for y in {1..60}{1..60}; do [[ $x == $y ]]; done; touch made`,
+    "more values",
+  ],
+];
+describe("a line with more levels, words or values than the check follows, in the chat", () => {
+  it.each(["default", "full-access"] as const)(
+    "is asked about in %s mode: the card says where the check stopped, and a yes is one run",
+    async (mode) => {
+      for (const [name, line, part] of LEFT) {
+        const { cards } = await turn({ answer: true, mode }, [line, line]);
+        expect(cards, name).toHaveLength(2);
+        expect(cards[0], name).toMatchObject(CARD);
+        expect(cards[0]?.detail, name).toContain("check stopped: ");
+        expect(cards[0]?.detail, name).toContain(part);
+        expect(ran(), name).toBe(true);
+        rmSync(path.join(root, "made"));
+      }
+    },
+    120_000,
+  );
+  it.each(["default", "full-access"] as const)(
+    "is refused in %s mode when nobody can answer, and with a deny rule for commands",
+    async (mode) => {
+      for (const [name, line] of LEFT) {
+        for (const gate of [{ answer: undefined }, { answer: true, deny: ["shell:*deploy*"] }]) {
+          const { cards, results, content } = await turn({ ...gate, mode }, [line]);
+          expect(cards, name).toEqual([]);
+          expect(results[0], name).toContain("Save it as a script file");
+          expect(ran(), name).toBe(false);
+          expect(content, name).toBe("done");
+        }
+      }
+    },
+    120_000,
+  );
+  it("does not get a denied command past the rule with nine levels", async () => {
+    const line = nested("npm run deploy", 9);
+    for (const mode of ["default", "full-access"] as const) {
+      const { cards, results } = await turn({ answer: true, mode, deny: ["shell:*deploy*"] }, [
+        line,
+      ]);
+      expect(cards).toEqual([]);
+      expect(results[0]).not.toBe("yes");
+    }
+  });
+  it("says where the check stopped when typed after `!`", async () => {
+    const cards: ChatConfirmRequest[] = [];
+    await handleQuickShell({
+      command: LEFT[0]![1],
+      sandbox,
+      io: {},
+      json: false,
+      escalation: quickShellEscalation,
+      confirm: async (card) => {
+        cards.push(card);
+        return true;
+      },
+    });
+    expect(cards[0]?.detail).toContain("nested too deeply");
+    expect(ran()).toBe(true);
+  });
+});
+describe("a long line that is checked whole, in the chat", () => {
+  const names = Array.from({ length: 3_000 }, (_, index) => `name${index}`);
+  it.each<[string, (list: readonly string[]) => string]>([
+    [
+      "a loop over 3,000 names",
+      (list) => `for x in ${list.join(" ")}; do : "$x"; done; touch made`,
+    ],
+    ["a list of 3,000 names in braces", (list) => `: {${list.join(",")}}; touch made`],
+  ])(
+    "runs %s unasked in full access, and refuses it with a protected path in it",
+    async (_name, line) => {
+      const free = await turn({ answer: undefined, mode: "full-access" }, [line(names)]);
+      expect(free.results).toEqual(["yes"]);
+      expect(ran()).toBe(true);
+      rmSync(path.join(root, "made"));
+      const held = line([...names, ".omega/auth.json"]).replace(": ", "cat ");
+      const { cards } = await turn({ answer: true, mode: "full-access" }, [held]);
+      expect(cards).toEqual([]);
+      expect(ran()).toBe(false);
+    },
+  );
+});
 describe("a line Omega could not check to its end, elsewhere", () => {
   it("is refused, unasked, in a sandbox that is not the chat's own", async () => {
     for (const mode of ["default", "full-access"] as const) {

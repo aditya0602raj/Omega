@@ -265,10 +265,20 @@ function startedProgram(words: readonly (string | undefined)[]): number {
 }
 
 /** The rows of {@link PROGRAMS} for a command, and where its own words begin. */
-function rowsOf(words: readonly (string | undefined)[]): {
+interface CommandRows {
   readonly rows: readonly ProgramWords[];
   readonly from: number;
-} {
+}
+/** The rows of a command, for the questions below that are asked of the same words. */
+const rowsKnown = new WeakMap<readonly (string | undefined)[], CommandRows>();
+function rowsOf(words: readonly (string | undefined)[]): CommandRows {
+  let known = rowsKnown.get(words);
+  if (known === undefined) rowsKnown.set(words, (known = readRows(words)));
+  return known;
+}
+/** The names read last, and their rows: a line often runs one program many times. */
+let last: { readonly key: string; readonly rows: readonly ProgramWords[] } | undefined;
+function readRows(words: readonly (string | undefined)[]): CommandRows {
   const from = startedProgram(words) + 1;
   const names = [(words[from - 1] ?? "").replace(/^(?:\/usr)?\/bin\//, "")];
   const git = names[0] === "git";
@@ -281,7 +291,9 @@ function rowsOf(words: readonly (string | undefined)[]): {
       index += 1;
   }
   const key = `${names.join(" ")} `;
-  return { rows: PROGRAMS.filter((row) => regExpTest(row.program, key)), from };
+  if (last?.key !== key)
+    last = { key, rows: PROGRAMS.filter((row) => regExpTest(row.program, key)) };
+  return { rows: last.rows, from };
 }
 
 /** Where the values of an option stand: the next word, or the same one after `=`. A `--` ends the options, but for a script's. */

@@ -19,7 +19,7 @@ import {
   buildK1Display, createK1Identity, k1OriginalRedactions,
   type K1ByteDomain, type K1FieldInput, type K1Part, type K1Requirement, type K1Section
 } from "./decision-surface-envelope.js";
-import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
+import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
 
 const FILE_MENTION_MAX_LINES = 400;
 const DIR_MENTION_MAX_ENTRIES = 60;
@@ -253,7 +253,7 @@ function quickShellConfirmation(
   const command = capture(request.command, ["command"]);
   line("command", command); domain(command, request.command, ["command"], "shell-request-utf8");
   line("risk", capture(request.risk, ["risk"]));
-  if (request.factor !== undefined) line("factor", capture(request.factor, ["factor"]));
+  if (request.factor !== undefined) line("factor", capture(request.factor, ["factor"])); if (request.detail !== undefined) line("detail", capture(request.detail, ["detail"]));
   // Preserve the pre-parse original independently. It is not the executed command's byte domain.
   capture(inputCommand, ["inputCommand"]);
   const credentialValues = credentialValueLeaves(argv);
@@ -359,7 +359,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
         command: cmd,
         risk: level,
         ...(factor !== undefined ? { factor } : {}),
-        ...(confinedDelete !== undefined || unfinished !== undefined ? { grants: [] } : {})
+        ...(confinedDelete !== undefined || unfinished !== undefined ? { grants: [] } : {}), ...(unfinished !== undefined ? { detail: whereTheCheckStopped(inspection).join("\n") } : {})
       }, input.command, spawn.argv);
       // Physical review/legend receipts belong to the confirmation consumer. A failed producer
       // can never turn an injected positive answer into execution; no raw-display fallback.

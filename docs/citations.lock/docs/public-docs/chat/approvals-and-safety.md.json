@@ -17,7 +17,7 @@
       "packages/cli/src/chat/approval-gate.ts:1324-1343": [{ "text": "const allowSessionHostGrant = webFetchEgress !== undefined", "sha": "59bffd68f383" }],
       "packages/cli/src/chat/approval-gate.ts:158-187": [{ "text": "if (io.confirm !== undefined) {", "sha": "8e6524ae5ff2" }],
       "packages/cli/src/chat/approval-gate.ts:2559-2583": [{ "text": "/**", "sha": "0256a90cc946" }],
-      "packages/cli/src/chat/approval-gate.ts:2562-2586": [{ "text": "/**", "sha": "767f10131c93" }],
+      "packages/cli/src/chat/approval-gate.ts:2562-2586": [{ "text": "/**", "sha": "7920a6a0d990" }],
       "packages/cli/src/chat/approval-gate.ts:2585-2615": [{ "text": "function matchRememberedNonShellApproval(", "sha": "50f54638d8a0" }],
       "packages/cli/src/chat/approval-gate.ts:259": [{ "text": "grants: isTty && io.confirm !== undefined ? [\"session\"] : [],", "sha": "cfaf2505ac00" }],
       "packages/cli/src/chat/approval-gate.ts:2929-2937": [{ "text": "function canonicalToolApprovalRuleKey(request: ToolApprovalRequest): string | undefined {", "sha": "3f82b7b417a6" }],

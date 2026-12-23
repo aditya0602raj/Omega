@@ -28938,15 +28938,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
-      "file": "packages/core/src/shell-line-guard.ts",
-      "fn": "ShellLineWalk.eventOnce",
-      "category": "regexp-decision",
-      "field": "identifier",
-      "site": "/\\bCDPATH\\b/.test(this.rawAll)",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
       "file": "packages/core/src/shown-name.ts",
       "fn": "isShownName",
       "category": "regexp-decision",
