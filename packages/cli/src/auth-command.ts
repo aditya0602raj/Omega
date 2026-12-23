@@ -2051,9 +2051,8 @@ async function oauthLogin(
   }
 
   // STEP 2: When Google OAuth has no configured client ID in an interactive session, route straight
-  // into the working API-key flow instead of aborting with exit 2 (preserving OAuth when
-  // OMEGA_OAUTH_GOOGLE_CLIENT_ID or --client-id is set, and preserving the existing non-TTY
-  // terms-gate / placeholder refusal behavior).
+  // into the working API-key flow instead of aborting with exit 2 (preserving OAuth when a client ID is set,
+  // and the non-TTY terms-gate / placeholder refusal). `--yes` asks nothing: it gets that refusal at once.
   const prompt = io.prompt ?? readLine;
   if (vendor === "google" && isPlaceholderOAuthClientId(provider)) {
     const canPrompt =
@@ -2068,13 +2067,14 @@ async function oauthLogin(
         provider: vendor,
         ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
       }).allowed;
-    if (canPrompt && apiKeyPolicyAllowed) {
+    if (canPrompt && options.yesPassed === true && options.acceptSubscriptionTerms !== true) { writeErr(io, placeholderOAuthClientIdRefusal(provider, vendor)); return 2; }
+    if (canPrompt && options.yesPassed !== true && apiKeyPolicyAllowed) {
       writeOut(
         io,
         "Google browser sign-in requires OMEGA_OAUTH_GOOGLE_CLIENT_ID; continuing with Google API key setup instead (https://aistudio.google.com/apikey).\n"
       );
       const key = await prompt("Paste your google API key (input hidden): ", { masked: true });
-      return await storeApiKey(io, store, env, vendor, key, options.yesPassed === true, false);
+      return await storeApiKey(io, store, env, vendor, key, false, false);
     }
   }
 
