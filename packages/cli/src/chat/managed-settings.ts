@@ -1252,7 +1252,9 @@ export function checkManagedModelPolicy(
   const outside = allowlist === undefined ? undefined : sent.find((name) => !covers(allowlist, name, true));
   if (allowlist === undefined || outside === undefined) return { allowed: true };
   const short = vendor === undefined ? undefined : ownShortName(claudeCode ? modelId : (typed ?? modelId), id, vendor);
-  const permitted = short !== undefined && [...sent, [short, vendor] as const].some((name) => covers(allowlist, name, true));
+  // The installed Claude Code decides which model its short name runs, so there a rule for a full ID does not permit it.
+  const names: NamedModel[] = [...(claudeCode ? sent.slice(0, 1) : sent), [short ?? "", vendor]];
+  const permitted = short !== undefined && names.some((name) => covers(allowlist, name, true));
   return permitted ? { allowed: true } : { allowed: false, reason: modelNotPermittedReason(outside[0], allowlist) };
 }
 /** Whether `rule` names another endpoint of the vendor: `moonshot:*` for `moonshotai-cn`, which is another host. */
