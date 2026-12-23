@@ -21,7 +21,7 @@ import {
   chatProviderVendor,
 } from "./provider-catalog.js";
 import { resolveCustomProviderBackend } from "./custom-providers.js";
-import { createGatewayChatProvider, resolveGatewayModelId } from "./gateway-billed-cost.js";
+import { createGatewayChatProvider, GATEWAY_FALLBACK_MODEL, resolveGatewayModelId } from "./gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../gateway-auth-store.js";
 import {
   CLAUDE_CODE_BACKEND,
@@ -270,7 +270,7 @@ export async function resolveChatBackend(
 
   // When logged in to Future AGI AI Gateway (`~/.omega/auth.json`) and no explicit `--backend`
   // flag overrode it, automatically route through the AI Gateway (including provider-prefixed
-  // Gateway model ids such as `anthropic/claude-opus-4-5` or `openai/gpt-5-mini`).
+  // Gateway model ids such as `anthropic/claude-opus-4-5` or `openai/gpt-4o-mini`).
   if (backend === undefined) {
     const env = io.env ?? process.env;
     const storedGateway = loadGatewayAuth(env);
@@ -279,7 +279,7 @@ export async function resolveChatBackend(
         ...env,
         OMEGA_MODEL_BASE_URL: gatewayCompletionsBaseUrl(storedGateway.gatewayUrl),
         OMEGA_MODEL_API_KEY: storedGateway.accessToken,
-        OMEGA_MODEL: requestedModel?.trim() || storedGateway.defaultModel || env.OMEGA_MODEL?.trim() || "openai/gpt-5-mini"
+        OMEGA_MODEL: requestedModel?.trim() || storedGateway.defaultModel || env.OMEGA_MODEL?.trim() || GATEWAY_FALLBACK_MODEL
       };
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
@@ -420,7 +420,7 @@ export async function resolveChatBackend(
               OMEGA_MODEL_BASE_URL: oneKey.baseUrl,
               OMEGA_MODEL_API_KEY: gatewayEnv["AGENTCC_API_KEY"]!.trim(),
               ...(!gatewayEnv.OMEGA_MODEL?.trim() && !normalizedRequestedModel
-                ? { OMEGA_MODEL: "openai/gpt-5-mini" }
+                ? { OMEGA_MODEL: GATEWAY_FALLBACK_MODEL }
                 : {})
             }
           : gatewayEnv;

@@ -43,7 +43,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   AnthropicMessagesProvider,
-  OpenAIResponsesAdaptiveProvider,
+  OpenAIResponsesAdaptiveProvider, OPENAI_DEFAULT_MODELS,
   createRetryingModelProvider,
   gatewayModel,
   globalModelFetch,
@@ -458,6 +458,9 @@ export function gatewayTurnCost(usage: object): { readonly usd: number } | { rea
 
 /** The model id the gateway backend sends when nothing names one. */
 export const GATEWAY_DEFAULT_MODEL = "omega-default";
+
+/** The model for a Future AGI gateway sign-in or key, by the name the gateway lists it under, when nothing names one. */
+export const GATEWAY_FALLBACK_MODEL = `openai/${OPENAI_DEFAULT_MODELS.small}`;
 
 /**
  * The one resolver for the `model` a `--backend gateway` request names: the `--model` value when given, else
