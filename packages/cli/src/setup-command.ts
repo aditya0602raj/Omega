@@ -290,7 +290,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     }
   } else if (interactive && namedVendor === undefined && !claudeCodeConfiguredReady) {
     if (detectedReusables.length > 0) {
-      writeOut(io, `Found on this computer: ${reusableLoginLabel(detectedReusables[0]!)} sign-in. Enter uses it.\n`);
+      writeOut(io, `Found on this computer: ${reusableLoginLabel(detectedReusables[0]!)} sign-in. Type "reuse" to use it (or press Enter to skip).\n`);
     }
     writeOut(io, "No model backend is configured yet. Ways to connect:\n");
     writeOut(io, "  • API key: choose a vendor below and paste a key.\n");
@@ -318,7 +318,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   try {
     const which = namedVendor ?? await prompt("Configure which? [claude-code/anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: "); // --provider names it
     const chosenRaw = which.trim();
-    if (chosenRaw.length === 0 && detectedReusables.length > 0) {
+    if (detectedReusables.length > 0 && /^(?:reuse|y|yes)$/iu.test(chosenRaw)) {
       const firstReuse = detectedReusables[0]!;
       if (firstReuse === "claude-code") {
         return await runSetupClaudeCode(io, store, env, workspaceRoot, args.includes("--default") || args.includes("--set-default"), args);

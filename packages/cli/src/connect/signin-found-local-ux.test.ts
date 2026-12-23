@@ -9,7 +9,7 @@ import { runFastAuthStatus } from "../startup-fast-path.js";
 import { OmegaConnectStore } from "./store.js";
 
 describe("omega setup and omega login found-on-this-computer sign-in prompt (TTY only)", () => {
-  it("omega setup announces a found Codex sign-in on a terminal, uses it on Enter, and leaves non-TTY/--json unchanged", async () => {
+  it("omega setup announces a found Codex sign-in on a terminal, keeps bare Enter safe, and leaves non-TTY/--json unchanged", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-setup-found-"));
     try {
       const codexDir = path.join(home, ".codex");
@@ -38,20 +38,23 @@ describe("omega setup and omega login found-on-this-computer sign-in prompt (TTY
       expect(pipeCode).toBe(0);
       expect(pipeOut.join("")).not.toContain("Found on this computer");
 
-      // TTY announces the found Codex sign-in first.
+      // TTY announces the found Codex sign-in first, and bare Enter still skips (1.9.0 safe).
       const ttyOut: string[] = [];
+      const ttyStore = new OmegaConnectStore({ dir: path.join(home, "store-tty") });
       const ttyCode = await setupCommand([], {
         stdout: { write: (s: string) => (ttyOut.push(s), true) },
         stderr: { write: () => true },
         env,
-        store: new OmegaConnectStore({ dir: path.join(home, "store-tty") }),
+        store: ttyStore,
         isTty: true,
-        prompt: async () => "skip",
+        prompt: async () => "",
       });
       expect(ttyCode).toBe(0);
       expect(ttyOut.join("")).toContain(
-        "Found on this computer: ChatGPT (Codex) sign-in. Enter uses it.",
+        'Found on this computer: ChatGPT (Codex) sign-in. Type "reuse" to use it (or press Enter to skip).',
       );
+      expect(ttyOut.join("")).toContain("Skipped.");
+      expect((await ttyStore.load()).credentials.openai).toBeUndefined();
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -75,18 +78,21 @@ describe("omega setup and omega login found-on-this-computer sign-in prompt (TTY
       };
 
       const out: string[] = [];
+      const loginStore = new OmegaConnectStore({ dir: path.join(home, "store-login") });
       const code = await authCommand(["login"], {
         stdout: { write: (s: string) => (out.push(s), true) },
         stderr: { write: () => true },
         env,
-        store: new OmegaConnectStore({ dir: path.join(home, "store-login") }),
+        store: loginStore,
         isTty: true,
-        prompt: async () => "3",
+        prompt: async () => "",
       });
+      expect(code).toBe(0);
       expect(out.join("")).toContain(
-        "Found on this computer: ChatGPT (Codex) sign-in. Enter uses it.",
+        'Found on this computer: ChatGPT (Codex) sign-in. Choose 0 or type "reuse" to use it.',
       );
-      expect(typeof code).toBe("number");
+      expect(out.join("")).toContain("No choice made; nothing changed.");
+      expect((await loginStore.load()).credentials.openai).toBeUndefined();
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

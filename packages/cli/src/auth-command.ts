@@ -1704,7 +1704,7 @@ async function runInteractiveLoginPicker(
       })
     : [];
   if (detectedReusables.length > 0) {
-    writeOut(io, `Found on this computer: ${reusableLoginLabel(detectedReusables[0]!)} sign-in. Enter uses it.\n`);
+    writeOut(io, `Found on this computer: ${reusableLoginLabel(detectedReusables[0]!)} sign-in. Choose 0 or type "reuse" to use it.\n`);
   }
   writeOut(io, "Connect a model to Omega:\n");
   writeOut(io, "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker\n");
@@ -1713,6 +1713,16 @@ async function runInteractiveLoginPicker(
   writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, GitLab Duo, Snowflake Cortex, Poe\n");
   writeOut(io, "  5) Other vendor API key — any supported model provider\n");
   const choice = (await prompt("Choose [1-5] or type a vendor name: ")).trim();
+  if (detectedReusables.length > 0 && (choice === "0" || /^(?:reuse|y|yes)$/iu.test(choice))) {
+    const firstReuse = detectedReusables[0]!;
+    if (firstReuse === "claude-code") {
+      const env = io.env ?? process.env;
+      const store = io.store ?? new OmegaConnectStore({ env });
+      return await runClaudeCodeLoginAndPersist(io, store, env, false);
+    }
+    const reuseFlag = firstReuse === "github-copilot" ? "--github-copilot" : "--openai";
+    return await authCommand(["login", reuseFlag, "--reuse"], { ...io, prompt });
+  }
   if (choice === "1" || /^(?:claude-code|claude-sub|claude-subscription|claude\s+(?:--)?oauth|anthropic\s+(?:--)?oauth)$/iu.test(choice)) {
     const env = io.env ?? process.env;
     const store = io.store ?? new OmegaConnectStore({ env });
@@ -1776,16 +1786,6 @@ async function runInteractiveLoginPicker(
     }
     writeErr(io, `Invalid choice "${maskEchoedSpan(choice)}". Expected 1-5 or a supported vendor name.\n`);
     return 2;
-  }
-  if (choice.length === 0 && detectedReusables.length > 0) {
-    const firstReuse = detectedReusables[0]!;
-    if (firstReuse === "claude-code") {
-      const env = io.env ?? process.env;
-      const store = io.store ?? new OmegaConnectStore({ env });
-      return await runClaudeCodeLoginAndPersist(io, store, env, false);
-    }
-    const reuseFlag = firstReuse === "github-copilot" ? "--github-copilot" : "--openai";
-    return await authCommand(["login", reuseFlag, "--reuse"], { ...io, prompt });
   }
   writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
   return 0;
