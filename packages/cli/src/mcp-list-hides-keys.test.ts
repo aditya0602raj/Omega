@@ -124,4 +124,42 @@ describe("omega mcp list, get and test show no key", () => {
       await run("test", name, "--json");
     }
   });
+  it("shows an entry with a number and null among its arguments, and masks a password that is a number", async () => {
+    const args = ["-y", "srv", 5, null, "--port", 8080, "--password", 40404];
+    const hand = [
+      { name: "hand", command: "npx", args },
+      { name: "cache", command: "redis-cli", args: ["-h", "db", "-a", 50505, 7] },
+      { name: "one", command: "npx", args: "srv" },
+      { name: "after", command: "npx", args: ["-y", "last-server"] },
+    ];
+    writeFileSync(file, JSON.stringify({ mcpServers: hand }));
+    const masked = [
+      [...args.slice(0, -1), "[redacted]"],
+      ["-h", "db", "-a", "[redacted]", 7],
+      "srv",
+      ["-y", "last-server"],
+    ];
+    const list = await run("list");
+    expect(list).toContain("hand  →  npx -y srv [hidden] [hidden] --port 8080 --password [hidden]");
+    expect(list).toContain("cache  →  redis-cli -h [hidden] -a [hidden] [hidden]");
+    expect(list).toContain("one  →  npx srv");
+    expect(list).toContain("after  →  npx -y last-server");
+    const { servers } = JSON.parse(await run("list", "--json")) as { servers: { args: unknown }[] };
+    expect(servers.map((item) => item.args)).toEqual(masked);
+    for (const [index, { name }] of hand.entries()) {
+      const text = await run("get", name);
+      expect(JSON.parse(text)).toMatchObject({ name, args: masked[index] });
+      expect(JSON.parse(await run("get", name, "--json"))).toMatchObject({
+        server: { name, args: masked[index] },
+        safety: { secretValuesPrinted: false },
+      });
+      expect(await run("test", name)).toContain(`MCP probe "${name}"`);
+      expect(await run("test", name, "--json")).not.toMatch(/40404|50505/u);
+      let edited = "";
+      const env = { HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+      const set = ["edit", name, "--set", "cwd=/tmp", "--json"];
+      expect(await mcpCommand(set, { stdout: (part) => (edited += part), env })).toBe(0);
+      expect(JSON.parse(edited)).toMatchObject({ server: { name, args: masked[index] } });
+    }
+  });
 });

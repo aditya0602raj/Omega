@@ -108,10 +108,12 @@ export function shownMcpError(text: string, server: ShownMcpServer): string {
 export function shownMcpServer(server: ShownMcpServer): string {
   const url = ownField(server, "url");
   if (url !== undefined) return shownMcpUrl(url);
-  const command = shownMcpCommand(server.command ?? "?");
+  // A file written by hand may hold a number or null in place of a word: it is shown by the same rules.
+  const program = String(server.command ?? "?");
+  const command = shownMcpCommand(program);
   // A command that is a line of its own has said all that can be shown.
-  const known = command.includes(HIDDEN) ? "" : programName(server.command ?? "");
-  return [command, ...shownArgs(server.args ?? [], known)].join(" ");
+  const known = command.includes(HIDDEN) ? "" : programName(program);
+  return [command, ...shownArgs([server.args ?? []].flat().map(String), known)].join(" ");
 }
 
 /** The program of a command: all of a name or a path, and the first word of anything longer. */
