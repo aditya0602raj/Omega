@@ -452,7 +452,7 @@ export class OmegaConnectStore {
         if ((mode & 0o077) !== 0) {
           throw new Error(
             `Refusing to load ${this.file}: it is group/other-accessible (mode ${mode.toString(8)}). ` +
-              `Secrets must be private. Fix with: chmod 600 ${this.file}`
+              `Secrets must be private. Fix with: \`chmod 600 ${typableStorePath(this.file)}\``
           );
         }
       }
@@ -698,6 +698,9 @@ function parseStoreText(raw: string, file: string): unknown {
   try {
     return JSON.parse(raw);
   } catch {
-    throw new Error(`Could not read ${file}: it is not valid JSON. Fix or remove the file to recover.`);
+    throw new Error(`Could not read ${typableStorePath(file)}: it is not valid JSON. Fix or remove the file to recover.`);
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { typableStorePath } from "./store-path-hint.js";
