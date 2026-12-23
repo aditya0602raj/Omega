@@ -104,3 +104,34 @@ test("text in another encoding is refused, since its values cannot be checked", 
     [["R6", "is not UTF-8 text, so its values cannot be checked"]],
   );
 });
+
+test("a source folder is checked in every file, whatever its kind or size", () => {
+  const repo = tempRepo();
+  try {
+    addEntry(repo.root, "good", { manifest: { author: { kind: "maintainer" }, source: "kit" } });
+    const value = `key = ${"glpat-"}${"A".repeat(20)}\n`;
+    const holding = [
+      "Dockerfile",
+      "config.toml",
+      "run.sh",
+      "settings.ini",
+      "tool.py",
+      "x.template",
+    ];
+    mkdirSync(path.join(repo.root, "kit"));
+    for (const rel of holding) writeFileSync(path.join(repo.root, "kit", rel), value);
+    writeFileSync(path.join(repo.root, "kit", "long.txt"), `${"words\n".repeat(60_000)}${value}`);
+    writeFileSync(path.join(repo.root, "kit", "clean.toml"), "a = 1\n");
+    writeFileSync(path.join(repo.root, "kit", "sound.wav"), Buffer.alloc(64));
+    const found = validateAll(repo.root, { today: "2026-10-08" }).findings.filter(
+      (item) => item.message.startsWith("holds what looks like") || item.file.includes("sound"),
+    );
+    assert.deepEqual(
+      found.map((item) => [item.rule, item.file]).sort(),
+      [...holding, "long.txt"].map((rel) => ["R11", `kit/${rel}`]).sort(),
+    );
+    assert.ok(!JSON.stringify(found).includes("AAAA"));
+  } finally {
+    repo.cleanup();
+  }
+});

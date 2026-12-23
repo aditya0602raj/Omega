@@ -82,7 +82,7 @@ export function validateEntry(repoRoot, entryDir, options = {}) {
     for (const rel of new Set(sourceWalked.files.map((file) => secretPath(file.rel)))) {
       if (rel !== null) findings.push(finding("R11", `${sourceWhere}/${rel}`, "the source folder holds a file or folder that may hold secrets", "delete it"));
     }
-    findings.push(...checkSecretText(sourceWalked, sourceWhere).map((item) => ({ ...item, rule: "R11", code: "source" })));
+    findings.push(...checkSecretText(sourceWalked, sourceWhere, true).map((item) => ({ ...item, rule: "R11", code: "source" })));
   }
   findings.push(...checkDates(manifest, today, manifestFile));
   findings.push(...checkLicense(manifest, manifestFile));

@@ -232,13 +232,22 @@ export const SECRET_PATTERNS = [
   ["a personal home path", new RegExp("(?:/" + "Users/|/home/)[A-Za-z0-9._-]+/")]
 ];
 
-/** R6 on the text of every file: no credential value. A finding names the file and the kind of value, never the text. */
-export function checkSecretText(walked, where) {
+const LARGEST_CHECKED = 64 * 1024 * 1024;
+
+/**
+ * R6 on the text of the files: no credential value. A finding names the file and the kind of value, never the text.
+ * An entry folder refuses other kinds of files and larger ones by R3; `everyFile` (a source folder) reads those too.
+ */
+export function checkSecretText(walked, where, everyFile = false) {
   const out = [];
   for (const file of walked.files) {
-    if (!isText(file.rel) || file.bytes > LIMITS.textBytes * 4) continue;
+    if (!everyFile && (!isText(file.rel) || file.bytes > LIMITS.textBytes * 4)) continue;
+    if (file.bytes > LARGEST_CHECKED) {
+      out.push(finding("R6", `${where}/${file.rel}`, "is too large to check for values", "keep it out of the folder"));
+      continue;
+    }
     const text = readFileSync(file.abs, "utf8");
-    if (text.includes("\0")) out.push(finding("R6", `${where}/${file.rel}`, "is not UTF-8 text, so its values cannot be checked", "save it as UTF-8"));
+    if (isText(file.rel) && text.includes("\0")) out.push(finding("R6", `${where}/${file.rel}`, "is not UTF-8 text, so its values cannot be checked", "save it as UTF-8"));
     for (const [label, pattern] of SECRET_PATTERNS) {
       if (pattern.test(text)) out.push(finding("R6", `${where}/${file.rel}`, `holds what looks like ${label}`, "remove it; entries name keys, never values or personal paths"));
     }
