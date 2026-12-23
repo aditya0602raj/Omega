@@ -1259,13 +1259,13 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
   .cc-card:hover { transform: translateY(-2px); border-color: var(--line-2); }
   .cc-card .n { font-size: 24px; font-weight: 650; color: var(--fg); } .cc-card .l { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
   #log.hide { display: none; }
-  .trace-row { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; }
+  .trace-row { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; overflow-wrap: anywhere; }
   .trace-row .q { color: var(--fg-2); } .trace-row .a { color: var(--muted); margin-top: 4px; } .trace-row .meta { margin-top: 5px; }
   #log { flex: 1; overflow-y: auto; padding: 24px 20px 8px; display: flex; flex-direction: column; gap: 18px; align-items: center; }
   .turn { width: 100%; max-width: var(--max); display: flex; flex-direction: column; }
   .turn.you { align-items: flex-end; } .turn.omega { align-items: flex-start; }
   .role { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--faint); margin-bottom: 5px; }
-  .bubble { padding: 11px 15px; border-radius: 14px; white-space: pre-wrap; max-width: 88%; line-height: 1.6; }
+  .bubble { padding: 11px 15px; border-radius: 14px; white-space: pre-wrap; max-width: 88%; line-height: 1.6; overflow-wrap: anywhere; }
   .you .bubble { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-bottom-right-radius: 5px; box-shadow: 0 6px 20px rgba(124,131,255,.18); }
   .omega .bubble { background: var(--panel); border: 1px solid var(--line); color: var(--fg); border-bottom-left-radius: 5px; }
   .meta { font-size: 11px; color: var(--faint); margin-top: 5px; }

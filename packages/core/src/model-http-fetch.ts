@@ -537,8 +537,8 @@ export function createModelHttpFetch(options: ModelHttpFetchOptions = {}): typeo
       }
     });
   };
-  const fetchImpl: typeof fetch = (input, init) => modelFetch(input, init);
-  directFetches.set(fetchImpl, modelFetch);
+  const masked: typeof modelFetch = (input, init, reportPreconnect) => withAddressMasked(input, () => modelFetch(input, init, reportPreconnect));
+  const fetchImpl: typeof fetch = (input, init) => masked(input, init); directFetches.set(fetchImpl, masked);
   return fetchImpl;
 }
 

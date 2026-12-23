@@ -9464,7 +9464,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // (core's opt-in post-output resend; replaceableStreamDraft below withdraws the cut text). Core still
             // refuses the resend for provider-side tools, approval grants and non-idempotent requests. Off when
             // the user turned retries off (`--max-retries 0`, OMEGA_MODEL_RETRY=off): the runtime default stands.
-            ...(providerRetryMaxRetries !== 0 && modelRetryEnabled((options.io.env ?? process.env).OMEGA_MODEL_RETRY, true)
+            // The Future AGI gateway may already have charged for the cut answer, so there it is asked for once.
+            ...(liveInnerProvider !== undefined && callsFutureAgiGateway(liveInnerProvider, options.io.env ?? process.env)
+              ? { modelRetry: false }
+              : providerRetryMaxRetries !== 0 && modelRetryEnabled((options.io.env ?? process.env).OMEGA_MODEL_RETRY, true)
               ? {
                   modelRetry: {
                     enabled: true,
@@ -16593,7 +16596,7 @@ import { shownMcpServer } from "../../mcp-shown-server.js";
 import { chatStoppedUpdatesLine } from "../../chat-command/update-notice.js";
 import type { McpClient } from "@omega/core";
 import { createSocietyRetryWait } from "./society-retry-wait.js";
-import { retrySocietyCalls } from "../../society/society-model-retry.js";
+import { retrySocietyCalls } from "../../society/society-model-retry.js"; import { callsFutureAgiGateway } from "../../society/tools-refused.js";
 
 /** Extract `--org <value>` or `--org=<value>` from chat launch args. */
 function launchOrgArgValue(args: readonly string[]): string | undefined {
