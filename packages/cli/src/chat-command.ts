@@ -3018,7 +3018,7 @@ async function runChatCommand(
           fusionModifiedFiles: [],
           fusionDurationMs: 0,
           fusionSucceeded: false,
-          fusionError: fusionUnexpectedError instanceof Error ? fusionUnexpectedError.message : String(fusionUnexpectedError)
+          fusionError: redactVisibleCredentialAndPathText(fusionUnexpectedError instanceof Error ? fusionUnexpectedError.message : String(fusionUnexpectedError))
         };
       }
     }
@@ -3844,7 +3844,7 @@ function createCapturingTraceSink(
 }
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
-import { listConcurrentLiveSessions, registerLiveSession } from "./chat/live-sessions.js";
+import { listConcurrentLiveSessions, registerLiveSession } from "./chat/live-sessions.js"; import { redactVisibleCredentialAndPathText } from "./chat/sensitive-text-redaction.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeOptions, formatChatWorktreeNotice, liveSessionsUsingCheckout, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 
