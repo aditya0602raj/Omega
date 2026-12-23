@@ -678,7 +678,7 @@ function boundCredential(binding: Extract<BindResult, { readonly ok: true }>, ro
   if (credentialSource === "key-file") {
     return { vendor, source: "key-file", authMode: "apiKey", place: "key-file", held: async () => (await readProviderKeyFile(store.dir, vendor, route.provider.aliases)) === key };
   }
-  return account === undefined ? undefined : { vendor, source: "store", authMode: key === undefined ? "oauth" : "apiKey", place: account.id, held: () => providerAccountHeld(store, account.id, key) };
+  return account === undefined ? undefined : { vendor, source: "store", authMode: key === undefined ? "oauth" : "apiKey", place: account.provenance === "connect-v1" ? "connect" : account.id, held: () => providerAccountHeld(store, account.id, key) };
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

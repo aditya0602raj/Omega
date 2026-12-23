@@ -392,6 +392,62 @@ describe("the running chat after a sign-out", () => {
     controller.stop();
   }, 60_000);
 
+  /** A chat on the first of two accounts, after both were removed with /logout. */
+  async function signedOutOfTwo() {
+    const keys = vendor();
+    const store = new OmegaProviderStore({ env });
+    const ids: string[] = [];
+    for (const [label, key] of [
+      ["one", KEY],
+      ["two", FROM_ENV],
+    ] as const) {
+      const added = await store.addAccount({
+        providerId: "groq",
+        label,
+        authMethod: "api-key",
+        material: { kind: "api-key", secret: new RedactedSecret(key) },
+      });
+      ids.push(added.id);
+    }
+    const open = await chat();
+    open.controller.submit("one");
+    await vi.waitFor(() => expect(open.all()).toContain("The last words."), long);
+    for (const id of ids) await store.removeAccount(id);
+    await open.controller.invalidateCredentials!(["groq"]);
+    return { ...open, keys, sent: keys.length };
+  }
+
+  it("sends the key saved with /login after both of two accounts were removed", async () => {
+    const { controller, keys, sent } = await signedOutOfTwo();
+    expect(await controller.loginApiKey!("groq", OTHER)).toMatchObject({ ok: true });
+    controller.submit("two");
+    await vi.waitFor(() => expect(keys.slice(sent)).toContain(OTHER), long);
+    expect(new Set(keys.slice(sent))).toEqual(new Set([OTHER]));
+    controller.stop();
+  }, 60_000);
+
+  it("does so too when a message was held back before /login", async () => {
+    const { controller, all, keys, sent } = await signedOutOfTwo();
+    controller.submit("two");
+    await vi.waitFor(() => expect(all()).toContain("[TUI-TURN-001]"), long);
+    expect(keys).toHaveLength(sent);
+    expect(await controller.loginApiKey!("groq", OTHER)).toMatchObject({ ok: true });
+    controller.submit("three");
+    await vi.waitFor(() => expect(keys.slice(sent)).toContain(OTHER), long);
+    expect(new Set(keys.slice(sent))).toEqual(new Set([OTHER]));
+    controller.stop();
+  }, 60_000);
+
+  it("still asks when another window saved the key, or when /login was not finished", async () => {
+    const { controller, all, keys, sent } = await signedOutOfTwo();
+    expect(await controller.loginApiKey!("groq", "")).toMatchObject({ ok: false });
+    await saveKey("groq", OTHER);
+    controller.submit("two");
+    await vi.waitFor(() => expect(all()).toContain("Another saved groq key is still there"), long);
+    expect(keys).toHaveLength(sent);
+    controller.stop();
+  }, 60_000);
+
   it("asks before it takes another account after one was removed in another window", async () => {
     const keys = vendor();
     const store = new OmegaProviderStore({ env });
@@ -503,6 +559,32 @@ describe("the running chat after a sign-out", () => {
       await choose(controller, "openai", "gpt-6.2-sol");
       controller.submit("three");
       await vi.waitFor(() => expect(keys).toContain(FROM_ENV), long);
+      controller.stop();
+    },
+    60_000,
+  );
+
+  it.each([false, true])(
+    "asks before it pays with a key saved with /login after a sign-in, and goes on with a new sign-in (saved profile: %s)",
+    async (profile) => {
+      const keys = vendor();
+      const store = new OmegaConnectStore({ dir: homeWith(profile) });
+      await signIn(store);
+      const { controller, all, idle } = await chat("openai", "gpt-6.2-sol");
+      controller.submit("one");
+      await vi.waitFor(() => expect(keys).toContain(KEY), long);
+      await vi.waitFor(() => expect(idle()).toBe(true), long);
+      await store.clearCredential("openai");
+      await controller.invalidateCredentials!(["openai"]);
+      expect(await controller.loginApiKey!("openai", OTHER)).toMatchObject({ ok: true });
+      controller.submit("two");
+      await vi.waitFor(() => expect(all()).toContain("openai bills each request with it"), long);
+      expect(keys).not.toContain(OTHER);
+      await signIn(store);
+      const sent = keys.length;
+      controller.submit("three");
+      await vi.waitFor(() => expect(keys.length).toBeGreaterThan(sent), long);
+      expect(keys).not.toContain(OTHER);
       controller.stop();
     },
     60_000,

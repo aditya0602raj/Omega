@@ -6012,7 +6012,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Each provider's saved key is read from one home (key-homes.ts), chosen when the chat takes the provider and kept until
   // it is chosen again: the check before a turn and a new connection look where the key in use came from. The profile is
   // the one at the start of the chat: `omega profiles use` in another window is for the next chat.
-  const keyHomesAtStart = keyHomes(options.io.env ?? process.env), savedKeyHomes = new Map<string, string>(), signedOutVendors = new Set<string>();
+  const keyHomesAtStart = keyHomes(options.io.env ?? process.env), savedKeyHomes = new Map<string, string>(), signedOutVendors = new Set<string>(), loginsHere = new Set<string>();
   const keyHomeId = (vendor: string): string => vendorForBackend(vendor) ?? vendor.trim().toLowerCase();
   const keyHomeInUse = (vendor: string): { readonly keyHome?: string } => {
     if (keyHomesAtStart.own === keyHomesAtStart.base) return {};
@@ -6020,7 +6020,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     savedKeyHomes.set(id, keyHome);
     return { keyHome };
   };
-  const chooseKeyHomeAgain = (vendor: string): void => { savedKeyHomes.delete(keyHomeId(vendor)); signedOutVendors.delete(keyHomeId(vendor)); }; const modelNamedForSetup = (vendor: string): string | undefined => modelChosenHere && activeProvider === vendor ? model : modelNamedFor(vendor, modelChosenHere ? [] : activeBootArgs, options.workspaceRoot, options.io.env ?? process.env);
+  const chooseKeyHomeAgain = (vendor: string): void => { savedKeyHomes.delete(keyHomeId(vendor)); signedOutVendors.delete(keyHomeId(vendor)); loginsHere.delete(keyHomeId(vendor)); }; const loggedInHere = (vendor: string): void => { chooseKeyHomeAgain(vendor); loginsHere.add(keyHomeId(vendor)); }; const modelNamedForSetup = (vendor: string): string | undefined => modelChosenHere && activeProvider === vendor ? model : modelNamedFor(vendor, modelChosenHere ? [] : activeBootArgs, options.workspaceRoot, options.io.env ?? process.env);
   const keyStore = () => new OmegaConnectStore(keyHomesAtStart.own === keyHomesAtStart.base ? { env: options.io.env ?? process.env } : { dir: keyHomesAtStart.own }); // where a sign-in is saved
   const resolveTuiProviderRebind = async (request: ResolveTuiConnectProviderRebindOptions) => resolveProviderRebind({ ...request, ...keyHomeInUse(request.vendor) });
   const resolveLiveCredentialSnapshot = async (vendor: string, env: NodeJS.ProcessEnv) => readLiveCredential(vendor, env, keyHomeInUse(vendor));
@@ -6171,7 +6171,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    */
   const otherCredentialRefusal = async (rebind: TuiResolvedProviderRebind, aside = false): Promise<string | undefined> => {
     const removed = providerCredential(liveInnerProvider), next = providerCredential(rebind.provider);
-    if (removed === undefined || takesItsPlace(removed, next)) return undefined;
+    if (removed === undefined || takesItsPlace(removed, next) || (loginsHere.has(keyHomeId(rebind.vendor)) && chosenByLogin(removed, next))) return undefined;
     if (!(removed.authMode === "oauth" && next?.authMode === "apiKey") && await signedOutGate.allows(removed)) return undefined;
     if (!aside) {
       leftToChoose = next === undefined ? undefined : rebind.vendor;
@@ -15139,7 +15139,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     async loginReuse(vendors) {
       const store = keyStore();
       const out = await reuseExistingLogin({ setCredential: (c) => store.setCredential(c) }, vendors);
-      if (out.ok) { if (out.vendor !== undefined) chooseKeyHomeAgain(out.vendor); handlers?.onModelOptions(modelOptions()); }
+      if (out.ok) { if (out.vendor !== undefined) loggedInHere(out.vendor); handlers?.onModelOptions(modelOptions()); }
       return out;
     },
 
@@ -15165,7 +15165,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           try { registerHeldSecretValues([key]); } catch { /* admission enforced on save/turn */ }
         }
         await knownSecretValues(env).catch(() => undefined);
-        const targetVendor = vendor.trim().toLowerCase(); chooseKeyHomeAgain(targetVendor);
+        const targetVendor = vendor.trim().toLowerCase(); loggedInHere(targetVendor);
         if (activeProvider.trim().toLowerCase() === targetVendor || activeCredentialVendor.trim().toLowerCase() === targetVendor) {
           activeCredentialInvalidatedReason = undefined;
         }
@@ -15525,7 +15525,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return { ok: false, reason: result.reason ?? "Azure CLI sign-in did not complete." };
       }
       const store = keyStore();
-      await store.setCredential(result.credential); chooseKeyHomeAgain("azure");
+      await store.setCredential(result.credential); loggedInHere("azure");
       persistDefaultUserChatBackend(keyHomesAtStart.base, "azure", defaultModelForVendor("azure", "oauth"), { onlyIfUnset: true });
       handlers?.onModelOptions(modelOptions());
       return { ok: true, vendor: "azure" };
@@ -15577,7 +15577,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             onFailure: (reported) => { failure = reported; },
           }
         );
-        if (code === 0) { chooseKeyHomeAgain(v);
+        if (code === 0) { loggedInHere(v);
           await knownSecretValues(env).catch(() => undefined);
           if (activeProvider.trim().toLowerCase() === v || activeCredentialVendor.trim().toLowerCase() === v) {
             activeCredentialInvalidatedReason = undefined;
@@ -15761,7 +15761,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     keyHomeInUse: (vendor) => signedOutVendors.has(keyHomeId(vendor)) ? undefined : keyHomeInUse(vendor).keyHome, // kept: after the sign-out the chat still looks there
 
     async invalidateCredentials(removedVendors: readonly string[]) {
-      for (const vendor of removedVendors) signedOutVendors.add(keyHomeId(vendor)); // the next /logout is for the key that is left
+      for (const vendor of removedVendors) { signedOutVendors.add(keyHomeId(vendor)); loginsHere.delete(keyHomeId(vendor)); } if (removedVendors.includes("all")) loginsHere.clear(); // the next /logout is for the key that is left
       const controllerEnv = options.io.env ?? process.env;
       const before = providerCredential(liveInnerProvider), answering = modelTurnActive;
       await signedOutGate.recheck(); // stops what still sends a removed key: the answer, helpers, background work, the memory
@@ -16686,7 +16686,7 @@ import type { ResolveTuiConnectProviderRebindOptions } from "./provider-rebind.j
 import { providerCredential, type ProviderCredential } from "../../connect/provider-credential.js";
 import { vendorEnvApiKey, vendorForBackend } from "../../connect/vendor-metadata.js";
 import type { ChatModelRoute } from "../backend-resolution.js";
-import { chooseWhatIsLeftLine, otherAccountLine, SignedOutError, SignedOutGate, signInAgainLine, takesItsPlace } from "./signed-out.js";
+import { chooseWhatIsLeftLine, chosenByLogin, otherAccountLine, SignedOutError, SignedOutGate, signInAgainLine, takesItsPlace } from "./signed-out.js";
 
 /** The environment variable that holds a key of `vendor`, if one is set. */
 function environmentKeyName(vendor: string, env: NodeJS.ProcessEnv): string | undefined {
