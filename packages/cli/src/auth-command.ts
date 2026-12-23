@@ -1649,6 +1649,19 @@ async function runInteractiveLoginPicker(
   io: AuthCommandIo,
   prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>
 ): Promise<number> {
+  const pickerEnv = io.env ?? process.env;
+  const isTerminal = io.isTty ?? Boolean(process.stdin.isTTY);
+  const detectedReusables = isTerminal
+    ? detectReusableLogins({
+        ...(pickerEnv.HOME?.trim() || pickerEnv.USERPROFILE?.trim() ? { home: pickerEnv.HOME?.trim() || pickerEnv.USERPROFILE?.trim() } : {}),
+        ...(pickerEnv.CODEX_HOME?.trim() ? { codexHome: pickerEnv.CODEX_HOME.trim() } : {}),
+        ...(pickerEnv.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: pickerEnv.CLAUDE_CONFIG_DIR.trim() } : {}),
+        env: pickerEnv
+      })
+    : [];
+  if (detectedReusables.length > 0) {
+    writeOut(io, `Found on this computer: ${reusableLoginLabel(detectedReusables[0]!)} sign-in. Enter uses it.\n`);
+  }
   writeOut(io, "Connect a model to Omega:\n");
   writeOut(io, "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker\n");
   writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
@@ -1720,6 +1733,16 @@ async function runInteractiveLoginPicker(
     writeErr(io, `Invalid choice "${maskEchoedSpan(choice)}". Expected 1-5 or a supported vendor name.\n`);
     return 2;
   }
+  if (choice.length === 0 && detectedReusables.length > 0) {
+    const firstReuse = detectedReusables[0]!;
+    if (firstReuse === "claude-code") {
+      const env = io.env ?? process.env;
+      const store = io.store ?? new OmegaConnectStore({ env });
+      return await runClaudeCodeLoginAndPersist(io, store, env, false);
+    }
+    const reuseFlag = firstReuse === "github-copilot" ? "--github-copilot" : "--openai";
+    return await authCommand(["login", reuseFlag, "--reuse"], { ...io, prompt });
+  }
   writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
   return 0;
 }
@@ -1741,3 +1764,4 @@ function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthL
 }
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
+import { detectReusableLogins, reusableLoginLabel } from "./chat/reusable-login.js";
