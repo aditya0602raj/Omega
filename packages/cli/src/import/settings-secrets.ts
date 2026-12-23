@@ -27,7 +27,7 @@ export function carriesKey(name: string, value: string): boolean {
   const text = value
     .trim()
     .replace(REFERENCES, (reference, at: number, whole: string) =>
-      /^\w/.test(whole.slice(at + reference.length, at + reference.length + 1)) ? "$X-" : "$X",
+      /^\w/.test(whole.slice(at + reference.length, at + reference.length + 1)) ? "$X|" : "$X",
     );
   if (text === "" || REFERENCE.test(text)) return false;
   if (KEY_VALUE.test(text)) return true;
