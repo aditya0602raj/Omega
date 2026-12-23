@@ -79,6 +79,10 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: looks for a ready update and for the moment `/restart` waits for. It must run with motion off, or
   // the chat never says that a new version is ready and `/restart` never happens.
   "use-update-line.ts",
+  // Non-animation: when a card or menu was first drawn. It must run with motion off, or the card never takes a key.
+  "use-shown-at.ts",
+  // Non-animation: a digit or Enter in the login menu acts when nothing follows it (TYPING_PAUSE_MS), also with motion off.
+  "components/AuthOverlay.tsx",
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",

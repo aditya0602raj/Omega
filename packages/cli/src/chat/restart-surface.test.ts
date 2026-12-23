@@ -12,7 +12,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat-relaunch.js";
+import { pendingChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
 import {
   CHAT_RESTART_ENV,
   readRestartNote,
@@ -23,7 +23,6 @@ import {
   createRestartSlashCommand,
   restartArgs,
   RUNNING_VERSION,
-  setRestartDraftReader,
   typedChatArgs,
   type RestartSlashCommandInput,
 } from "./restart-surface.js";
@@ -34,7 +33,6 @@ import { createUpdateWatch } from "./update-watch.js";
 const roots: string[] = [];
 afterEach(() => {
   takeChatRelaunch();
-  setRestartDraftReader(undefined);
   rememberStartCommand(undefined);
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
@@ -92,7 +90,7 @@ function fixture(overrides: Partial<RestartSlashCommandInput> = {}): RestartFixt
 }
 
 describe("/restart", () => {
-  it("saves the chat, writes the draft to a private note and asks for the hand-off to the install's command", async () => {
+  it("saves the chat, writes a private note and asks for the hand-off to the install's command", async () => {
     let saved = 0;
     const f = fixture({
       persistCurrent: async () => {
@@ -100,8 +98,6 @@ describe("/restart", () => {
         return { saved: true };
       },
     });
-    let draft = "half a mess";
-    setRestartDraftReader(() => draft);
     await f.run();
     expect(saved).toBe(1);
     const request = pendingChatRelaunch();
@@ -116,13 +112,10 @@ describe("/restart", () => {
     ]);
     const [name] = f.notes();
     expect(statSync(path.join(f.env["OMEGA_HOME"]!, "restart", name!)).mode & 0o777).toBe(0o600);
-    draft = "half a message"; // typed while the chat was closing
-    request!.restart!.refreshNote();
     const env = { ...f.env, [CHAT_RESTART_ENV]: request!.restart!.note };
     expect(readRestartNote(env)).toEqual({
       sessionId: "chat-1",
       fromVersion: RUNNING_VERSION,
-      draft: "half a message",
       mode: "default",
     });
     expect(env[CHAT_RESTART_ENV]).toBeUndefined();
@@ -244,21 +237,6 @@ describe("/restart", () => {
     await f.run(line);
     expect(pendingChatRelaunch()).toBeUndefined();
     expect(f.output()).toContain(text);
-  });
-
-  it("reads the draft once more just before the new chat takes over", () => {
-    const steps: string[] = [];
-    const request = {
-      args: [],
-      cwd: scratch(),
-      restart: { command: "/nowhere/omega", note: "x", refreshNote: () => steps.push("draft") },
-    };
-    try {
-      runChatRelaunchSync(request, { env: {} });
-    } catch {
-      steps.push("start");
-    }
-    expect(steps[0]).toBe("draft");
   });
 
   it("stays open when its note cannot be written", async () => {

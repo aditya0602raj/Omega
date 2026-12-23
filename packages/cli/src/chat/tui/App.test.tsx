@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FORM_QUIET_MS } from "./form-command.js";
 import { ChatApp, IDLE_CTRL_C_EXIT_WINDOW_MS } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -1423,6 +1424,7 @@ describe("ChatApp — Escape (Phase R)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     stdin.write("alpha beta gamma");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("alpha beta gamma"));
+    await new Promise((r) => setTimeout(r, 150)); // Enter right behind a whole read waits a moment
     stdin.write("\r"); // submit → user echo into transcript, composer clears, history records it
     await vi.waitFor(() => expect((lastFrame() ?? "").match(/alpha beta gamma/g) ?? []).toHaveLength(1));
     // Rewind must not depend on React committing the history render between submit and the keys.
@@ -2346,6 +2348,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
+    await new Promise((r) => setTimeout(r, 150)); // Enter right behind a whole read waits a moment
     stdin.write("\r");
     // Synchronize on the RENDERED busy placeholder (a committed frame), not the spy — React commits
     // the composer clear asynchronously, and typing before the commit would append to the old draft.
@@ -2426,6 +2429,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
     const paste = Array.from({ length: 9 }, (_, i) => `log line ${i} SECRET_MARKER_${i}`).join("\n");
     stdin.write(paste);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[pasted 9 lines — sent in full]"));
+    await new Promise((r) => setTimeout(r, 150)); // a line break right behind unmarked lines is still pasted text
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/queued/i));
     // Settle the first turn → the queued paste drains: full payload runs, short token echoes.
@@ -2837,6 +2841,7 @@ describe("ChatApp — W2-06 probe-first /mcp add (bridge-now offer)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("bridge now? [Y/n/select]"));
+    await new Promise((resolve) => setTimeout(resolve, 650)); // time to read the question
     expect(probed).toEqual([{ name: "demo" }]); // the probe ran with the parsed entry
     // Answer Y through the composer — the offer consumes it and runs the real reconnect path.
     stdin.write("y");
@@ -2846,12 +2851,28 @@ describe("ChatApp — W2-06 probe-first /mcp add (bridge-now offer)", () => {
     expect(reconnected).toEqual(["demo"]);
   });
 
+  it.each([["Enter", "\r"], ["y and Enter", "y\r"]])("%s typed before the question could be read does not answer it; Enter after it does", async (_name, keys) => {
+    const { controller, reconnected } = makeProbeController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("bridge now? [Y/n/select]"), { interval: 5 });
+    await new Promise((resolve) => setTimeout(resolve, FORM_QUIET_MS + 50)); // not together with the command
+    stdin.write(keys);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("so it did not answer it"));
+    expect(reconnected).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(reconnected).toEqual(["demo"]));
+  });
+
   it("'select' lists the probed tools and re-asks; a non-answer input dismisses the offer", async () => {
     const { controller, reconnected } = makeProbeController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("bridge now? [Y/n/select]"));
+    await new Promise((resolve) => setTimeout(resolve, 650)); // time to read the question
     stdin.write("select");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("› select")); // the DRAFT holds the answer (not the offer copy)
     stdin.write("\r");

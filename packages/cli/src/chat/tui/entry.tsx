@@ -929,7 +929,7 @@ export async function prepareChatTuiLaunch(
       controller,
       initialStatus,
       theme: launchTheme,
-      onboarding,
+      onboarding, fromTerminal: true,
       // First run with nothing to talk to: the login menu opens by itself once trust is answered.
       ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
         ? { autoOpenLoginMenu: true }
@@ -940,7 +940,6 @@ export async function prepareChatTuiLaunch(
       ...(io.fetch !== undefined ? { speechFetch: io.fetch } : {}),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
-      ...(restartedChat(io.env)?.draft !== undefined ? { initialDraft: restartedChat(io.env)!.draft! } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),
       onRenderCrash: exitOnCrash,
     },
@@ -991,7 +990,6 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession } from "../live-sessions.js";
 import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
-import { restartedChat } from "../restart-note.js";
 import { commandOwnsProcess } from "../../bin-process.js";
 
 /** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */

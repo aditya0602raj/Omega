@@ -330,7 +330,9 @@ describe("native command arguments do what their usage line says", () => {
 
   it("/restart waits for a running answer, takes no answer for itself, and keeps the text behind it", async () => {
     const controller = scriptedController();
-    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={200} />);
+    const saved = new Map<string, string>();
+    const drafts = { load: () => undefined, save: (id: string, draft: { text: string }) => { saved.set(id, draft.text); }, clear: () => undefined };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={200} composerDraftStore={drafts} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     controller.fire((h) => { h.onStatus({ statusLabel: "working", busy: true }); });
     await submitLine(stdin, lastFrame, "/restart");
@@ -344,6 +346,7 @@ describe("native command arguments do what their usage line says", () => {
     await submitLine(stdin, lastFrame, "/restart my half message");
     await vi.waitFor(() => expect(controller.dispatched).toEqual(["/restart"]));
     await vi.waitFor(() => expect((lastFrame() ?? "").split("\n").slice(-8).join("\n")).toContain("my half message"));
+    expect([...saved.values()]).toEqual(["my half message"]); // what the new chat finds when it opens this session
   });
 
   it("bare /mode shows the permission mode and does not cycle it", async () => {

@@ -698,7 +698,7 @@ describe("TUI terminal lifecycle cleanup", () => {
       closing.cleanup.exitProcess(0);
       await vi.advanceTimersByTimeAsync(TUI_SHUTDOWN_TIMEOUT_MS);
       expect(closing.exits).toEqual([0]);
-      requestChatRelaunch({ args: [], cwd: "/", restart: { command: "/omega", note: "x", refreshNote: () => {} } });
+      requestChatRelaunch({ args: [], cwd: "/", restart: { command: "/omega", note: "x" } });
       const restarting = lifecycleFixture({ shutdown: () => new Promise<void>(() => {}) });
       restarting.cleanup.exitProcess(0);
       await vi.advanceTimersByTimeAsync(RESTART_SHUTDOWN_TIMEOUT_MS - 1);

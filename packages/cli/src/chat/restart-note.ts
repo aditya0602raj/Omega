@@ -1,6 +1,6 @@
 /**
- * What a chat hands to itself across `/restart` (restart-surface.ts): the session it comes back to, the draft in the
- * input box and the version it leaves. It is one file in `<omega home>/restart/`, readable by the user only. Its random
+ * What a chat hands to itself across `/restart` (restart-surface.ts): the session it comes back to and the version it
+ * leaves. The text in the input box is saved with the session anyway (tui/composer-draft-store.ts). It is one file in `<omega home>/restart/`, readable by the user only. Its random
  * name reaches the new process in one environment variable, which is removed when it is read, so nothing the agent runs
  * can hand a note to a later chat. The new chat deletes it; one that was never read (the restart was stopped) is deleted
  * by the first chat that starts more than ten minutes later.
@@ -26,7 +26,6 @@ const NOTE_MAX_AGE_MS = 10 * 60 * 1000;
 export interface RestartNote {
   readonly sessionId: string;
   readonly fromVersion: string;
-  readonly draft?: string;
   /** Full access was turned on inside the chat, not at launch, so the new chat starts without it and says so. */
   readonly fullAccessEnded?: boolean;
   /** Another window saved newer turns in this chat, and the new chat starts from those. */
@@ -42,12 +41,9 @@ function noteDir(env: NodeJS.ProcessEnv): string {
 }
 
 /** Write a note and return its name. Throws when it cannot be written: the chat then stays open. */
-export function writeRestartNote(
-  env: NodeJS.ProcessEnv,
-  note: RestartNote,
-  name: string = randomBytes(16).toString("hex"),
-): string {
+export function writeRestartNote(env: NodeJS.ProcessEnv, note: RestartNote): string {
   const dir = noteDir(env);
+  const name = randomBytes(16).toString("hex");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileSync(path.join(dir, name), JSON.stringify(note), { mode: 0o600 });
   return name;
@@ -80,12 +76,10 @@ export function readRestartNote(
     forgetOldNotes(dir, now);
     const sessionId = ownField(note, "sessionId");
     const fromVersion = ownField(note, "fromVersion");
-    const draft = ownField(note, "draft");
     if (typeof sessionId !== "string" || typeof fromVersion !== "string") return undefined;
     return {
       sessionId,
       fromVersion,
-      ...(typeof draft === "string" && draft.length > 0 ? { draft } : {}),
       ...(ownField(note, "fullAccessEnded") === true ? { fullAccessEnded: true } : {}),
       ...(ownField(note, "changedElsewhere") === true ? { changedElsewhere: true } : {}),
       ...(mode !== undefined ? { mode: mode as RestartMode } : {}),

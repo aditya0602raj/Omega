@@ -7,12 +7,12 @@ import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument, separateFlagValues, splitAtPromptText } from "../../chat-command/launch-args.js";
-import { restartedChat } from "../restart-note.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../../connect/store.js";
 import { useComposerDraft } from "./composer-draft.js";
+import { FORM_TEXT_DROPPED, formOpening, type InputHold } from "./form-command.js";
 import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
 import { StatusBar } from "./components/StatusBar.js";
@@ -380,7 +380,12 @@ function BootableChatRoot({
   const [ctrlCHint, setCtrlCHint] = useState(false);
   const lastCtrlCRef = useRef(0);
   const queuedRef = useRef<readonly QueuedBootSubmit[]>([]);
-  const composerDraft = useComposerDraft({ subscribeToPaint: false, initialText: restartedChat(env)?.draft ?? "" });
+  const composerDraft = useComposerDraft({ subscribeToPaint: false });
+  // A queued command that can open a form runs once the chat is up. Until then nothing can be typed after it.
+  const [formHold] = useState<InputHold>(() => ({
+    active: () => queuedRef.current.some(({ text, options }) => options?.asMessage !== true && formOpening(text) !== undefined),
+    add: (_again, text) => (text.trim().length > 0 ? FORM_TEXT_DROPPED : undefined),
+  }));
   const { stdout, write: writeAboveScreen } = useStdout();
   const cols = stdout?.columns ?? 80;
   const rows = stdout?.rows ?? 24;
@@ -505,7 +510,7 @@ function BootableChatRoot({
         <ChatAppComp
           {...prepared.appProps}
           keysWereTaken
-          initialDraft={draftAtSwap}
+          {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
           {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
           {...(lastCtrlCRef.current > 0 ? { firstCtrlCAt: lastCtrlCRef.current } : {})}
         />
@@ -545,6 +550,7 @@ function BootableChatRoot({
           theme={seed.theme}
           draftStore={composerDraft}
           uncontrolledDraft
+          inputHold={formHold}
           value=""
           onChange={(next) => {
             composerDraft.edit(next);

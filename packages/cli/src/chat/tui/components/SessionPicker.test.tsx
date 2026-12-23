@@ -564,6 +564,12 @@ describe("keys written back to back act on the state the keys before them produc
       { kind: "enter" }
     ]);
     expect(splitPickerChunk("a\nb")).toBeUndefined();
+    expect(splitPickerChunk("a\u0017b")).toBeUndefined();
+    expect(splitPickerChunk("a\u0017b\u0001", "w")).toEqual([
+      { kind: "text", text: "a" },
+      { kind: "control", key: "w" },
+      { kind: "text", text: "b\u0001" },
+    ]);
   });
 });
 

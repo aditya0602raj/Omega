@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openChatUpdateWatch, takeLaunchLine } from "../../chat-command/update-notice.js";
-import { isRestartHelp, RESTART_HELP, setRestartDraftReader } from "../restart-surface.js";
+import { isRestartHelp, RESTART_HELP } from "../restart-surface.js";
 import type { UpdateWatch } from "../update-watch.js";
 
 const LOOK_MS = 500;
@@ -64,11 +64,6 @@ export function useUpdateLine(input: UpdateLineInput): UpdateLine {
   const armed = useRef(false);
   const [ready, setReady] = useState<string | undefined>(undefined);
   const { enabled } = input;
-
-  useEffect(() => {
-    // Kept after the App is gone: the last keys typed while the chat closes are read then (chat-relaunch.ts).
-    setRestartDraftReader(() => live.current.readDraft());
-  }, []);
 
   useEffect(() => {
     if (!enabled) return undefined;

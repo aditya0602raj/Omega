@@ -184,6 +184,53 @@ describe("the budget controller's output cap", () => {
     },
   );
 
+  it.each(chains)(
+    "a chosen cap still reaches the member of %s that takes it",
+    async (_name, chain) => {
+      const caps: (number | undefined)[] = [];
+      const { bodies, runtime } = setup(false, (refusing) =>
+        chain([
+          {
+            ...backup({ honorsMaxOutputTokens: true }),
+            id: "login-route",
+            async generate(request) {
+              caps.push(request.maxOutputTokens);
+              return { content: "Hello." };
+            },
+          },
+          refusing,
+        ]),
+      );
+      const pidBudgetController = new PidBudgetController({
+        baseMaxOutputTokens: 4000,
+        headlessAutonomous: true,
+      });
+
+      await runtime.run(agent, { input: "Say hello." }, { pidBudgetController });
+
+      expect(caps).toEqual([4000]);
+      expect(bodies).toHaveLength(0);
+    },
+  );
+
+  it.each(chains)(
+    "a chosen cap is left out through %s when every member refuses it",
+    async (_name, chain) => {
+      const { bodies, runtime } = setup(false, (route) =>
+        chain([route, backup({ honorsMaxOutputTokens: false })]),
+      );
+      const pidBudgetController = new PidBudgetController({
+        baseMaxOutputTokens: 4000,
+        headlessAutonomous: true,
+      });
+
+      const result = await runtime.run(agent, { input: "Say hello." }, { pidBudgetController });
+
+      expect(result.content).toBe("Hello.");
+      expect(bodies.map((body) => body.max_output_tokens)).toEqual([undefined]);
+    },
+  );
+
   it.each(chains)("%s claims a cap only when every member enforces it", (_name, chain) => {
     const yes = backup({ honorsMaxOutputTokens: true });
     expect(chain([yes, { ...yes, id: "b" }]).honorsMaxOutputTokens).toBe(true);

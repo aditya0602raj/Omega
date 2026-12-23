@@ -264,7 +264,7 @@ describe("background runtime shutdown", () => {
       expect(branch).toBeDefined();
       expect(worktreeRecords(workspaceRoot)).toHaveLength(baseline.length + 1);
 
-      requestChatRelaunch({ args: [], cwd: workspaceRoot, restart: { command: "/omega", note: "", refreshNote: () => undefined } });
+      requestChatRelaunch({ args: [], cwd: workspaceRoot, restart: { command: "/omega", note: "" } });
       await runtime.shutdown();
       expect(git(workspaceRoot, ["rev-parse", "--verify", branch!])).toMatch(/^[0-9a-f]{40}$/u);
       const persisted = (await sessionStore.list()).find((record) => record.id === sessionRecord.id);

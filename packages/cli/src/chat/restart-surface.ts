@@ -88,13 +88,6 @@ export function typedChatArgs(argv: readonly string[] = process.argv.slice(2)): 
   return argv[0] === "chat" ? argv.slice(1) : argv;
 }
 
-let readDraft: (() => string) | undefined;
-
-/** The App tells how to read the input box; undefined when it goes away. */
-export function setRestartDraftReader(read: (() => string) | undefined): void {
-  readDraft = read;
-}
-
 /** What `/restart --help` answers, instead of restarting. */
 export const RESTART_HELP =
   "/restart starts Omega again on this chat, on the new version when one is ready. In the full-screen chat your draft stays: type /restart on an empty line or in front of your text. /restart cancel stops a restart that waits for something to finish.";
@@ -236,19 +229,14 @@ async function runRestart(input: RestartSlashCommandInput): Promise<void> {
   const fullAccessEnded = current === "full-access" && !fullAccess;
   const mode = fullAccess ? undefined : fullAccessEnded ? "default" : (current as RestartMode);
   const sessionId = input.getSessionId();
-  const note = (): Parameters<typeof writeRestartNote>[1] => {
-    const draft = readDraft?.() ?? "";
-    return {
-      sessionId,
-      fromVersion: RUNNING_VERSION,
-      ...(draft.length > 0 ? { draft } : {}),
-      ...(fullAccessEnded ? { fullAccessEnded } : {}),
-      ...(saved.changedElsewhere === true ? { changedElsewhere: true } : {}),
-    };
-  };
   let name: string;
   try {
-    name = writeRestartNote(env, note());
+    name = writeRestartNote(env, {
+      sessionId,
+      fromVersion: RUNNING_VERSION,
+      ...(fullAccessEnded ? { fullAccessEnded } : {}),
+      ...(saved.changedElsewhere === true ? { changedElsewhere: true } : {}),
+    });
   } catch (error) {
     return stay(
       "no-note",
@@ -270,19 +258,7 @@ async function runRestart(input: RestartSlashCommandInput): Promise<void> {
       ...(route === undefined ? {} : { route }),
     }),
     cwd: process.cwd(),
-    restart: {
-      command,
-      note: restartValue(name, mode, input.spentUsd?.()),
-      // The chat closes in several steps, and what was typed until its input box went away belongs to the draft too.
-      // Keys typed after that, before the new chat reads them, are lost.
-      refreshNote: () => {
-        try {
-          writeRestartNote(env, note(), name);
-        } catch {
-          /* the first note stays */
-        }
-      },
-    },
+    restart: { command, note: restartValue(name, mode, input.spentUsd?.()) },
   });
   writeOut(input.io, "  Restarting Omega…\n");
 }

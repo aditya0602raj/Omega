@@ -21,7 +21,7 @@ export interface ChatRelaunchRequest {
   /** The folder the new chat runs in. */
   readonly cwd: string;
   /** Set by `/restart`: this process becomes the install's own `omega` command instead of waiting for a child. */
-  readonly restart?: { readonly command: string; readonly note: string; readonly refreshNote: () => void };
+  readonly restart?: { readonly command: string; readonly note: string };
 }
 
 let pending: ChatRelaunchRequest | undefined;
@@ -63,8 +63,7 @@ export function runChatRelaunchSync(
   options: { readonly env?: NodeJS.ProcessEnv; readonly spawn?: typeof spawnSync } = {}
 ): number {
   if (request.restart !== undefined) {
-    const { command: installed, note, refreshNote } = request.restart;
-    refreshNote();
+    const { command: installed, note } = request.restart;
     const env = { ...(options.env ?? process.env), [CHAT_RESTART_ENV]: note };
     // Returns only where a process cannot be replaced (Windows): the command then ran as a child, as after /cd.
     return becomeInstalledCommand(installed, ["chat", ...request.args], { env, cwd: request.cwd });
