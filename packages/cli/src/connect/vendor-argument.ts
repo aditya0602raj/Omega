@@ -140,7 +140,7 @@ export function unknownVendorMessage(token: string, command: string, flag = "ven
   const shown = shownProviderName(token, known);
   const subcommandHint = command === "login" ? AUTH_SUBCOMMAND_HINTS[token.trim().toLowerCase()] : undefined;
   const exampleLine = command === "auth logout"
-    ? "Example: omega auth logout openai  (or omega auth logout --all; for custom providers, run omega providers remove <id>)\n"
+    ? "Example: omega auth logout openai  (or omega auth logout --all; for custom providers, run omega providers remove <id>)\nTo sign out of the Future AGI Gateway run: omega logout\n"
     : `Example: omega ${command} anthropic --api-key  (prompts for the key without putting it on the command line; for a custom endpoint, run omega providers add --openai-compatible <url> --key-stdin)\n`;
   return (
     `Unsupported vendor${shown !== undefined ? ` '${shown}'` : `: ${providerNameNotShown(flag)}`}. Nothing was written; your stored credentials are unchanged.\n` +
