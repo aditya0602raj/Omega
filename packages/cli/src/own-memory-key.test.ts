@@ -67,6 +67,12 @@ const note = (content: string): Parameters<FileMemoryStore["put"]>[0] => ({
   importance: 0.7,
   tags: [],
 });
+const portable = (record: Awaited<ReturnType<FileMemoryStore["put"]>>) => ({
+  records: [record],
+  blocks: [],
+  links: [],
+  operations: [],
+});
 const git = (...args: string[]): void => {
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
     cwd: folder,
@@ -321,6 +327,37 @@ describe("a memory with the person's own key, in a folder that is not trusted", 
     printed = "";
     await main(["memory", "list", "--workspace-id", "w", "--json"]);
     expect(printed).toContain(FACT);
+  });
+
+  it.each<[string, (store: FileMemoryStore) => Promise<unknown>]>([
+    [
+      "an import",
+      async (store) => {
+        const record = await new FileMemoryStore(path.join(top, "from.json")).put(note(FACT));
+        await store.importPortableState(portable(record));
+      },
+    ],
+    [
+      "a restore",
+      async (store) => {
+        const from = new FileMemoryStore(path.join(top, "from.json"));
+        await from.put(note(FACT));
+        await store.restoreSnapshot(await from.exportSnapshot());
+      },
+    ],
+    ["the erase of a block", (store) => store.eraseBlock("none")],
+    ["the erase of log entries", (store) => store.redactMemoryOperations("none")],
+  ])("made by %s: used by the next chat too", async (_name, act) => {
+    await act(createChatMemoryStore(file));
+    expect(existsSync(`${file}.key`)).toBe(true);
+    expect(ownKeys()).toHaveLength(1);
+    expect((await laterProcess()).memoryFileHold(file)).toBeUndefined();
+  });
+
+  it("made by a named file's import: used by a chat that finds it", async () => {
+    const record = await new FileMemoryStore(path.join(top, "from.json")).put(note(FACT));
+    await openMemoryFile(file).importPortableState(portable(record));
+    expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
   });
 
   it("made while the folder was trusted: still used after that", async () => {

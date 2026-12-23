@@ -105,6 +105,13 @@ export class ProjectMemoryFile extends FileMemoryStore {
   ) {
     super(filePath, options);
     this.held = { filePath, env, named };
+    // An import, a restore or an erase makes the key before its write starts: it is written down then too.
+    const { cipher } = this as unknown as {
+      readonly cipher: { readyKey(create: boolean): Promise<unknown> };
+    };
+    const readyKey = cipher.readyKey.bind(cipher);
+    cipher.readyKey = (create) =>
+      create ? this.whenAllowed("flush", () => readyKey(true)) : readyKey(false);
   }
   /** Why this file is not used now, or undefined when it is. */
   fileRefusal(): Error | undefined {
