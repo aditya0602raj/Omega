@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, separateFlagValues, singleTurnInput } from "./launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, separateFlagValues, singleTurnInput, splitAtPromptText } from "./launch-args.js";
 import { CHAT_TUI_BOOL_FLAGS, CHAT_TUI_VALUE_FLAGS, chatLaunchError, unknownChatTuiFlags } from "./tui-routing.js";
 
 describe("chatPromptArgument", () => {
@@ -75,6 +75,22 @@ describe("separateFlagValues", () => {
       expect(chatLaunchError(separateFlagValues(args), {}), args.join(" ")).toMatchObject({ exitCode: 1 });
     }
     expect(chatLaunchError(separateFlagValues(["--image=--odd.png"]), {})).toBeUndefined();
+  });
+});
+
+describe("splitAtPromptText", () => {
+  it("gives the flags before -- and the prompt text after it", () => {
+    expect(splitAtPromptText(["--json", "hi"])).toEqual({ flags: ["--json", "hi"], promptText: [] });
+    expect(splitAtPromptText(["--json", "--", "--model=x", "--", "y"])).toEqual({ flags: ["--json"], promptText: ["--", "--model=x", "--", "y"] });
+  });
+
+  it("no flag in the prompt text refuses the launch, and an empty prompt still does", () => {
+    for (const flag of [...CHAT_TUI_VALUE_FLAGS, "--nope", "--provider"]) {
+      for (const text of [[flag], [`${flag}=`], [`${flag}=x`], [flag, "x"]]) {
+        expect(chatLaunchError(["--", ...text], {}), text.join(" ")).toBeUndefined();
+      }
+    }
+    expect(chatLaunchError(["--", ""], {})).toMatchObject({ exitCode: 2 });
   });
 });
 
@@ -149,6 +165,18 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
     expect(String(turns[0]!.content)).toContain("Echo: hello");
     expect(String(turns[0]!.content)).not.toContain("/login");
   }, 150_000);
+
+  it("what follows -- is the prompt, whatever flag it spells", () => {
+    for (const text of ["--workspace=x", "--workspace x", "--worktree=w", "--help", "--user= --spend-daily-usd 5 --timeout x"]) {
+      const result = run(["chat", "--json", "--backend", "echo", "--", ...text.split(" ")]);
+      expect(result.status, `${text}: ${result.stdout}${result.stderr}`).toBe(0);
+      expect(records(result.stdout)).toEqual([expect.objectContaining({ turn: 1, input: text })]);
+    }
+    // The start before the chat reads no flag there either: the checks that a help page skips are made.
+    const refused = run(["chat", "--backend", "echo", "--", "--help"], { OMEGA_PROFILE: "../x" });
+    expect(refused.status, refused.stdout).toBe(2);
+    expect(refused.stderr).toContain("OMEGA_PROFILE");
+  }, 300_000);
 
   it("--json --model echo is an explicit quiet offline choice", () => {
     const result = run(["chat", "--json", "--model", "echo", "hello"]);

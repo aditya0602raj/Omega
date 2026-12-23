@@ -109,6 +109,13 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
     }
   });
 
+  it("leaves a launch with prompt text after -- to chatCommand", async () => {
+    let booted = false;
+    const renderBoot = async (): Promise<number> => { booted = true; return 0; };
+    expect(await tryRunFastChatTui(["--", "--workspace=x"], { env: {}, stdinIsTty: true, renderBoot })).toBe(false);
+    expect(booted).toBe(false);
+  });
+
   it("accounts for every flag in CHAT_TUI_VALUE_FLAGS and CHAT_TUI_BOOL_FLAGS", async () => {
     const home = makeTempDir("omega-fb-all-");
     const env: NodeJS.ProcessEnv = {

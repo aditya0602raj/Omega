@@ -112,7 +112,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput, separateFlagValues } from "./chat-command/launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput, separateFlagValues, splitAtPromptText } from "./chat-command/launch-args.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
@@ -500,7 +500,7 @@ export async function chatCommand(
     const { chatSendCommand } = await import("./chat/operator-send.js");
     return chatSendCommand(args.slice(1), io);
   }
-  args = separateFlagValues(args);
+  const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
@@ -521,7 +521,7 @@ export async function chatCommand(
       const changedEnv = launch.io.env !== undefined || profileResolution.env !== process.env;
       sessionIo = { ...launch.io, ...(changedEnv ? { env: profileResolution.env } : {}), profile: profileResolution.profile };
     }
-    exitCode = await runChatCommand(launch.args, sessionIo, setup);
+    exitCode = await runChatCommand(launch.args, sessionIo, setup, promptText);
   } finally {
     await setup.release?.();
     worktreeRelease?.();
@@ -537,7 +537,7 @@ interface ChatSetupRelease {
 async function runChatCommand(
   args: readonly string[],
   io: ChatCommandIo,
-  setup: ChatSetupRelease
+  setup: ChatSetupRelease, promptText: readonly string[] // what followed `--`
 ): Promise<number> {
   if (chatHelpRequested(args)) {
     writeOut(io, chatHelpText());
@@ -593,7 +593,7 @@ async function runChatCommand(
       const { writeChatUnknownFlagRefusal } = await import("./chat-command/provider-flag-refusal.js");
       return writeChatUnknownFlagRefusal(io, unknownFlags, args);
     }
-    const launchRefusal = chatLaunchError(args, io.env ?? process.env, io.workspace);
+    const launchRefusal = chatLaunchError([...args, ...promptText], io.env ?? process.env, io.workspace);
     if (launchRefusal !== undefined) {
       // The exit-2 usage error goes to stderr and leaves stdout empty (a --json refusal envelope prints to stdout); the exit-1 refusals print to stdout.
       if (launchRefusal.exitCode === 2 && launchRefusal.stdout !== true) process.stderr.write(launchRefusal.message);
@@ -632,7 +632,7 @@ async function runChatCommand(
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
   // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
   args = expandBackendModelArgument(args);
-  const promptArgument = chatPromptArgument(args);
+  const promptArgument = chatPromptArgument([...args, ...promptText]);
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
   const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
   if (promptArgument !== undefined) {

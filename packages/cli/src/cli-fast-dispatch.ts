@@ -314,6 +314,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
   }
 
   if (command === "chat") {
+    if (rest.includes("--")) return false; // a prompt follows, which may spell any flag
     if (rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {
       hardenIntrinsicsFast();
       const { chatHelpText } = await import("./chat/help-text.js");

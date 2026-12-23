@@ -5,7 +5,7 @@ import { formatWorkspaceLaunchRefusal, launchFlagValue, workspaceLaunchFlagProbl
 import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatRefusal } from "../chat/chat-user-id.js";
 import { CHAT_INITIATOR_FLAGS, chatInitiatorLaunchRefusal } from "../chat/run-initiator.js";
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
-import { hasEmptyChatPromptArgument } from "./launch-args.js";
+import { hasEmptyChatPromptArgument, splitAtPromptText } from "./launch-args.js";
 import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
 import { workspaceRootLaunchError } from "../chat/workspace-root.js";
 
@@ -225,10 +225,11 @@ export function chatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessE
 }
 
 export function chatLaunchError(
-  args: readonly string[],
+  launchArgs: readonly string[],
   env?: NodeJS.ProcessEnv,
   workspace?: string,
 ): { message: string; exitCode: 1 | 2; refusal?: ChatRefusal; stdout?: true } | undefined {
+  const args = splitAtPromptText(launchArgs).flags;
   const json = hasFlag(args, "--json");
   if (hasFlag(args, "--events") && !json) {
     return { message: "omega chat did not start: --events requires --json.\n", exitCode: 2 };
@@ -266,7 +267,7 @@ export function chatLaunchError(
     }
     return { message: workspaceError, exitCode: 2 };
   }
-  if (hasEmptyChatPromptArgument(args)) {
+  if (hasEmptyChatPromptArgument(launchArgs)) {
     const msg = "omega chat did not start: prompt must not be empty.";
     if (json) {
       return { message: `${JSON.stringify({ ok: false, error: msg })}\n`, exitCode: 2, stdout: true };
