@@ -60,7 +60,7 @@ const MASKED_EVENT_ERROR_TEXT_SITES: readonly MaskedCallSiteSpec[] = [
 // serialized through modelStreamEventToJson, non-event tool/memory state, or values masked by their sole caller.
 const ALLOWED_UNMASKED: readonly AllowedUnmaskedEntry[] = [
   { file: "app-proof-drift-worker.ts", owner: "appProofDriftWorkerRunRecord", field: "error", count: 1, reason: "Run-record builder copies input.error; its sole error-bearing caller runAppProofBundleDriftWorkerCycle passes text masked through maskedEventErrorText.", maskedBy: { file: "app-proof-drift-worker.ts", owner: "runAppProofBundleDriftWorkerCycle" } },
-  { file: "baseline-bash-tools.ts", owner: "createBaselineBashTools", field: "error", count: 1, reason: "Edit formatter stderr on tool return payload, not an event or durable store sink." },
+  { file: "baseline-bash-tools.ts", owner: "createBaselineBashTools", field: "error", count: 2, reason: "Edit formatter stderr, and what the search program said when a search failed without a match (the same result carries it as `stderr`): both on tool return payload, not an event or durable store sink." },
   { file: "connectors/vercel.ts", owner: "projectDeployment", field: "errorMessage", count: 1, reason: "Projects Vercel deployment API response field onto tool output object." },
   { file: "connectors/wikipedia-arxiv.ts", owner: "parseArxivAtomFeed", field: "error", count: 1, reason: "Assigns structured arXiv error code object with no free-form error text." },
   { file: "durable-task-journal-store.ts", owner: "omegaDurableTaskJournalRecordToJson", field: "error", count: 1, reason: "Serializer copies the error field of a journal record already stored; text enters at the save sites with their own rows." },

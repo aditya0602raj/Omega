@@ -97,7 +97,10 @@ export class ChatTurnText {
   }
 
   private textOf(call: ModelCall): string {
-    return this.streamedText.filter((entry) => entry.call === call).map((entry) => entry.text).join("");
+    return this.streamedText
+      .filter((entry) => entry.call === call)
+      .map((entry) => entry.text)
+      .join("");
   }
 
   private callOf(event: ModelStreamEvent, source: TurnTextSource): ModelCall {

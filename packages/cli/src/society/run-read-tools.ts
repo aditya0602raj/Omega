@@ -22,7 +22,10 @@ export function createSocietyRunReadTools(workspaceRoot: string): ToolDefinition
       (tool): ToolDefinition => ({
         ...tool,
         execute: async (args, context) => {
-          const sandbox = new LocalSandbox(chatSandboxPolicy(workspaceRoot));
+          const sandbox = new LocalSandbox({
+            ...chatSandboxPolicy(workspaceRoot),
+            unattended: true,
+          });
           try {
             return await tool.execute(args, { ...context, sandbox });
           } finally {
