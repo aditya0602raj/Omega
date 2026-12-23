@@ -418,8 +418,9 @@ describe("TUI terminal lifecycle cleanup", () => {
   function lifecycleFixture(options: {
     readonly shutdown?: () => Promise<void>;
     readonly shutdownTimeoutMs?: number;
-    readonly output?: { readonly fd?: number; write(value: string): unknown };
+    readonly output?: { readonly fd?: number; readonly writableLength?: number; write(value: string, written?: () => void): unknown };
     readonly freezeRenderer?: () => void;
+    readonly alternateScreen?: boolean;
     readonly restoreInputModes?: boolean;
     readonly restoreKeyboardEnhance?: () => boolean;
   } = {}) {
@@ -445,7 +446,7 @@ describe("TUI terminal lifecycle cleanup", () => {
         setRawMode: (value) => { expect(value).toBe(false); rawModeCalls += 1; },
         pause: () => { pauses += 1; }
       },
-      alternateScreen: true,
+      alternateScreen: options.alternateScreen ?? true,
       process: {
         on: (signal, listener) => { listeners.set(signal, listener); },
         once: (signal, listener) => { listeners.set(signal, listener); },
@@ -466,6 +467,50 @@ describe("TUI terminal lifecycle cleanup", () => {
       counts: () => ({ stops, shutdowns, rawModeCalls, pauses })
     };
   }
+
+  it("lets a frame that is still on its way reach a slow terminal before it gives the terminal back", async () => {
+    const order: string[] = [];
+    let written: (() => void) | undefined;
+    const fixture = lifecycleFixture({
+      freezeRenderer: () => { order.push("renderer stops"); },
+      output: {
+        writableLength: 900,
+        write: (value, done) => {
+          if (done !== undefined) written = done;
+          else order.push(value.includes("[?1049l") ? "terminal is given back" : value);
+        }
+      }
+    });
+    fixture.cleanup.exitProcess(0);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(order).toEqual([]);
+    written?.();
+    await vi.waitFor(() => { expect(fixture.exits).toEqual([0]); });
+    expect(order).toEqual(["renderer stops", "terminal is given back"]);
+  });
+
+  it("does not wait for ever for a terminal that takes nothing", async () => {
+    const fixture = lifecycleFixture({ shutdownTimeoutMs: 20, output: { writableLength: 900, write: () => false } });
+    fixture.listeners.get("SIGTERM")?.();
+    await vi.waitFor(() => { expect(fixture.exits).toEqual([143]); });
+  });
+
+  it("gives the shell a new line when the rest of the output is dropped", async () => {
+    const target = path.join(mkdtempSync(path.join(os.tmpdir(), "omega-tui-dropped-")), "fd.out");
+    const fd = openSync(target, "w");
+    try {
+      const fixture = lifecycleFixture({
+        alternateScreen: false,
+        shutdownTimeoutMs: 20,
+        output: { fd, writableLength: 900, write: () => false },
+      });
+      fixture.cleanup.exitProcess(0);
+      await vi.waitFor(() => { expect(fixture.exits).toEqual([0]); });
+      expect(readFileSync(target, "utf8")).toBe("\r\n\x1b[J");
+    } finally {
+      closeSync(fd);
+    }
+  });
 
   // GATE-CT-007 / TM-DRIVE-SH — the alternate-screen restore was intermittently written and then
   // thrown away. The live TUI runs stdout NON-BLOCKING so a PTY flood cannot stall stdin and timers;

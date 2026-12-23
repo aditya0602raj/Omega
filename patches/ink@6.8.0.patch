@@ -254,7 +254,7 @@ index 2324f29aa6b00acb66fb7f3a1364aac394d94898..952310c4f0de4699fadcbb69c5a652d4
  //# sourceMappingURL=index.js.map
 \ No newline at end of file
 diff --git a/build/ink.js b/build/ink.js
-index 30019a073d38ed05dca08f6221af187c429a536b..e9b33169274f188e3a4cd4cfd01dadb60d9252f1 100644
+index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426e06c009e 100644
 --- a/build/ink.js
 +++ b/build/ink.js
 @@ -15,12 +15,17 @@ import reconciler from './reconciler.js';
@@ -302,7 +302,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e9b33169274f188e3a4cd4cfd01dadb6
 -                leading: true,
 -                trailing: true,
 -            });
-+            const throttled = paceFrames(this.onRender, renderThrottleMs);
++            const throttled = paceFrames(this.onRender, renderThrottleMs, () => options.stdout.writableLength > 0);
              this.rootNode.onRender = () => {
                  this.hasPendingThrottledRender = true;
                  throttled();
@@ -796,16 +796,18 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..c3982b2278f4c6b672aadb9749d02446
 \ No newline at end of file
 diff --git a/build/pace-frames.js b/build/pace-frames.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..f89d0233c173f0c46c013374d8e4c759dff763e4
+index 0000000000000000000000000000000000000000..4eca1c1e84d239da5143dc08952d00d9f1462b30
 --- /dev/null
 +++ b/build/pace-frames.js
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,55 @@
 +// Omega patch: paints a frame at once when the last one is far enough back, else on a timer, and never
 +// takes more than about a quarter of the event loop. A fixed frame rate has no such limit: once a frame
 +// costs more than its slot, every commit paints, and each step of a running tool waits for a whole frame.
++// A frame also waits until the last one is written: on a slow line frames would pile up, and keys, answers and the
++// end of the chat would show only when all of them had gone out.
 +const restPerCost = 3;
 +const maxRestMs = 1000;
-+const paceFrames = (paint, minGapMs) => {
++const paceFrames = (paint, minGapMs, isWriting = () => false) => {
 +    let timer;
 +    let readyAt = 0;
 +    const paintNow = () => {
@@ -820,16 +822,24 @@ index 0000000000000000000000000000000000000000..f89d0233c173f0c46c013374d8e4c759
 +            readyAt = Math.max(startedAt + minGapMs, endedAt + Math.min(maxRestMs, (endedAt - startedAt) * restPerCost));
 +        }
 +    };
++    const paintWhenWritten = () => {
++        if (isWriting()) {
++            timer = setTimeout(paintWhenWritten, minGapMs);
++        }
++        else {
++            paintNow();
++        }
++    };
 +    const request = () => {
 +        if (timer !== undefined) {
 +            return;
 +        }
 +        const wait = readyAt - performance.now();
 +        if (wait <= 0) {
-+            paintNow();
++            paintWhenWritten();
 +        }
 +        else {
-+            timer = setTimeout(paintNow, Math.ceil(wait));
++            timer = setTimeout(paintWhenWritten, Math.ceil(wait));
 +        }
 +    };
 +    request.paintNow = paintNow;
