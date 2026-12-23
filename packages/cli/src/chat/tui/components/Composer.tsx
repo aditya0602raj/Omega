@@ -24,7 +24,7 @@ import { useLiveState } from "../live-state.js";
 import { splitPickerChunk, type ControlChunkStep, type PickerChunkStep } from "../picker-input.js";
 import { FRAME_DRAWN_MS } from "../use-shown-at.js";
 import { completeSlash } from "../complete.js";
-import { afterQuietInput, createFormInputHold, cutAfterFormCommand, ERASED, FORM_TEXT_DROPPED, formOpening, type InputHold } from "../form-command.js";
+import { afterQuietInput, asksForKeyAtOnce, asksForSecret, asksOnlyForSecret, createFormInputHold, cutAfterFormCommand, ERASED, FORM_TEXT_DROPPED, formOpening, type InputHold, SECRET_COMMAND_WAITS } from "../form-command.js";
 import {
   describeSlashArgEnter,
   describeSlashMenuEnter,
@@ -607,6 +607,9 @@ const textAfterCut = createFormInputHold();
  * all of it, so what goes on with it may be one too.
  */
 const cut = { command: "", at: 0, draft: "", answering: false, leftOut: false, refused: false };
+
+/** A command after which only a word with the shape of a key is left out (`waitsForSecondEnter`). */
+const KEEPS_ALL_BUT_KEYS = "/tools";
 
 /** How many un-echoed emissions the composer remembers; see `emittedRef`. Bounded, never grows. */
 const EMITTED_MEMORY = 64;
@@ -2333,8 +2336,8 @@ export const Composer = memo(function Composer({
       const enter = /^\s*[/!]/u.test(box) ? "Enter runs the first line." : box.includes("\n") ? "Enter sends them." : "Enter sends it.";
       const nothing = text === "" && (!ofKey || box.trim() === "");
       cut.refused = nothing && (cut.refused || cut.leftOut);
-      const said = !cut.leftOut && !cut.refused ? (nothing ? "Not sent: several lines came together." : "Not sent: what came after the command is below it.") : nothing ? FORM_TEXT_DROPPED : "Something that looks like a key was left out.";
-      setFooterNotice(box.trim() === "" ? said : `${said} ${enter}`);
+      const said = !cut.leftOut && !cut.refused ? (nothing || !/^\s*[/!]/u.test(box) ? "Not sent: several lines came together." : "Not sent: what came after the command is below it.") : nothing ? FORM_TEXT_DROPPED : "Something that looks like a key was left out.";
+      setFooterNotice(cut.refused && asksOnlyForSecret(cut.command) ? SECRET_COMMAND_WAITS : box.trim() === "" ? said : `${said} ${enter}`);
     } else if (!cleared && (text !== "" || cut.leftOut)) {
       setFooterNotice(FORM_TEXT_DROPPED);
     }
@@ -2342,7 +2345,9 @@ export const Composer = memo(function Composer({
   };
   const goesOnAfterCut = (input: string, key: InputKey): boolean => {
     const waiting = textAfterCut.active();
-    if (!waiting && (Date.now() - cut.at >= PASTE_RECOVERY_MS || shownDraft() === "")) { return false; }
+    // Below a command that has a field for one secret there is no place for text until its Enter is pressed.
+    const noPlace = cut.refused && asksOnlyForSecret(cut.command) && shownDraft() === cut.draft;
+    if (!waiting && !noPlace && (Date.now() - cut.at >= PASTE_RECOVERY_MS || shownDraft() === "")) { return false; }
     const pasting = decoder.current.isPasting();
     if (!pasting) {
       const typed = key.return || key.backspace || key.delete || (input.length > 0 && !/^[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(input));
@@ -2382,7 +2387,9 @@ export const Composer = memo(function Composer({
     }
     if (first !== undefined) {
       cut.refused = false;
-      cut.command = formCommand((value.slice(0, cursor) + first).split("\n").at(-1) ?? "") ?? "";
+      const opens = formCommand((value.slice(0, cursor) + first).split("\n").at(-1) ?? "") ?? "";
+      // A pasted message with such a line in it runs nothing, so all its words stay, but for what looks like a key.
+      cut.command = !command && asksForSecret(opens) ? KEEPS_ALL_BUT_KEYS : opens;
       textAfterCut.start("opens", cut.command);
       beginCutWait();
       holdAfterCut(whole.slice(text.length));
@@ -2434,6 +2441,8 @@ export const Composer = memo(function Composer({
     const { value, cursor } = draftRef.current;
     const unread = !liveMentionDismissed() && mentionUnreadIn(mentionAt(value, cursor));
     heldEnter.current = { timer, answering: answeringQuestion, early: beforeDraftSeen(), unread };
+    // The whole read was this one command. Lines that came with it stay a paste.
+    if (!answeringQuestion && !value.includes("\n") && asksForKeyAtOnce(formCommand(value) ?? "")) { pressHeldEnter.current(); }
   };
   useEffect(() => () => {
     if (heldEnter.current !== undefined) { clearTimeout(heldEnter.current.timer); }

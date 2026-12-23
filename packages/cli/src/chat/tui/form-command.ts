@@ -134,10 +134,22 @@ export function asksForSecret(line: string): boolean {
 }
 
 /** Does this line open a field for one secret, so that nothing else can be meant for it? */
-function asksOnlyForSecret(line: string): boolean {
+export function asksOnlyForSecret(line: string): boolean {
   if (!line.trimStart().startsWith("/")) return false;
   const { kind } = resolveTuiSlash(line);
   return kind === "secret" || kind === "mcpKey";
+}
+
+/**
+ * Does this line ask for a key as such? What is typed after it is for its field. In a terminal that is not known to mark
+ * pastes it runs at its Enter as well: waiting for more of a paste would put the first letters of the key elsewhere.
+ */
+export function asksForKeyAtOnce(line: string): boolean {
+  if (!line.trimStart().startsWith("/")) return false;
+  const action = resolveTuiSlash(line);
+  if (action.kind === "modelRegistry")
+    return action.argv[0] === "providers" && /^(?:add|rotate)$/u.test(action.argv[1] ?? "");
+  return action.kind === "login" || asksOnlyForSecret(line);
 }
 
 const KEY_START = /^(?:sk|pk|rk|whsec|ghp|gho|glpat|hf|gsk|xai|nvapi|csk|fw|tvly|r8|pplx)[-_]/iu;
@@ -249,6 +261,10 @@ export function afterQuietInput(more: () => void, quiet: () => void): () => void
 /** What the chat says about text that it did not take. It never repeats the text. */
 export const FORM_TEXT_DROPPED =
   "Text that followed a command that can open a form was not used. Type it again.";
+
+/** The same for a command with a field for one secret ({@link asksOnlyForSecret}) that still waits for its Enter. */
+export const SECRET_COMMAND_WAITS =
+  "Text after the command was not used. Press Enter first, then type the secret.";
 
 /** What the chat says when it left out a part of the text only. */
 export const KEY_LEFT_OUT =

@@ -1,7 +1,9 @@
 import { createElement } from "react";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChatApp } from "./App.js";
 import { Composer } from "./components/Composer.js";
 import { useComposerDraft } from "./composer-draft.js";
+import { memoryComposerDraftStore } from "./composer-draft-store.js";
 import { FORM_TEXT_DROPPED } from "./form-command.js";
 import {
   cleanup,
@@ -12,6 +14,7 @@ import {
   removeFolders,
 } from "./form-command-view.test-helper.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
+import { createMockTuiController } from "./mock-controller.js";
 import { defaultTuiTheme } from "./theme.js";
 
 vi.hoisted(() => {
@@ -49,7 +52,7 @@ const said = (view: View, text: string): Promise<void> =>
 
 const HALVES = [KEY.slice(0, 12), KEY.slice(12)] as const;
 
-describe.each(["/theme", "/ps", "/login", "/model", "/setup"])(
+describe.each(["/theme", "/ps", "/model", "/setup"])(
   "a terminal that does not mark pastes, %s and text at once behind it",
   (command) => {
     it.each<readonly [string, readonly string[]]>([
@@ -72,7 +75,7 @@ describe.each(["/theme", "/ps", "/login", "/model", "/setup"])(
   },
 );
 
-describe.each(["/login", "/model", "/setup"])(
+describe.each(["/model", "/setup"])(
   "a terminal that does not mark pastes, %s and something like a key behind it",
   (command) => {
     it.each<readonly [string, readonly string[]]>([
@@ -102,7 +105,7 @@ describe.each(["/login", "/model", "/setup"])(
 );
 
 describe("a terminal that does not mark pastes, text at once behind a command", () => {
-  it.each(["/theme", "/ps", "/login"])(
+  it.each(["/theme", "/ps", "/model"])(
     "%s: the text is still there when its form was closed, and can be sent",
     async (command) => {
       const view = await open();
@@ -139,41 +142,49 @@ describe("a terminal that does not mark pastes, text at once behind a command", 
 
   it("one word pasted with a command that asks for a secret is not used, and the chat says so", async () => {
     const view = await open();
-    await read(view, ["/login\r", "correct-horse\r"]);
+    await read(view, ["/login\rcorrect-horse\r"]);
     await said(view, FORM_TEXT_DROPPED);
     expect(view.frames.join("\n") + view.saved.join("\n")).not.toContain("correct-horse");
   });
 
-  it.each([
-    ["at once", 1],
-    ["letter by letter", 130],
-  ])(
-    "after a command that asks only for a secret all of it is left out, %s",
-    async (_name, gap) => {
+  it.each(["/secret DEMO_TOKEN", "/mcp key DEMO_TOKEN"])(
+    "%s has no place for text below it until its Enter, however late the text comes",
+    async (command) => {
       const view = await open();
-      await read(view, ["/secret DEMO_TOKEN\r", "p"]);
+      await read(view, [`${command}\rp`]);
+      const refused = () =>
+        vi.waitFor(() =>
+          expect(screen(view)).toContain("Press Enter first, then type the secret."),
+        );
+      await refused();
       for (const letter of "assword") {
-        await pause(gap);
+        await pause(130);
         view.stdin.write(letter);
       }
-      await said(view, FORM_TEXT_DROPPED);
-      await pause(150);
-      expect(view.saved.at(-1)).toBe("/secret DEMO_TOKEN\n");
-      expect(view.frames.join("\n") + view.saved.join("\n")).not.toMatch(/TOKEN\s+[password]/u);
+      await pause(1_300);
+      for (const again of ["password", "\x1b[200~password\x1b[201~", "pass word\r"]) {
+        view.stdin.write(again);
+        await pause(200);
+      }
+      await refused();
+      expect(view.saved.at(-1)).toBe(`${command}\n`);
+      expect(view.frames.join("\n") + view.saved.join("\n")).not.toMatch(/TOKEN\s+[│\s]*pa?/u);
       view.stdin.write("\r"); // the command's own Enter
-      await vi.waitFor(() => expect(screen(view)).not.toContain(ENTER_RUNS));
+      await vi.waitFor(() => expect(screen(view)).not.toContain("Press Enter first"));
+      view.stdin.write("password");
+      await vi.waitFor(() => expect(screen(view)).toContain("••••••••"));
     },
   );
 
   it("a key typed slowly is left out once it looks like one, and the chat says so", async () => {
     const view = await open();
-    await read(view, ["/login\r"]);
-    for (const letter of KEY) {
+    await read(view, ["/setup\rs"]);
+    for (const letter of KEY.slice(1)) {
       view.stdin.write(letter);
       await pause(130);
     }
     await said(view, KEY_LEFT_OUT);
-    expect(view.saved.at(-1)).toBe("/login\n");
+    expect(view.saved.at(-1)).toBe("/setup\n");
     expect(view.messages).toEqual([]);
   });
 
@@ -195,7 +206,7 @@ describe("a terminal that does not mark pastes, text at once behind a command", 
 
   it("what is written after the command was cleared has nothing to do with it", async () => {
     const view = await open();
-    await read(view, ["/login\r", "keep the first\r"]);
+    await read(view, ["/setup\r", "keep the first\r"]);
     await said(view, KEPT);
     await read(view, ["\x03", `/theme\ruse ${KEY} for this\r`]);
     await vi.waitFor(() =>
@@ -214,6 +225,88 @@ describe("a terminal that does not mark pastes, text at once behind a command", 
     view.stdin.write("\r");
     await vi.waitFor(() => expect(view.messages).toEqual(["a message"]));
   });
+});
+
+describe("a terminal that does not mark pastes, a command that asks for a key", () => {
+  const chat = async () => {
+    const stored: string[] = [];
+    const saved: string[] = [];
+    const base = createMockTuiController({ schedule: (run) => run() });
+    const draft = memoryComposerDraftStore();
+    const view = boxes.render(
+      createElement(ChatApp, {
+        controller: { ...base, storeMcpSecret: (name, value) => stored.push(`${name}=${value}`) },
+        initialStatus: {
+          model: "claude-opus-4-8",
+          sandbox: true,
+          turn: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          costUsd: 0,
+          busy: false,
+          statusLabel: "ready",
+        },
+        columns: 110,
+        composerDraftStore: {
+          ...draft,
+          save: (...args: Parameters<typeof draft.save>) => {
+            saved.push(args[1].text);
+            draft.save(...args);
+          },
+        },
+      }),
+    );
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+    return { ...view, stored, saved };
+  };
+
+  it.each([1, 30, 60, 90])(
+    "/mcp key: a key begun %d ms after the Enter is saved whole, and is nowhere else",
+    async (gap) => {
+      const view = await chat();
+      view.stdin.write("/mcp key DEMO_TOKEN\r");
+      await pause(gap);
+      for (const letter of KEY) {
+        view.stdin.write(letter);
+        await pause(5);
+      }
+      await pause(150);
+      view.stdin.write("\r");
+      await vi.waitFor(() => expect(view.stored).toEqual([`DEMO_TOKEN=${KEY}`]));
+      const seen = view.frames.join("\n") + view.saved.join("\n");
+      for (const half of HALVES) expect(seen).not.toContain(half);
+    },
+  );
+
+  it.each(["/login", "/secret DEMO_TOKEN", "/mcp key DEMO_TOKEN", "/provider add openai"])(
+    "%s runs at its own Enter",
+    async (command) => {
+      const view = await open();
+      view.stdin.write(`${command}\r`);
+      await pause(5);
+      view.stdin.write("s");
+      await vi.waitFor(() => expect(screen(view)).not.toContain(`› ${command}`));
+      expect(screen(view)).not.toContain(ENTER_RUNS);
+    },
+  );
+
+  it.each(["/login", "/secret DEMO_TOKEN", "/mcp key DEMO_TOKEN"])(
+    "a pasted message with the line %s in it stays whole, but for a key",
+    async (command) => {
+      const view = await open();
+      await read(view, [
+        `first line\r${command}\rlast\r`,
+        `words ${HALVES[0]}`,
+        `${HALVES[1]} of it\r`,
+      ]);
+      await vi.waitFor(() =>
+        expect(view.saved.at(-1)?.trimEnd()).toBe(`first line\n${command}\nlast\nwords of it`),
+      );
+      expect(screen(view)).toContain("Enter sends them.");
+      for (const half of HALVES) expect(view.frames.join("\n")).not.toContain(half);
+      expect(view.messages).toEqual([]);
+    },
+  );
 });
 
 describe("the message box is replaced while the text behind a command is still being read", () => {
@@ -250,11 +343,11 @@ describe("the message box is replaced while the text behind a command is still b
       createElement(Boxes, { screen, onDraft: (text: string) => drafts.push(text) });
     const { stdin, rerender, frames } = boxes.render(box("start"));
     await pause(20);
-    for (const piece of ["/login\r", ...before]) stdin.write(piece);
+    for (const piece of ["/setup\r", ...before]) stdin.write(piece);
     rerender(box("app"));
     await pause(10);
     for (const piece of after) stdin.write(piece);
-    await vi.waitFor(() => expect(drafts.at(-1)).toBe(`/login\n${left}`));
+    await vi.waitFor(() => expect(drafts.at(-1)).toBe(`/setup\n${left}`));
     for (const half of HALVES) expect(frames.join("\n") + drafts.join("\n")).not.toContain(half);
   });
 });
