@@ -209,6 +209,11 @@ export interface AuthOverlayProps extends WithTheme {
   /** Backspace or Delete: drop the last character of that same text. */
   readonly onStrayErase?: () => void;
   /**
+   * The person opened this menu to sign in, so what is typed at it may be the key: all of it goes here and is never shown.
+   * Then `onStrayInput` gets nothing.
+   */
+  readonly onHeldText?: (text: string) => void;
+  /**
    * The menu opened without being asked for (first run, or a sign-in that ended), so the person may be typing a
    * message. A digit or Enter chooses only when it stands alone: the menu was on screen for
    * {@link CONSENT_SHORTCUT_ARM_MS}, and nothing was typed for {@link TYPING_PAUSE_MS} before it and after it. Any
@@ -234,6 +239,7 @@ export function AuthOverlay({
   detectedReusables,
   onStrayInput,
   onStrayErase,
+  onHeldText,
   onKeyText,
   openedItself = false,
   typedBefore = false,
@@ -396,6 +402,7 @@ export function AuthOverlay({
         onCancel?.();
       }
     } else if (action.kind === "stray") {
+      if (onHeldText !== undefined) { setTyped(true); onHeldText(action.text); return; }
       // The message box shows its text. A word this long may be a key, so it does not go there.
       if (regExpTest(MAY_HOLD_A_KEY, action.text)) { setLeftOut(true); return; }
       setTyped(true);
@@ -468,7 +475,9 @@ export function AuthOverlay({
         <Box marginTop={1}>
           <Text color={refused ? theme.warn : theme.muted} wrap="truncate-end">{clip(refused
             ? "you were typing, so Enter did not choose — press ↑/↓ to pick a way to log in"
-            : "your typing is kept for your message · press ↑/↓ to pick a way to log in")}</Text>
+            : onHeldText !== undefined
+              ? "what you typed is not shown · ↑/↓, then \"Use an API key\" puts it into the key field"
+              : "your typing is kept for your message · press ↑/↓ to pick a way to log in")}</Text>
         </Box>
       ) : null}
       <Box marginTop={1}>

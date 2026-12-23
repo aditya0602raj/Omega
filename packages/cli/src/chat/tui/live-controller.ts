@@ -245,6 +245,7 @@ import { hasOnlyQuarantinedAnthropicCredential } from "../../auth-claude-routes.
 import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } from "../../auth-command.js";
 import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from "./oauth-login-relay.js";
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
+import { isPlainSetup, NO_KEY_FIELD } from "./form-command.js";
 import { addMcpServer, configuredServerNames, configuredServers, scopeFile, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { clashingMcpServerName, findMcpServerByName, mcpNameClashNote } from "../mcp-server-names.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
@@ -14601,11 +14602,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // Only an exact catalog ID opts into setup; the bare/read-only guide and its aliases stay unchanged.
       const connectorId = /^\/connect\s+([a-z][a-z0-9-]*)\s*$/iu.exec(line.trim())?.[1];
       if (connectorId !== undefined && connectorById(connectorId) !== undefined) {
-        void Promise.resolve(controller.addConnector!(connectorId)).then((result) => {
+        return Promise.resolve(controller.addConnector!(connectorId)).then((result) => {
           if (!stopped) h.onMessage({ id: `connect-${createIdentifierSuffix()}`, role: "system",
             text: result.ok ? `Saved ${connectorId}. Run /mcp reconnect ${connectorId} to load its tools.${result.note ? ` ${result.note}` : ""}` : result.note ?? "Connector setup was not saved." });
         });
-        return;
       }
       if (slashToken === "/new" || slashToken === "/reset") {
         lastInterruptedInput = undefined;
@@ -14715,7 +14715,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return undefined;
       });
       slashDispatches.attach(ticket, settlement);
-      void settlement
+      const ended = settlement
         .then((nextTurnInput) => {
           // Posted exactly once: settling closes the scope, so work this command started (which
           // inherits its async context) can neither add to it nor re-post it before an approval.
@@ -14739,7 +14739,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             id: `cmd-${createIdentifierSuffix()}`,
             role: "system",
             text: out.length > 0
-              ? out
+              ? isPlainSetup(line) ? `${out.trimEnd()}\n\n  ${NO_KEY_FIELD}` : out
               : slashSilentReceiptFor(line, resolveSlashResultChannel?.(line), formatSlashCommandSilentReceipt, pendingTurnInput)
           });
         })
@@ -14788,6 +14788,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
           }
         });
+      const stoppedByUser = new Promise<void>((resolve) => { ticket.signal.addEventListener("abort", () => { resolve(); }, { once: true }); });
+      return Promise.race([ended, stoppedByUser]);
     },
 
     runShell(cmd: string) {

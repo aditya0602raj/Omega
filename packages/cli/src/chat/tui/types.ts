@@ -556,9 +556,10 @@ export interface ChatTuiController {
   /**
    * Dispatch a backend slash command against the controller's LIVE persistent session (the real
    * slash registry), rendering its output to the transcript. When present, the App routes backend
-   * `/…` commands here so stateful commands mutate the same session as turns.
+   * `/…` commands here so stateful commands mutate the same session as turns. A promise settles when the
+   * command has ended or was stopped.
    */
-  dispatchSlash?(line: string): void;
+  dispatchSlash?(line: string): void | Promise<unknown>;
   /**
    * Does this name (`/pr-reviewer`) run a command right now? Also true for the skills, plugin commands, saved
    * workflows and project commands of this session, which no list of the App holds. False until the session started.

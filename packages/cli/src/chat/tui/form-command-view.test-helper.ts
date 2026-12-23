@@ -58,16 +58,20 @@ function untrustedFolder() {
   return { workspaceRoot, env: { OMEGA_HOME: join(workspaceRoot, "omega-home") } };
 }
 
-/** `trust`: a folder nobody was asked about yet, so `/trust` has its card. */
+/** `trust`: a folder nobody was asked about yet, so `/trust` has its card. `controller`, `chatStatus`: other than usual. */
 export async function open({
   trust = false,
   card,
   first,
+  controller: own = {},
+  chatStatus = {},
 }: {
   readonly trust?: boolean;
   readonly card?: "setup" | "login";
   /** Typed on the first screen: a command, and what came behind it. */
   readonly first?: { readonly command: string; readonly typed: readonly string[] };
+  readonly controller?: Partial<ChatTuiController>;
+  readonly chatStatus?: Partial<TuiStatus>;
 } = {}): Promise<ChatView> {
   await allSlashCommandEntries();
   const messages: string[] = [];
@@ -86,6 +90,7 @@ export async function open({
       await pause(20);
       return [];
     },
+    ...own,
   });
   const store = memoryComposerDraftStore();
   const composerDraftStore = {
@@ -99,7 +104,7 @@ export async function open({
   const view = render(
     createElement(ChatApp, {
       controller,
-      initialStatus: STATUS,
+      initialStatus: { ...STATUS, ...chatStatus },
       columns: 110,
       composerDraftStore,
       ...folder,

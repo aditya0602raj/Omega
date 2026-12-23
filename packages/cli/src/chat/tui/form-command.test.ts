@@ -11,12 +11,33 @@ import {
   waitsForSecondEnter,
   cutAfterFormCommand,
   formOpening,
+  isLoneKey,
   keysIn,
   maskSecretsWith,
   seesAllKeys,
 } from "./form-command.js";
 
 const CHAT = fileURLToPath(new URL("..", import.meta.url));
+
+describe("one word that is a key and nothing else", () => {
+  const key = ["sk", "fake", "745ddb889cd777e9"].join("-");
+  it.each([key, ` ${key}\n`, "a1B2c3D4e5F6g7H8i9J0k1"])("%j is one", (text) => {
+    expect(isLoneKey(text)).toBe(true);
+  });
+  it.each([
+    `use ${key}`,
+    "correcthorsebatterystaple",
+    "0f8fad5bd9cb469fa16570867728950e",
+    "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "0f8fad5bd9cb469fa16570867728950e12345678",
+    "https://example.com/a?id=a1B2c3D4e5F6g7H8i9J0k1",
+    "a1B2c3D4e5F6g7H8i9J0k1.png",
+    "sk-short-1a2b",
+    "",
+  ])("%j is not", (text) => {
+    expect(isLoneKey(text)).toBe(false);
+  });
+});
 
 describe("keys on the first screen", () => {
   it("are words that begin as a key does, until the App brings the rules of the core", () => {

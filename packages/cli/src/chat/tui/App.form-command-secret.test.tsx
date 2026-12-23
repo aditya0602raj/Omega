@@ -25,6 +25,9 @@ beforeEach(newTerminal);
 afterEach(() => cleanup());
 afterAll(removeFolders);
 
+/** The menu of `/login` is there by then, and the key field that it opens takes the text. */
+const FOR_THE_FIELD = "as a marked paste right behind the command";
+
 describe.each(SECRET_FORM)("%s and text that comes together with it", (command) => {
   it.each(WAYS)(
     "a terminal that marks pastes, %s: not sent, not shown, not saved",
@@ -42,13 +45,22 @@ describe.each(SECRET_FORM)("%s and text that comes together with it", (command) 
     },
   );
 
-  it.each(WAYS)("any other terminal, %s: not sent, not shown, not saved", async (_name, reads) => {
+  it.each(WAYS)("any other terminal, %s: not sent, not shown, not saved", async (name, reads) => {
     const { stdin, messages, saved, frames } = await open();
     for (const read of reads(command)) stdin.write(read);
     await pause(180);
     expect(messages).toEqual([]);
     expect(frames.join("\n")).not.toContain(TYPED);
     expect(saved.join("\n")).not.toContain(TYPED);
+    if (name === FOR_THE_FIELD && command.startsWith("/login")) {
+      await vi.waitFor(() => expect(frames.at(-1)).toContain("Use an API key"));
+      stdin.write("\r");
+      await vi.waitFor(() => expect(frames.at(-1)).toMatch(/key: \u2022{20}/u));
+      expect(messages).toEqual([]);
+      expect(frames.join("\n")).not.toContain(TYPED);
+      expect(saved.join("\n")).not.toContain(TYPED);
+      return;
+    }
     await vi.waitFor(() =>
       expect(frames.join("\n").replace(/\s+/gu, " ")).toContain("Text that followed a command"),
     );

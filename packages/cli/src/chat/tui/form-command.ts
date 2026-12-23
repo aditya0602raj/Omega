@@ -148,8 +148,19 @@ export function asksForKeyAtOnce(line: string): boolean {
   const action = resolveTuiSlash(line);
   if (action.kind === "modelRegistry")
     return action.argv[0] === "providers" && /^(?:add|rotate)$/u.test(action.argv[1] ?? "");
+  // `/model <name>` opens the key field of a provider that has no key; `/setup` and `/connect <name>` lead to one.
+  if (action.kind === "modelPicker") return action.query !== undefined;
+  if (action.kind === "passthrough") return openingOf(line) === "secret";
   return action.kind === "login" || asksOnlyForSecret(line);
 }
+
+/** The provider or app that `/connect <name>` names, when the line has nothing else in it. */
+export const connectTarget = (line: string): string | undefined =>
+  /^\/connect\s+([a-z\d][\w.-]*)\s*$/iu.exec(line.trim())?.[1];
+
+/** `/setup` and its other name with nothing behind them. They answer with a text and open no field. */
+export const isPlainSetup = (line: string): boolean =>
+  /^\/(?:setup|onboarding)$/iu.test(line.trim());
 
 const KEY_START = /^(?:sk|pk|rk|whsec|ghp|gho|glpat|hf|gsk|xai|nvapi|csk|fw|tvly|r8|pplx)[-_]/iu;
 /** A key can look like these too. Alone it counts as one; in a sentence it is a session, a commit or a trace. */
@@ -237,12 +248,54 @@ export function keysIn(text: string): readonly Part[] {
   return first === undefined ? [] : [{ start: first.start, end: all.at(-1)?.end ?? first.end }];
 }
 
-/** `text` without these parts, and without one of the two spaces around each. */
-function without(text: string, parts: readonly Part[]): string {
+const LEAST_KEY = 20;
+/** A word that has the shape of a key and nothing else: no id, no commit, no address and no file name. */
+export function isLoneKey(text: string): boolean {
+  const word = text.trim();
+  if (word.length < LEAST_KEY || /\s/u.test(word) || regExpTest(ID, word)) return false;
+  if (word.includes("://") || /\.[a-z][a-z\d]{0,4}$/iu.test(word)) return false;
+  return keysIn(word).length > 0;
+}
+
+/** The last word, when more of it can come and it begins as a key does. */
+const BEGUN_KEY =
+  /(?<!\S)(?:sk|pk|rk|whsec|ghp|gho|glpat|hf|gsk|xai|nvapi|csk|fw|tvly|r8|pplx)[-_](?=\S*\d|\S{9})\S*$/iu;
+const holdsKey = (text: string): boolean => !regExpTest(ID, text.trim()) && keysIn(text).length > 0;
+const DIGEST = /^sha(?:1|224|256|384|512)[:-][\da-f]{40,128}$/iu;
+/** What an address or a setting keeps when only the key in it is taken out. Nothing when all of it makes the key. */
+function aroundKey(word: string): string {
+  if (regExpTest(DIGEST, word)) return word;
+  const rest = word
+    .split(/([/?&=#:,;"'()<>[\]{}|]+)/u)
+    .filter((part) => !holdsKey(part))
+    .join("");
+  return rest === word || holdsKey(rest) ? "" : rest;
+}
+/**
+ * `text` without what has the shape of a key: what a file on disk may hold of a draft. All other words stay, long ones
+ * too: a path, a commit, an address.
+ */
+export function withoutKeys(text: string): string {
+  const rest = holdsKey(text) ? without(text, keysIn(text), aroundKey) : text;
+  return rest.replace(BEGUN_KEY, "");
+}
+
+/** `text` with `left` of each of these parts. When nothing is left, one of the two spaces around it goes too. */
+function without(
+  text: string,
+  parts: readonly Part[],
+  left: (part: string) => string = () => "",
+): string {
   let rest = "";
   let at = 0;
   for (const { start, end } of parts) {
     rest += text.slice(at, start);
+    const kept = left(text.slice(start, end));
+    if (kept !== "") {
+      rest += kept;
+      at = end;
+      continue;
+    }
     at = /\s/u.test(text.charAt(end)) && (rest === "" || /\s$/u.test(rest)) ? end + 1 : end;
   }
   return rest + text.slice(at);
@@ -280,6 +333,17 @@ export const FORM_TEXT_WAITS = "This text goes in the message box after the comm
 /** The same below a command that asks for a secret ({@link asksForSecret}) and still waits for its Enter. */
 export const SECRET_COMMAND_WAITS =
   "Text that followed a command was not used. Press Enter, then type it again.";
+
+/** What `/setup` says at its end: it opens no field for a key. */
+export const NO_KEY_FIELD = "No key field is open. /login opens one.";
+
+/** What the chat says when a key was pasted after a command that opened no field for it. */
+export const KEY_WITHOUT_FIELD =
+  "What you pasted looks like a key. It was not sent and is not kept. /login opens the field for it.";
+
+/** What the chat says when text typed at the menu of `/login` was not for a key field. */
+export const LOGIN_TEXT_DROPPED =
+  "What you typed at the sign-in menu was not used and is not kept.";
 
 /** What the chat says when it left out a part of the text only. */
 export const KEY_LEFT_OUT =
@@ -404,6 +468,10 @@ export const ERASED = "\b";
 export interface FormInputHold extends InputHold {
   /** `command`, which can open a form, was sent; the box takes nothing more until {@link end}. */
   readonly start: (opening: FormOpening, command: string) => void;
+  /** The command that was sent still runs until `ended` settles: its form can come till then. */
+  readonly runsUntil: (ended: Promise<unknown>) => void;
+  /** The field that the command opened takes what was typed for it before it was there. */
+  readonly takeForField: () => string;
   /** Something else was sent: the command before it asks for nothing more. */
   readonly forget: () => void;
   readonly opening: () => FormOpening | undefined;
@@ -411,6 +479,8 @@ export interface FormInputHold extends InputHold {
   readonly drawn: (formOpen: boolean) => void;
   /** A key is being read, and more of it can come: it is too early for {@link end}. */
   readonly readsKey: () => boolean;
+  /** The form of the command can still come, or one word is being typed: it is too early for {@link end} as well. */
+  readonly goesOn: () => boolean;
   readonly wasOpen: () => boolean;
   /**
    * Everything that was kept, for the box. `again` when no form was in between: the box takes it as it was typed. Else it
@@ -422,6 +492,8 @@ export interface FormInputHold extends InputHold {
     readonly text: string;
     readonly dropped: boolean;
     readonly ofKey: boolean;
+    /** A key was pasted after a command that had opened no field: {@link KEY_WITHOUT_FIELD}. */
+    readonly noField: boolean;
     /** Does `text` wait for a second Enter? */
     readonly textWaits: boolean;
     /** {@link waitsForSecondEnter} */
@@ -445,10 +517,23 @@ function typedText(pieces: readonly KeptInput[]): string {
   return text.trim() === "" ? "" : text.replace(/^\n+/u, "");
 }
 
+/** A piece that nobody types with one key, so it was pasted: letters, digits and signs in one read. */
+const PASTED_WORD = /^\s*[\x21-\x7e]{3,}\s*$/u;
+/** A command that does not answer in this time keeps the box no longer (ms). */
+const COMMAND_RUNS_MS = 5_000;
+/** How long the next letter of a word that begins like a key may take (ms of reading time). */
+const NEXT_OF_KEY_MS = 2_000;
+
 /** `onKey` runs when {@link InputHold.withoutKey} has found one: {@link FormInputHold.end} is due again. */
 export function createFormInputHold(onKey: () => void = () => undefined): FormInputHold {
   const clock = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
   const nextOfKey = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
+  const nextOfWord = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
+  const restOfKey = createReadingClock(NEXT_OF_KEY_MS);
+  const commandTime = createReadingClock(COMMAND_RUNS_MS);
+  let running: Promise<unknown> | undefined;
+  let noForm = false; // the last command could ask for a key, and ended without a form; nothing came since then
+  let pastedLater = false; // `kept` was pasted after such a command
   let opening: FormOpening | undefined;
   let kept: KeptInput[] = [];
   let secondEnter = false;
@@ -459,10 +544,25 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
   let aroundForm = false; // some of `kept` was typed before the form, or at it
   let dropped = false;
   let refusing = false; // a key is being read; no part of it is kept
+  let byHand = false; // the last piece was one letter
   let ofKey = false;
   let early: Part | undefined; // what was typed into the draft while the command could still ask for a key
   let clean = ""; // the last text without a key in it; the box gets the same text once more
   const asksForKey = (): boolean => secret || secondEnter;
+  /** The one word that was typed so far, when more of it can come. */
+  const openWord = (): string | undefined => {
+    if (!secret && !pastedLater) return undefined;
+    const text = typedText(kept);
+    return /^\S+$/u.test(text) ? text : undefined;
+  };
+  /** Keep `text`, that came when nothing was kept, until it is seen what it is. */
+  const holdAgain = (text: string, again: ((text: string) => void) | undefined): void => {
+    opening = "opens";
+    ofKey = true;
+    kept.push({ again: again && (() => again(text)), text });
+    nextOfWord.restart();
+    onKey();
+  };
   const keysInNew = (text: string): readonly Part[] => {
     if (text.trim() === clean) return [];
     const keys = keysIn(text);
@@ -509,6 +609,21 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
     active: () => opening !== undefined,
     withoutKey(draft, cursor, text, again, at) {
       if (opening !== undefined || !(asksForKey() || at === "key form")) return undefined;
+      const firstAfterIt = noForm;
+      noForm = false;
+      if (draft.trim() === "" && restOfKey.counting() && !/\s/u.test(text)) {
+        holdAgain(text, undefined);
+        refusing = true;
+        dropped = true;
+        byHand = text.length === 1;
+        nextOfKey.restart();
+        return { draft, cursor };
+      }
+      if (firstAfterIt && draft.trim() === "" && !clock.counting() && PASTED_WORD.test(text)) {
+        pastedLater = true;
+        holdAgain(text, again);
+        return { draft, cursor };
+      }
       if (at === "key form") secret = true;
       if (draft.trim() === "") early = undefined;
       const after = draft.slice(0, cursor) + text + draft.slice(cursor);
@@ -536,6 +651,7 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
       const start = Math.max(first.start, from);
       const part = after.slice(start, last.end);
       if (regExpTest(ID, part) && part !== after.trim()) return undefined;
+      byHand = text.length === 1;
       const keys = keysInNew(part).map((key) => ({
         start: key.start + start,
         end: key.end + start,
@@ -569,6 +685,8 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
       return { draft: kind + draft.slice(cursor), cursor: kind.length };
     },
     add(again, text) {
+      nextOfWord.restart();
+      byHand = text.length === 1;
       if (refusing) {
         const space = text.search(/\s/u);
         if (space === -1) {
@@ -594,10 +712,30 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
       secret = asksForSecret(command);
       onlySecret = asksOnlyForSecret(command);
       early = undefined;
+      running = undefined;
+      noForm = false;
       clock.stop();
+      restOfKey.stop();
+    },
+    runsUntil(ended) {
+      if (opening === undefined || !secret) return;
+      running = ended;
+      commandTime.restart();
+      const settled = (): void => {
+        if (running === ended) running = undefined;
+      };
+      ended.then(settled, settled);
+    },
+    takeForField() {
+      const word = opening !== undefined && secret ? openWord() : undefined;
+      if (word === undefined) return "";
+      kept = [];
+      return word;
     },
     forget() {
       if (opening !== undefined) return;
+      noForm = false;
+      restOfKey.stop();
       secondEnter = false;
       secret = false;
       early = undefined;
@@ -613,14 +751,30 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
     },
     wasOpen: () => opened,
     readsKey() {
+      if (pastedLater) return openWord() !== undefined && nextOfWord.elapsed() < FORM_QUIET_MS;
       if (!refusing && dropKeys()) {
         refusing = true;
         nextOfKey.restart();
       }
       return refusing && nextOfKey.counting();
     },
+    goesOn: () =>
+      !open &&
+      !pastedLater &&
+      ((running !== undefined && commandTime.counting()) ||
+        (openWord() !== undefined && nextOfWord.counting())),
     end() {
-      dropKeys();
+      const noField = pastedLater && isLoneKey(typedText(kept));
+      if (noField) kept = [];
+      else if (!pastedLater) dropKeys();
+      const begun = openWord();
+      if (!pastedLater && begun !== undefined && (open || regExpTest(KEY_START, begun))) {
+        dropped = true;
+        kept = [];
+        if (!open) restOfKey.restart();
+      }
+      // Someone who types a key by hand may stop in the middle of it.
+      if (refusing && byHand) restOfKey.restart();
       if ((open || aroundForm) && holdsSecret()) {
         dropped = true;
         kept = [];
@@ -631,11 +785,17 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
         text: asText ? typedText(kept) : "",
         dropped,
         ofKey,
+        noField,
         textWaits: secondEnter || secret,
         secondEnter,
       };
       if (!ofKey) clock.restart();
+      noForm = secret && !ofKey && !opened && !open;
+      running = undefined;
+      pastedLater = false;
       nextOfKey.stop();
+      nextOfWord.stop();
+      commandTime.stop();
       opening = undefined;
       refusing = false;
       ofKey = false;

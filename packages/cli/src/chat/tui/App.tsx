@@ -25,7 +25,8 @@ import { usePromptClock } from "./components/use-shown-ms.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
-import { createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening, KEY_LEFT_OUT, maskSecretsWith } from "./form-command.js";
+import { connectTarget, createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening, isPlainSetup, KEY_LEFT_OUT, KEY_WITHOUT_FIELD, LOGIN_TEXT_DROPPED, maskSecretsWith } from "./form-command.js";
+import { connectorById } from "../connectors.js";
 import { joinedLines } from "./joined-lines.js";
 import { switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
 import { QuickHelp } from "./components/QuickHelp.js";
@@ -1039,7 +1040,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     setProcessResources(processResourceSamplerRef.current(workspaceRoot));
     return rows;
   };
-  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const setupOptions = useMemo(() => optionsWithoutRefusedKeys(state.modelOptions, env ?? process.env), [state.modelOptions, env]); const loginMenuUnaskedRef = useRef(false); const keyFieldUnaskedRef = useRef(false); const keyFieldTextRef = useRef(""); const openLoginMenuUnasked = (): void => { loginMenuUnaskedRef.current = true; keyFieldTextRef.current = ""; setAuthOverlayOpen(true); }; const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
+  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const setupOptions = useMemo(() => optionsWithoutRefusedKeys(state.modelOptions, env ?? process.env), [state.modelOptions, env]); const loginMenuUnaskedRef = useRef(false); const keyFieldUnaskedRef = useRef(false); const keyFieldTextRef = useRef(""); const loginTextRef = useRef(""); const openLoginMenuUnasked = (): void => { loginMenuUnaskedRef.current = true; keyFieldTextRef.current = ""; setAuthOverlayOpen(true); }; const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
   const [pendingLogoutConfirm, setPendingLogoutConfirm] = useState<
     | {
         readonly dropGateway: boolean;
@@ -2005,7 +2006,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // Preferred: the controller's LIVE persistent session (stateful commands mutate the real session,
     // output rendered by the controller's own handlers). Fallback: the fresh-session bridge (read-only).
     if (controller.dispatchSlash !== undefined) {
-      controller.dispatchSlash(command);
+      const ended = controller.dispatchSlash(command);
+      if (ended !== undefined) formHold.runsUntil(ended);
       return;
     }
     if (remoteIdentity !== undefined) {
@@ -3815,6 +3817,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     joinedLines.add(added, added);
   };
   const captureOverlayDraft = (text: string): void => keepStrayText(composerDraft.capture, text);
+  /** Text typed at the menu of `/login`, or just before it was there. It may be the key, so it is nowhere else. */
+  const holdLoginText = (text: string): void => { loginTextRef.current += formHold.takeForField() + text; };
+  const eraseLoginText = (): void => { holdLoginText(""); loginTextRef.current = withoutLastCharacter(loginTextRef.current); };
+  /** The key field opens (`forField`): it gets that text when it is one word. Else the text is gone, and the chat says so. */
+  const endLoginText = (forField: boolean): void => {
+    const text = loginTextRef.current.trim();
+    const isKey = forField && /^\S+$/u.test(text);
+    loginTextRef.current = isKey ? text : "";
+    if (text !== "" && !isKey) dispatch({ type: "system", text: LOGIN_TEXT_DROPPED });
+  };
   const appendStrayText = (text: string): void => keepStrayText(composerDraft.append, text); const eraseStrayText = (): void => { if (formHold.active()) formHold.add(undefined, ERASED); else composerDraft.edit(withoutLastCharacter(composerDraft.editable())); };
   const submitWizardCommand = (line: string): void => {
     if (liveSlashAnswer() !== undefined) return;
@@ -4147,7 +4159,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     // TUI-native slash commands drive React state directly; backend slash commands go through the real
     // registry bridge; everything else is a task for the model. Routing is a pure tested function.
-    routeChatSubmit(line, {
+    const handlers: Parameters<typeof routeChatSubmit>[1] = {
       help: () => { dispatch({ type: "localEcho", text: line }); dispatch({ type: "system", text: renderTuiHelp(commandEntries) }); },
       trust: (reset) => { dispatch({ type: "localEcho", text: line }); runTrustCommand(reset); },
       modelPicker: (query) => {
@@ -5529,6 +5541,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         controller.redoEdits(force);
       },
       backendSlash: (command) => {
+        // `/connect <model provider>` has no guide to show: it opens the sign-in menu, as `/login <provider>` does.
+        const target = connectTarget(command);
+        if (target !== undefined && connectorById(target) === undefined && resolveVendorArgument([target]).kind === "vendor") { handlers.login(target); return; }
+        // Without a model provider the first step of a setup is to connect one.
+        if (isPlainSetup(command) && state.status.keylessFallback === true) { handlers.login(); return; }
         // W1-13 — the backend gets the expanded payload; the echo keeps the short token.
         dispatch({ type: "localEcho", text: command });
         // A manual `/compact` rewrites the shared model history and `/fork` switches the live session
@@ -5543,7 +5560,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // W1-13 — run/queue/steer the EXPANDED payload; the echo keeps the short token line.
         sendAsMessage(text, text === line ? full : text);
       }
-    });
+    };
+    routeChatSubmit(line, handlers);
   };
 
   // Keep the rendered prompt busy during the one event-loop turn between Enter and the controller's
@@ -5637,6 +5655,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   formOpenRef.current = () => overlayActive || liveSlashAnswer() !== undefined || modelRegistrySlash.pending();
   const [formHold] = useState(() => createFormInputHold(nextLaterLine));
   const formOpenNow = formOpenRef.current();
+  const loginMenuAskedRef = useRef(false);
+  // In the first setup the menu passes words on to the message, also when the person opened it there.
+  const loginMenuAsked = authOverlayOpen && !loginMenuUnaskedRef.current && !state.onboarding;
+  loginMenuAskedRef.current = loginMenuAsked;
+  // A sign-in that was refused opens no field: the text is for no later one.
+  useEffect(() => { if (!authOverlayOpen && !apiKeyOverlayOpen) loginTextRef.current = ""; }, [authOverlayOpen, apiKeyOverlayOpen]);
   useEffect(() => {
     const [next, ...rest] = laterLinesRef.current;
     if (next === undefined) {
@@ -5649,8 +5673,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       return afterQuietInput(nextLaterLine, () => {
-        if (formHold.readsKey()) { nextLaterLine(); return; } formHold.drawn(formOpenRef.current());
+        if (loginMenuAskedRef.current) holdLoginText(""); // before it is looked at: it is for the key field, whatever it is
+        if (formHold.readsKey() || formHold.goesOn()) { nextLaterLine(); return; } formHold.drawn(formOpenRef.current());
         const held = formHold.end();
+        if (loginMenuAskedRef.current && held.text !== "") { loginTextRef.current += held.text; return; }
+        if (held.noField) { dispatch({ type: "system", text: KEY_WITHOUT_FIELD }); return; }
         if (held.ofKey) for (const again of held.again) again(); else if (!formOpenRef.current()) earlyText.start(held.secondEnter, held.again);
         const lost = held.text !== "" && liveSlashAnswer() !== undefined; // the box is a question's now
         if (held.text !== "" && !lost) { appendStrayText(held.text); earlyText.keptBefore(held.textWaits); }
@@ -6437,14 +6464,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             loginMenuUnaskedRef.current = false;
             setAuthOverlayOpen(false);
             setApiKeyPick(undefined);
+            endLoginText(false);
           }}
           onStrayInput={(text) => keepStrayText(composerDraft.append, text, "key form")}
-          onStrayErase={eraseStrayText}
+          onStrayErase={loginMenuAsked ? eraseLoginText : eraseStrayText}
+          {...(loginMenuAsked ? { onHeldText: holdLoginText } : {})}
           onKeyText={(text) => { keyFieldTextRef.current += text; }}
           onChoose={(method: AuthMethod) => {
             keyFieldUnaskedRef.current = loginMenuUnaskedRef.current;
             loginMenuUnaskedRef.current = false;
             setAuthOverlayOpen(false);
+            endLoginText(method === "apikey");
             // Enforce managed auth policy (forceLoginMethod, allowedLoginMethods, allowedProviders, forceOrgId).
             {
               const loadedManaged = loadManagedSettings(env);
@@ -6752,7 +6782,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           {...(keyFieldUnaskedRef.current && apiKeyPick === undefined
             ? { openedItself: true, takeEarlyText: () => { const text = keyFieldTextRef.current; keyFieldTextRef.current = ""; return text; } }
-            : {})}
+            : { takeEarlyText: () => { const text = loginTextRef.current + formHold.takeForField(); loginTextRef.current = ""; return text; } })}
           {...(apiKeyPick === undefined ? {} : apiKeyPick.source === "retry" ? { startVendor: apiKeyPick.vendor } : { vendor: apiKeyPick.vendor })}
           {...(apiKeyPick?.modelId !== undefined ? { switchTo: apiKeyPick.modelId } : {})}
           onCancel={() => {

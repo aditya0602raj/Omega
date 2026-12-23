@@ -52,7 +52,7 @@ const said = (view: View, text: string): Promise<void> =>
 
 const HALVES = [KEY.slice(0, 12), KEY.slice(12)] as const;
 
-describe.each(["/theme", "/ps", "/model", "/setup"])(
+describe.each(["/theme", "/ps", "/model"])(
   "a terminal that does not mark pastes, %s and text at once behind it",
   (command) => {
     it.each<readonly [string, readonly string[]]>([
@@ -75,7 +75,7 @@ describe.each(["/theme", "/ps", "/model", "/setup"])(
   },
 );
 
-describe.each(["/model", "/setup"])(
+describe.each(["/model"])(
   "a terminal that does not mark pastes, %s and something like a key behind it",
   (command) => {
     it.each<readonly [string, readonly string[]]>([
@@ -174,58 +174,61 @@ describe("a terminal that does not mark pastes, text at once behind a command", 
     },
   );
 
-  describe.each(["/login", "/connect openai"])("%s and a key of which only the first letters came at once", (command) => {
-    it.each([
-      [1, 80],
-      [1, 140],
-      [3, 80],
-      [3, 140],
-      [5, 140],
-      [9, 80],
-      [9, 140],
-    ])("%i letters, the others %i ms apart: none of it is shown or saved", async (first, gap) => {
-      const view = await open();
-      await read(view, [`${command}\r${KEY.slice(0, first)}`]);
-      for (const letter of KEY.slice(first)) {
-        await pause(gap);
-        view.stdin.write(letter);
-      }
-      await pause(1_300);
-      await vi.waitFor(() => expect(screen(view)).toContain(SECRET_COMMAND_WAITS));
-      expect(view.saved.at(-1)?.trimEnd()).toBe(command);
-      const seen = view.frames.join("\n") + view.saved.join("\n");
-      expect(seen).not.toContain(KEY.slice(first, first + 3));
-      expect(view.messages).toEqual([]);
-    });
+  describe.each(["/login", "/connect openai"])(
+    "%s and a key of which only the first letters came at once",
+    (command) => {
+      it.each([
+        [1, 80],
+        [1, 140],
+        [3, 80],
+        [3, 140],
+        [5, 140],
+        [9, 80],
+        [9, 140],
+      ])("%i letters, the others %i ms apart: none of it is shown or saved", async (first, gap) => {
+        const view = await open();
+        await read(view, [`${command}\r${KEY.slice(0, first)}`]);
+        for (const letter of KEY.slice(first)) {
+          await pause(gap);
+          view.stdin.write(letter);
+        }
+        await pause(1_300);
+        await vi.waitFor(() => expect(screen(view)).toContain(SECRET_COMMAND_WAITS));
+        expect(view.saved.at(-1)?.trimEnd()).toBe(command);
+        const seen = view.frames.join("\n") + view.saved.join("\n");
+        expect(seen).not.toContain(KEY.slice(first, first + 3));
+        expect(view.messages).toEqual([]);
+      });
 
-    it("text is taken again once the person changes the command", async () => {
-      const view = await open();
-      await read(view, [`${command}\r${KEY.slice(0, 5)}`]);
-      await vi.waitFor(() => expect(screen(view)).toContain(SECRET_COMMAND_WAITS));
-      await pause(1_300);
-      view.stdin.write("\x15"); // Ctrl-U on the empty line below the command, then on the command
-      await pause(50);
-      view.stdin.write("\x7f");
-      await pause(50);
-      view.stdin.write("\x15");
-      await vi.waitFor(() => expect(view.saved.at(-1)?.trim()).toBe(""));
-      view.stdin.write("hello");
-      await vi.waitFor(() => expect(screen(view)).toContain("› hello"));
-    });
+      it("text is taken again once the person changes the command", async () => {
+        const view = await open();
+        await read(view, [`${command}\r${KEY.slice(0, 5)}`]);
+        await vi.waitFor(() => expect(screen(view)).toContain(SECRET_COMMAND_WAITS));
+        await pause(1_300);
+        view.stdin.write("\x15"); // Ctrl-U on the empty line below the command, then on the command
+        await pause(50);
+        view.stdin.write("\x7f");
+        await pause(50);
+        view.stdin.write("\x15");
+        await vi.waitFor(() => expect(view.saved.at(-1)?.trim()).toBe(""));
+        view.stdin.write("hello");
+        await vi.waitFor(() => expect(screen(view)).toContain("› hello"));
+      });
 
-    it("a sentence that came with the command stays, with what is typed behind it", async () => {
-      const view = await open();
-      await read(view, [`${command}\rkeep the first`]);
-      await said(view, KEPT);
-      for (const letter of " and last") {
-        await pause(80);
-        view.stdin.write(letter);
-      }
-      await vi.waitFor(() =>
-        expect(view.saved.at(-1)?.trimEnd()).toBe(`${command}\nkeep the first and last`),
-      );
-    });
-  });
+      it("a sentence that came with the command stays, with what is typed behind it", async () => {
+        const view = await open();
+        await read(view, [`${command}\rkeep the first`]);
+        await said(view, KEPT);
+        for (const letter of " and last") {
+          await pause(80);
+          view.stdin.write(letter);
+        }
+        await vi.waitFor(() =>
+          expect(view.saved.at(-1)?.trimEnd()).toBe(`${command}\nkeep the first and last`),
+        );
+      });
+    },
+  );
 
   it("a key typed slowly is left out from its first letter, and the chat says so", async () => {
     const view = await open();
@@ -257,7 +260,7 @@ describe("a terminal that does not mark pastes, text at once behind a command", 
 
   it("what is written after the command was cleared has nothing to do with it", async () => {
     const view = await open();
-    await read(view, ["/setup\r", "keep the first\r"]);
+    await read(view, ["/model\r", "keep the first\r"]);
     await said(view, KEPT);
     await read(view, ["\x03", `/theme\ruse ${KEY} for this\r`]);
     await vi.waitFor(() =>
@@ -331,17 +334,23 @@ describe("a terminal that does not mark pastes, a command that asks for a key", 
     },
   );
 
-  it.each(["/login", "/secret DEMO_TOKEN", "/mcp key DEMO_TOKEN", "/provider add openai"])(
-    "%s runs at its own Enter",
-    async (command) => {
-      const view = await open();
-      view.stdin.write(`${command}\r`);
-      await pause(5);
-      view.stdin.write("s");
-      await vi.waitFor(() => expect(screen(view)).not.toContain(`› ${command}`));
-      expect(screen(view)).not.toContain(ENTER_RUNS);
-    },
-  );
+  it.each([
+    "/login",
+    "/secret DEMO_TOKEN",
+    "/mcp key DEMO_TOKEN",
+    "/provider add openai",
+    "/setup",
+    "/connect openai",
+    "/connect github",
+    "/model groq",
+  ])("%s runs at its own Enter", async (command) => {
+    const view = await open();
+    view.stdin.write(`${command}\r`);
+    await pause(5);
+    view.stdin.write("s");
+    await vi.waitFor(() => expect(screen(view)).not.toContain(`› ${command}`));
+    expect(screen(view)).not.toContain(ENTER_RUNS);
+  });
 
   it.each(["/login", "/secret DEMO_TOKEN", "/mcp key DEMO_TOKEN"])(
     "a pasted message with the line %s in it stays whole, but for a key",
@@ -396,11 +405,11 @@ describe("the message box is replaced while the text behind a command is still b
       createElement(Boxes, { screen, onDraft: (text: string) => drafts.push(text) });
     const { stdin, rerender, frames } = boxes.render(box("start"));
     await pause(20);
-    for (const piece of ["/setup\r", ...before]) stdin.write(piece);
+    for (const piece of ["/model\r", ...before]) stdin.write(piece);
     rerender(box("app"));
     await pause(10);
     for (const piece of after) stdin.write(piece);
-    await vi.waitFor(() => expect(drafts.at(-1)).toBe(`/setup\n${left}`));
+    await vi.waitFor(() => expect(drafts.at(-1)).toBe(`/model\n${left}`));
     for (const half of HALVES) expect(frames.join("\n") + drafts.join("\n")).not.toContain(half);
   });
 });

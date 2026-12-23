@@ -2331,7 +2331,7 @@ export const Composer = memo(function Composer({
   /** Put the text into the box, on the first screen when the App has come up. `now`: a key that is not text comes next. */
   const putAfterCut = (now: boolean): void => {
     if (!textAfterCut.active()) { return; }
-    if (!now && (!seesAllKeys() || textAfterCut.readsKey() || (decoder.current.isPasting() && Date.now() - cut.at < PASTE_FLUSH_MS))) { waitAfterCut(); return; }
+    if (!now && (!seesAllKeys() || textAfterCut.readsKey() || (!cut.refused && textAfterCut.goesOn()) || (decoder.current.isPasting() && Date.now() - cut.at < PASTE_FLUSH_MS))) { waitAfterCut(); return; }
     stopCutWait.current();
     if (decoder.current.isPasting()) {
       textAfterCut.add(undefined, typedIn(decoder.current.flush(), ""));

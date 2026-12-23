@@ -86,6 +86,7 @@ describe("a key that comes right after a command", () => {
     async (command, gap) => {
       for (const typed of [KEY, "correcthorsebattery"]) {
         if (typed !== KEY && gap > 40) continue; // the form is there, and takes it
+        if (typed !== KEY && command === "/model anthropic") continue; // it has a key, so no form comes
         newTerminal();
         const { stdin, messages, saved, frames, unmount } = await open();
         stdin.write(`${command}\r`);
@@ -129,12 +130,11 @@ describe("a key that comes right after a command", () => {
   );
 
   it.each([
-    ["/setup", 0, 150, 0],
-    ["/setup", 300, 90, 0],
-    ["/login", 0, 150, 1],
+    ["/setup", 0, 150],
+    ["/setup", 300, 90],
   ])(
     "%s, then after %d ms a word and a key, one letter every %d ms: no box has the key",
-    async (command, wait, gap, card) => {
+    async (command, wait, gap) => {
       const { stdin, messages, saved, frames } = await open();
       stdin.write(MARKS_PASTES);
       stdin.write(`${command}\r`);
@@ -146,7 +146,6 @@ describe("a key that comes right after a command", () => {
       await vi.waitFor(() =>
         expect(frames.join("\n").replace(/\s+/gu, " ")).toContain(KEY_LEFT_OUT.slice(0, 40)),
       );
-      if (card === 1) stdin.write("\x1b");
       await pause(300);
       expect(messages).toEqual([]);
       expect(saved.at(-1)?.trim()).toBe("my");
@@ -207,7 +206,10 @@ describe("a key that comes right after a command", () => {
     stdin.write(MARKS_PASTES);
     stdin.write("/setup\r");
     await pause(1_000);
-    stdin.write(KEY);
+    for (const letter of KEY) {
+      stdin.write(letter);
+      await pause(5);
+    }
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain(KEY));
   });
 });

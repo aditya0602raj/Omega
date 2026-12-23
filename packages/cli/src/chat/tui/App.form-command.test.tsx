@@ -1,5 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { EARLY_TEXT_KEPT, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, SECRET_COMMAND_WAITS } from "./form-command.js";
+import {
+  EARLY_TEXT_KEPT,
+  FORM_TEXT_DROPPED,
+  FORM_TEXT_KEPT,
+  SECRET_COMMAND_WAITS,
+} from "./form-command.js";
 import {
   cleanup,
   KEY,
@@ -148,15 +153,12 @@ describe("text that comes together with a command", () => {
     await vi.waitFor(() => expect(messages).toEqual(["a message"]));
   });
 
-  it.each([
-    ["/trust", 1],
-    ["/login", 2],
-  ])(
-    "%s: what is typed before its card and at it is one message, %d Enter sends it",
-    async (command, enters) => {
+  it.each(["/trust"])(
+    "%s: what is typed before its card and at it is one message",
+    async (command) => {
       for (const gap of [60, 150]) {
         newTerminal();
-        const { stdin, messages, frames, unmount } = await open({ trust: command === "/trust" });
+        const { stdin, messages, frames, unmount } = await open({ trust: true });
         stdin.write(MARKS_PASTES);
         stdin.write(`${command}\r`);
         for (const key of "do not, wait") {
@@ -168,11 +170,6 @@ describe("text that comes together with a command", () => {
         expect(messages).toEqual([]);
         stdin.write("\x1b");
         await pause(300);
-        for (let i = 1; i < enters; i += 1) {
-          stdin.write("\r");
-          await pause(150);
-          expect(messages).toEqual([]);
-        }
         stdin.write("\r");
         await vi.waitFor(() => expect(messages).toEqual(["do not, wait"]));
         unmount();
