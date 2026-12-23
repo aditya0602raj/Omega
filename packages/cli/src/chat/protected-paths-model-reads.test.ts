@@ -150,10 +150,7 @@ describe("chat's search tools and protected paths", () => {
     expect(mention.input).not.toContain("MARK");
     added.push("pkg/.ssh");
     // The other names are still skipped, not only filtered from the results.
-    expect((await sandbox.searchProtection("."))!.excludedNames).toEqual([
-      ".git",
-      ".omega",
-    ]);
+    expect((await sandbox.searchProtection("."))!.excludedNames).toEqual([".git"]);
     expect(Buffer.from(await sandbox.readFileBytes("pkg/.ssh/b.txt")).toString()).toBe("MARK b\n");
     expect(await shown("pkg/.ssh")).toEqual(["pkg/.ssh/b.txt:1:MARK b"]);
     expect(await shown()).toEqual(
@@ -171,7 +168,7 @@ describe("chat's search tools and protected paths", () => {
     const root = workspace({
       ...FILES,
       ".omega/state.json": "MARK state\n",
-      "pkg/.omega/state.json": "MARK state\n",
+      "pkg/.omega/state.json": "MARK package\n",
       "pkg/.env": "MARK nested\n",
       "pkg/.env.local": "MARK local\n",
     });
@@ -180,6 +177,7 @@ describe("chat's search tools and protected paths", () => {
     expect(String(found["matches"])).toContain("./.env:1:MARK env");
     expect(String(found["matches"])).toContain("./pkg/.env:1:MARK nested");
     expect(String(found["matches"])).toContain("./pkg/.env.local:1:MARK local");
+    expect(String(found["matches"])).toContain("./pkg/.omega/state.json:1:MARK package");
     expect(String(found["matches"])).not.toContain("MARK state");
     expect(found["protectedPathsSkipped"]).toEqual([".omega"]);
   });
