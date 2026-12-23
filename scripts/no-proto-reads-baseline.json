@@ -10712,14 +10712,6 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "runMcpCommand",
-      "category": "proto-read",
-      "field": "url",
-      "site": "shown.url",
-      "inventory": null
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
       "fn": "readServers.<anonymous>",
       "category": "proto-read",
       "field": "url",
