@@ -5166,7 +5166,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           <Box flexDirection="column" marginTop={1} marginBottom={1}>
             <Box borderStyle="round" borderColor={theme.highlight} paddingX={1} flexDirection="column" backgroundColor={theme.panel}>
               {env?.OMEGA_SOCIETY_TREE === "nested"
-                ? <SocietyTreePanel theme={theme} tree={state.societyTree} />
+                ? <SocietyTreePanel theme={theme} tree={state.societyTree} maxRows={streamingBodyLineBudget} />
                 : <SocietyActivityPanel theme={theme} tree={state.societyTree} frames={spinnerFrames} motion={motionLevel} maxRows={streamingBodyLineBudget} />}
             </Box>
           </Box>

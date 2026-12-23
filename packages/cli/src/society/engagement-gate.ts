@@ -99,8 +99,8 @@ const STRUCTURAL_MIN_WORDS = 12;
  *      an explicit in-text request ("use the team", "fan this out") is the escape hatch, so the floor is a
  *      default and never a trap.
  *   2. WIDTH SCALES WITH COMPLEXITY — above the floor, agent count is a function of how much independent
- *      work the request actually contains (tier 1 → 2-3, tier 2 → 4-6, tier 3 → 8-12), replacing the flat
- *      DEFAULT_MAX_MEMBERS = 6 ceiling as the binding constraint.
+ *      work the request actually contains (tier 1 → 2 or more, tier 2 → 4, tier 3 → 8, and one per listed
+ *      item when the request lists more). It is an estimate, not a limit: the plan's own parts decide.
  *
  * Every plan carries a `reason` so the decision is INSPECTABLE: the surface prints why it did or did not
  * fan out, instead of silently doing either. Still pure and model-call-free.
@@ -148,16 +148,12 @@ const WORK_VERBS = [
   "remember", "recall", "forget",
 ];
 
-/** Bounds for each tier: [min, max] members. Complexity picks the tier; enumeration picks within it. */
-const TIER_MEMBER_BOUNDS: Readonly<Record<Exclude<SocietyFanOutTier, 0>, readonly [number, number]>> = {
-  1: [2, 3],
-  2: [4, 6],
-  3: [8, 12],
+/** The fewest members each tier is worth. Complexity picks the tier; a longer list in the request raises the number. */
+const TIER_MEMBERS: Readonly<Record<Exclude<SocietyFanOutTier, 0>, number>> = {
+  1: 2,
+  2: 4,
+  3: 8,
 };
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
 
 /**
  * How many INDEPENDENT units the text names, counted lexically: bullet/numbered list items, and explicit
@@ -321,8 +317,8 @@ export function societyFanOutPlan(signals: SocietyEngagementSignals): SocietyFan
   if (units >= 6) { score += 1; }
 
   const tier: Exclude<SocietyFanOutTier, 0> = score >= 5 ? 3 : score >= 3 ? 2 : 1;
-  const [minMembers, maxMembers] = TIER_MEMBER_BOUNDS[tier];
-  const members = clamp(units > 1 ? units : minMembers, minMembers, maxMembers);
+  // An estimate the planner is given; the parts it finds decide how many members work.
+  const members = Math.max(TIER_MEMBERS[tier], units);
   const route: SocietyRoute = signals.memberCopies === true && requestsWorkspaceChange(signals.requestText ?? text) ? "fixed" : hasElasticSignal || units > 1 ? "elastic" : (base.route === "fast" ? "fixed" : base.route);
   const why = !base.engage
     ? (forced ? "you asked for the team" : "you asked for the society")
@@ -334,7 +330,7 @@ export function societyFanOutPlan(signals: SocietyEngagementSignals): SocietyFan
     tier,
     floored: false,
     forced,
-    reason: `${why} → tier ${tier}, ${members} agent${members === 1 ? "" : "s"}`,
+    reason: `${why} → tier ${tier}, about ${members} agents`,
   };
 }
 

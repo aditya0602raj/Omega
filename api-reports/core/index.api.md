@@ -90357,7 +90357,7 @@ export const SOCIETY_CAPABILITY_MAX_TESTS = 8;
 // @public
 export const SOCIETY_CAPABILITY_NAME_PATTERN: RegExp;
 
-// @public (undocumented)
+// @public
 export const SOCIETY_CHILD_HANDOFF_MAX_CHARS = 12000;
 
 // @public

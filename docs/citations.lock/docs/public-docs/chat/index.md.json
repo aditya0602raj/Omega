@@ -21,7 +21,7 @@
       "packages/cli/src/chat/background-worktrees.ts:124-148": [{ "text": "let startPoint = input.base?.commit ?? \"HEAD\";", "sha": "4bad03e0c419" }],
       "packages/cli/src/chat/config.ts:883-936": [{ "text": "}", "sha": "c4bd320a171c" }],
       "packages/cli/src/chat/deferred-tools-provider.ts:146-217": [{ "text": "* - a tool the conversation already called or received a result from (Responses-style providers", "sha": "44363ebc2df6" }],
-      "packages/cli/src/chat/delegate-society-wiring.ts:270-287": [{ "text": "return createDelegateSocietyTool({", "sha": "f2deca8e5dcd" }],
+      "packages/cli/src/chat/delegate-society-wiring.ts:270-287": [{ "text": "return createDelegateSocietyTool({", "sha": "c56771dc8dd0" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:342-359": [{ "text": "const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0;", "sha": "56e743ed89e2" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:370-371": [{ "text": "const engineTool = buildEngineTool(options, {", "sha": "b15bec941077" }],
       "packages/cli/src/chat/forge-sandbox.ts:22-74": [{ "text": "export const CHAT_FORGE_IN_PROCESS_FLAG = \"--forge-tools-in-process\";", "sha": "67ed3ac6ffb7" }],

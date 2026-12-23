@@ -269,7 +269,7 @@ function buildEngineTool(
 ): ToolDefinition {
   return createDelegateSocietyTool({
     workerProvider: options.provider,
-    emergenceProvider: options.emergenceProvider ?? options.provider,
+    ...(options.emergenceProvider !== undefined ? { emergenceProvider: options.emergenceProvider } : {}), // unset: each role takes the member made for it; asking a model cost a call per role and member
     decompositionProvider: options.decompositionProvider ?? options.provider,
     defaultDepth: 2,
     assignmentPolicy: "contract-net",
@@ -280,10 +280,10 @@ function buildEngineTool(
     askMember: true,
     maxPeerRounds: 0,
     mesh: { enabled: true },
-    maxConcurrentSubtasks: resolveDelegateSocietyMaxConcurrentSubtasks(),
+    maxConcurrentSubtasks: resolveDelegateSocietyMaxConcurrentSubtasks(), ...NO_MEMBER_LIMITS,
     // Core's default: above width 1 a planner's chain needs its reason, or the fallback lanes run (the answer's diagnostics say why).
     ...(options.requireChainReason !== undefined ? { requireChainReason: options.requireChainReason } : {}),
-    ...(options.termination !== undefined ? { termination: options.termination } : {}),
+    termination: { ...NO_RUN_LIMITS, ...options.termination },
     ...(options.clock !== undefined ? { clock: options.clock } : {}),
     ...(options.idGen !== undefined ? { idGen: options.idGen } : {}),
     ...extra,
@@ -419,18 +419,38 @@ const delegationLevel = new AsyncLocalStorage<number>();
  * A delegation whose members may delegate in turn (`nestingDepth`) runs on one run-wide member limit, the chat's
  * delegate width: started at the chat's own turn, it takes a turn of a new limiter, which its society inherits (giving
  * the turn back while its members work), so every society nested under it shares that width. A delegation started by a
- * member already runs inside that limit. Without nesting, each society keeps its own width, as before.
+ * member already runs inside that limit. Without nesting, and with no width set (`OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`),
+ * the teams of one delegation share four times the width: four teams have a width each, and more teams take turns.
  */
 function nestedDelegationRun<T>(
   binding: DelegateSocietyMemberBinding | undefined,
   level: number,
   run: () => T | Promise<T>,
 ): T | Promise<T> {
-  if (binding?.nestingDepth === undefined || level > 0) return run();
-  return createSocietyRunLimiter(resolveDelegateSocietyMaxConcurrentSubtasks()).run(async () => run());
+  if (level > 0) return run();
+  const width = resolveDelegateSocietyMaxConcurrentSubtasks();
+  const shared = binding?.nestingDepth !== undefined || (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim() !== "";
+  return createSocietyRunLimiter(shared ? width : 4 * width).run(async () => run());
 }
 
 // Imports for the run-wide member limit, here so the lines above do not move.
-import { createSocietyRunLimiter } from "@omega/core";
+import { createSocietyRunLimiter, OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV } from "@omega/core";
+
+/**
+ * A delegation in chat has no limit on roles, members, lanes or depth: how many work at once
+ * (`OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`), the time limit and the budgets bound it.
+ */
+const NO_MEMBER_LIMITS = {
+  maxDepth: Number.POSITIVE_INFINITY,
+  maxRoles: Number.POSITIVE_INFINITY,
+  maxAgents: Number.POSITIVE_INFINITY,
+  admissionMaxChildren: Number.POSITIVE_INFINITY,
+} as const;
+/** With no limit on members there is none on their subtask runs, rounds and messages either. */
+const NO_RUN_LIMITS = {
+  maxSubtaskRuns: Number.MAX_SAFE_INTEGER,
+  maxRounds: Number.MAX_SAFE_INTEGER,
+  maxMessages: Number.MAX_SAFE_INTEGER,
+} as const;
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withSocietyModelRetry } from "../society/society-model-retry.js";

@@ -47,7 +47,7 @@ function planningModel() {
       const usage = { inputTokens: 10, outputTokens: 5, totalTokens: 15 };
       if (prompt.includes(DECOMPOSE_PROMPT)) {
         // A planner that follows its instructions: three lanes when held to a primary and two corroborators.
-        if (prompt.includes("at most two narrowly scoped corroborators"))
+        if (prompt.includes("narrowly scoped, and none that duplicates"))
           return { content: JSON.stringify(["review all files", "corroborate", "check"]), usage };
         return {
           content: JSON.stringify({

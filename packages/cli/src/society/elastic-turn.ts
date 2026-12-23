@@ -51,7 +51,7 @@ export interface ElasticChatTurnInput {
   /** Mutable live fold for throttled consumers; call `snapshot()` only when an update is forwarded. */
   readonly onTreeModel?: (fold: SocietyTreeFold) => void;
   readonly onEvent?: (event: SocietyEvent) => void;
-  /** Most members (default 8, the elastic engine's own); `Infinity` sets no limit. Units past it are shared out among these members, never dropped. */
+  /** Most members (default: no limit). Units past it are shared out among these members, never dropped. */
   readonly maxMembers?: number;
   /**
    * Minimum number of genuinely independent lanes once a caller has already earned the elastic
@@ -106,8 +106,8 @@ export interface ElasticMemberRunnerResult {
 export type ElasticMemberRunner = (input: ElasticMemberRunnerInput) => Promise<string | ElasticMemberRunnerResult>;
 
 const ROOT_ID = "elastic-root";
-/** Membership width default — matches the core elastic engine's own default (8). */
-const DEFAULT_MAX_MEMBERS = 8;
+/** No member limit unless the caller sets one: the width, the time limit and the budgets bound a turn. */
+const DEFAULT_MAX_MEMBERS = Number.POSITIVE_INFINITY;
 /** Redundant whole-task solving is a verification primitive, not unbounded vote amplification. */
 export const MAX_MINIMUM_INDEPENDENT_MEMBERS = 3;
 
@@ -212,7 +212,7 @@ async function decompose(
   history: ElasticChatTurnInput["history"],
   priorKnowledge: string | undefined,
   cap: number,
-  signal: AbortSignal, splitByParts = false, plan: { why?: string | undefined } = {},
+  signal: AbortSignal, splitByParts = false, plan: { why?: string | undefined; expected?: number | undefined } = {},
 ): Promise<readonly ParallelUnit[]> {
   try {
     const out = await runAgent(
@@ -223,11 +223,11 @@ async function decompose(
           "You split a request into INDEPENDENT sub-tasks that can be worked on in PARALLEL without depending on " +
           "each other's results. For evidence-heavy research, the FIRST sub-task must be one primary executor that " +
           "owns the complete answer contract from acquisition through deterministic computation and final candidate; " +
-          "never spend a lane on planning alone. Add at most two narrowly scoped corroborators that do not duplicate " +
+          "never spend a lane on planning alone. Add corroborators only where they help, narrowly scoped, and none that duplicates " +
           "the executor's collection or stateful browser work. Prefer one bounded batch operation over one request per " +
           "collection item. Return ONLY a JSON array of short sub-task strings (no prose). If the request is simple or " +
           "inherently sequential, return a single-element array." +
-          (Number.isFinite(cap) ? ` Never return more than ${cap} elements.` : ""),
+          (Number.isFinite(cap) ? ` Never return more than ${cap} elements.` : plan.expected !== undefined && plan.expected > 1 ? ` About ${plan.expected} elements fit a request like this one; return more when it has more independent parts, fewer when it has fewer.` : ""),
         model: provider.id,
         tools: [],
       },
@@ -462,7 +462,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   let lastRoundFailedUnits: Array<{ readonly id: string; readonly error: string }> = [];
   // Units of the current plan to run again: set only when some of the plan's units completed and others failed.
   let pendingFailedUnits: ParallelUnit[] = [];
-  const deadlineMs = bound.deadlineAt; const planNote: { why?: string | undefined } = {}; const concerns = { unable: new Map<string, string>(), refused: new Map<string, string>() }; const memberIds = new Map<string, string>(); // per plan: members that could not act, and units the provider refused; per run: each seat's member
+  const deadlineMs = bound.deadlineAt; const planNote: { why?: string | undefined; expected?: number | undefined } = { expected: input.expectedMembers }; const concerns = { unable: new Map<string, string>(), refused: new Map<string, string>() }; const memberIds = new Map<string, string>(); // per plan: members that could not act, and units the provider refused; per run: each seat's member
   const result = await runElasticSociety({
     decomposeParallel: async (_feedback, round) => {
       checkAdmission("decompose");
@@ -850,3 +850,9 @@ interface ElasticExecutionEvidence {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withSocietyModelRetry } from "./society-model-retry.js";
 import { societyUnfinishedNote, type SocietyUnfinishedPart } from "./unfinished-parts.js";
+
+/** `expectedMembers`, merged into the `ElasticChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
+export interface ElasticChatTurnInput {
+  /** About how many members the request looks worth, told to the planner as a guide; the parts it finds decide. */
+  readonly expectedMembers?: number;
+}
