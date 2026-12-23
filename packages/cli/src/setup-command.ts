@@ -360,7 +360,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       if (vendorToKey === undefined && looksLikePastedCredential(chosenRaw)) {
         writeOut(io, "That looks like an API key — choose a provider name first (the next prompt hides your key).\n");
         if (askAgain(2)) continue;
-        return 2;
+        return exitFor("usage", 2);
       }
       const makeDefault = args.includes("--default") || args.includes("--set-default");
       if (vendorToKey === undefined && detectedReusables.length > 0 && /^(?:reuse|y|yes)$/iu.test(chosenRaw)) {
