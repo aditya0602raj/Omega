@@ -5,11 +5,12 @@ import { modelRowsForVendor, isCustomModelEntry } from "../model-catalog.js";
 import { parseMouseEvent } from "../mouse.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
-import { asConsentKey } from "../terminal-input-guard.js";
+import { asAnswerKey } from "../terminal-input-guard.js";
 import { assessModelSwitchCost, type ModelSwitchCostAssessment } from "../model-switch-action.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
 
 import { textRowCount } from "../live-viewport.js";
+import { usePromptClock } from "./use-shown-ms.js";
 import { modelPickerDetail, modelPickerRowBudget, modelPickerWindow } from "./model-picker-window.js";
 
 interface PickerKey {
@@ -225,7 +226,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   const [vendorForModels, setVendorForModels] = useState<TuiModelOption | undefined>(undefined);
   const [modelSel, setModelSel] = useState(0);
   const [confirm, setConfirm] = useState<ExpensiveConfirm | undefined>(undefined);
-  const confirmShownAtRef = useRef(Date.now());
+  const clock = usePromptClock(confirm === undefined ? undefined : `expensive ${confirm.modelId}`);
   // `/` opens a type-to-filter over the active list (undefined = not filtering), so a large catalog stays
   // reachable without scrolling through all of it. The same state is reused at both picker levels.
   const [modelFilter, setModelFilter] = useState<string | undefined>(undefined);
@@ -305,7 +306,6 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       rates: modelRates
     });
     if (assessment.expensive) {
-      confirmShownAtRef.current = Date.now();
       setConfirm({ modelId, assessment });
       return;
     }
@@ -356,11 +356,12 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       // Expensive-pick confirm: Enter is explicit; one-key shortcuts wait for the card to settle so a
       // key that arrived with the picker cannot switch models accidentally.
       const armed = consentShortcutsArmed({
-        shownMs: Date.now() - confirmShownAtRef.current,
+        shownMs: clock.shownMs(),
         strayText: false,
-        arrivalBarrier: false
+        arrivalBarrier: false,
+        keyHeld: clock.keyHeld()
       });
-      const action = expensiveConfirmAction(ch, asConsentKey(key), armed, confirm.assessment.cheaper !== undefined);
+      const action = expensiveConfirmAction(ch, asAnswerKey(key, ch), armed, confirm.assessment.cheaper !== undefined);
       if (action === "cancel") { setConfirm(undefined); return; }
       if (action === "accept") {
         onSelectModel?.(vendorForModels.vendor, confirm.modelId);

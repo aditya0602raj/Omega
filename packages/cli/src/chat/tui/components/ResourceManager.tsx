@@ -4,6 +4,9 @@ import type { WithTheme } from "../types.js";
 import { truncateText } from "../../utils.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 import { ownField } from "../../../own-fields.js";
+import { consentEnterWait } from "../consent-gesture.js";
+import { asAnswerKey } from "../terminal-input-guard.js";
+import { usePromptClock } from "./use-shown-ms.js";
 
 /** The shared manager's five durable resource surfaces. */
 export type ResourceManagerTabId = "agents" | "skills" | "memory" | "schedules" | "sessions";
@@ -166,6 +169,7 @@ export function ResourceManager({
   const above = start;
   const below = Math.max(0, filtered.length - start - visible.length);
 
+  const clock = usePromptClock(confirmId === undefined ? undefined : `delete ${confirmId}`);
   useInput((input, key) => {
     const currentTabIndex = live.current.tabIndex;
     const currentTab = tabs[currentTabIndex];
@@ -192,9 +196,17 @@ export function ResourceManager({
     // any other key disarms it without acting.
     const armed = live.current.confirmId;
     if (armed !== undefined) {
+      const answer = asAnswerKey(key, input);
+      const enter = answer.return && !answer.meta;
+      // Too early or a held Enter (consent rule 10): the question stays, and the next Enter answers it.
+      if (
+        enter &&
+        consentEnterWait({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld() }) !== undefined
+      )
+        return;
       sync({ confirmId: undefined });
       const item = currentTab.items.find((candidate) => candidate.id === armed);
-      if (key.return && item !== undefined) onAction(currentTab.id, item, "delete");
+      if (enter && item !== undefined) onAction(currentTab.id, item, "delete");
       return;
     }
 

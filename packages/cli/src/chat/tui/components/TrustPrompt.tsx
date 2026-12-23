@@ -9,13 +9,16 @@ import { describeDirectoryTrustNow, trustResolutionAllowsRelaxations } from "../
 import { directoryTrustPreview } from "../../directory-trust-preview.js";
 import {
   CONSENT_DISARM_NOTICE,
+  CONSENT_SHORTCUT_ARM_MS,
+  type ConsentEnterWait,
   type ConsentKey,
+  consentEnterWait,
   consentGesture,
   consentShortcutsArmed,
   safeDefaultIndex
 } from "../consent-gesture.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
-import { useShownMs } from "./use-shown-ms.js";
+import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
 
 /**
  * W3-05 — the directory trust card: shown the first time the full-screen chat opens in a directory, and again on
@@ -194,13 +197,15 @@ export function trustSafeIndex(): number {
  *   MUST track this in a ref, not React state — see {@link consentGesture}.
  * @param rememberArmed whether Space may flip "remember" now: the card has been on screen for
  *   `CONSENT_SHORTCUT_ARM_MS` (600 ms, consent rule 9) and nothing typed or pasted has reached it since it appeared.
+ * @param enterWait why an Enter may not trust this directory yet (consent rule 10); "run reduced" never waits.
  */
 export function trustPromptAction(
   ch: string,
   key: ConsentKey,
   sel: number,
   typed = false,
-  rememberArmed = false
+  rememberArmed = false,
+  enterWait?: ConsentEnterWait
 ): TrustPromptAction {
   if (ch === " " && key.escape !== true && key.return !== true && key.meta !== true && !typed && rememberArmed) {
     return { kind: "toggleRemember" };
@@ -215,7 +220,9 @@ export function trustPromptAction(
     case "cancel":
       return { kind: "later" };
     case "commit":
-      return { kind: "decide", decision: gesture.option };
+      return gesture.option !== SAFE_TRUST_DECISION && enterWait !== undefined
+        ? { kind: "refuse", reason: TRUST_ENTER_WAITS[enterWait] }
+        : { kind: "decide", decision: gesture.option };
     case "move":
       return { kind: "move", delta: gesture.delta };
     case "disarm":
@@ -251,6 +258,13 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
 export const TRUST_TYPING_PAUSED = "Enter is paused; your typing is kept for your next message";
 /** The same line at 60 columns or fewer; it fits the 40-column short card on one row. */
 export const TRUST_TYPING_PAUSED_COMPACT = "Enter paused; text kept for next message";
+/** An Enter on "trust this directory" that came before the card could be read. Fits the 40-column short card on one row. */
+export const TRUST_ENTER_EARLY = "too soon: wait, then press Enter again";
+/** The same for an Enter that was held down since before that. */
+export const TRUST_ENTER_HELD = "let go, wait, then press Enter again";
+/** The same for a choice that was made before the card could be read. */
+export const TRUST_CHOSEN_EARLY = "chosen too early: press Enter again";
+const TRUST_ENTER_WAITS: Readonly<Record<ConsentEnterWait, string>> = { opened: TRUST_ENTER_EARLY, held: TRUST_ENTER_HELD, early: TRUST_CHOSEN_EARLY };
 /** Letters that follow a `p` this soon make it the start of a sentence ("please ..."), not the preview key. */
 export const PREVIEW_KEY_PROSE_MS = 1_000;
 /** A Space right after a `p` may be text, so it never saves "trust this directory": the person presses it again. */
@@ -306,7 +320,9 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     onKeyState?.(typedRef.current ? "paused" : "unlocked");
   };
 
-  useInput((input, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
+  /** What an Enter would answer now. */
+  const answer = (): string => trustAnswer(selRef.current, rememberRef.current);
+  useInput((input, inkKey) => { const key = asAnswerKey(inkKey, input); // a split Esc's held key stays Alt+key: it never decides
     if (decisionPending.current) {
       return;
     }
@@ -337,10 +353,13 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       markStray();
     }
     // Consent rule 9's arming, shared with the approval card's digit shortcuts: a cue that saves needs the same.
-    const armed = consentShortcutsArmed({ shownMs: shownMs(), strayText: strayRef.current, arrivalBarrier: false });
-    const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, armed);
+    const arm = { shownMs: clock.shownMs(), strayText: strayRef.current, arrivalBarrier: false, keyHeld: clock.keyHeld(),
+      choseEarly: answer() !== trustAnswer(trustDefaultIndex(opensOn), false) && !clock.chose(answer()) };
+    const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, consentShortcutsArmed(arm), consentEnterWait(arm));
     if (action.kind === "decide") {
       if (action.decision === "trusted" && (!shownInThisSize() || refusedRef.current)) return; // the card says why, or is being drawn again
+      // Trust, and any answer that is saved, is only what was on the screen: this choice with this Remember.
+      if ((action.decision === "trusted" || rememberRef.current) && answerOnScreen() !== answer()) return;
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });
     } else if (action.kind === "preview") {
       setPreview((open) => (open === undefined ? directoryTrustPreview(ceremony.directory) : undefined));
@@ -360,6 +379,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       rememberUnsureRef.current = unsure && rememberRef.current;
       setRemember(rememberRef.current);
       setRefusal(undefined);
+      clock.choose(answer());
     } else if (action.kind === "disarm") {
       // T4b · rule 6 — spend this key on handing the keyboard back; the highlight does NOT move.
       typedRef.current = false; pastingRef.current = false; onKeyState?.("unlocked");
@@ -370,7 +390,14 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       setTypedHint(false);
       setRefusal(undefined);
       const next = Math.min(Math.max(0, selRef.current + action.delta), TRUST_OPTIONS.length - 1);
-      if (TRUST_OPTIONS[next] === "trusted" && refusedRef.current) return;
+      if (TRUST_OPTIONS[next] === "trusted" && refusedRef.current) {
+        // The person wanted trust: the choice that is left is not saved for the next time.
+        rememberRef.current = false;
+        rememberUnsureRef.current = false;
+        setRemember(false);
+        setTakenBack(size); // Remember may have had the row that trust needs: say why trust was not chosen
+        return;
+      }
       selRef.current = next;
       setSel(next);
       if (rememberUnsureRef.current && TRUST_OPTIONS[next] === "trusted") {
@@ -379,6 +406,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         setRemember(false);
         setRefusal(TRUST_REMEMBER_UNSURE);
       }
+      clock.choose(answer());
     } else if (action.kind === "text") {
       // Hand back what the user SAID, not what the terminal wrapped it in: a chunk of nothing but paste markers or
       // escape bytes is not typing, so it is never kept and never pauses Enter.
@@ -399,6 +427,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       onStrayInput?.(heldText + spoken);
     } else if (action.kind === "refuse") {
       setRefusal(typedRef.current ? TRUST_TYPING_PAUSED : action.reason);
+      if (key.return === true && !typedRef.current) clock.choose(answer(), true);
     }
   });
 
@@ -478,28 +507,20 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       : `The first ↑, ↓ or tab only unlocks it, then choose · ${escWord}`)
     : trustHintLine(!refused && choiceHint.length + escWord.length + 3 <= (width ?? Number.POSITIVE_INFINITY) - 4 ? choiceHint : actionHint, escWord, width !== undefined ? width - 4 : undefined);
   // Consent rule 9: the clock starts again when the folder is drawn in other rows.
-  const shownMs = useShownMs(`trust ${pathRows} ${reasonRows}`, now);
+  const clock = usePromptClock(`trust ${pathRows} ${reasonRows}`, now);
+  usePaintAtOnce(JSON.stringify([sel, typedHint, remember, locked, refusal, small, refused]));
+  const answerOnScreen = usePaintAtOnce(trustAnswer(sel, remember));
   const { stdout } = useStdout();
   /** What the last layout drew, and in which size: the only providers an answer may cover. */
   const drawnRef = useRef<{ readonly providers: readonly ProjectProviderEntry[]; readonly columns: number | undefined; readonly rows: number | undefined }>({ providers: [], columns: stdout?.columns, rows: stdout?.rows });
-  const resizedRef = useRef(false);
-  useEffect(() => {
-    const resized = (): void => { resizedRef.current = true; };
-    stdout?.on("resize", resized);
-    return () => { stdout?.off("resize", resized); };
-  }, [stdout]);
-  /**
-   * Whether the card may be answered with trust in the window's present size: after a resize, only once the frame of
-   * the new size has been written for {@link RESIZE_PAINTED_MS}.
-   */
+  /** Whether the card has been readable for long enough in the window's present size to be answered with trust. */
   function shownInThisSize(): boolean {
-    return shownMs() >= (resizedRef.current ? RESIZE_PAINTED_MS : 0);
+    return clock.shownMs() >= CONSENT_SHORTCUT_ARM_MS;
   }
   useLayoutEffect(() => {
     const nextAbove = rowsAbove(room.card.current);
     const again = room.measure() || nextAbove !== above; // drawn again at once with the rows just measured
     if (nextAbove !== above) setAbove(nextAbove);
-    if (stdout?.columns !== drawnRef.current.columns || stdout?.rows !== drawnRef.current.rows) resizedRef.current = true;
     drawnRef.current = { providers: again ? [] : drawnProviders, columns: stdout?.columns, rows: stdout?.rows };
     refusedRef.current = again || refused;
     if (again || !refused || TRUST_OPTIONS[selRef.current] !== "trusted") return;
@@ -519,6 +540,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const directory = folder ?? DOES_NOT_FIT;
   const tooSmallText = refused || takenBack === size
     ? [...(preview !== undefined ? [`${TRUST_REFUSED_SMALL} or close the preview`] : []), ...TRUST_REFUSED_SMALL_ROWS].find((line) => line.length <= across) ?? "Too small"
+    : short && shortRows.notice === 0 && notice !== undefined ? notice // no row of its own, and it says why a key did nothing
     : compact ? TRUST_TOO_SMALL_COMPACT : TRUST_TOO_SMALL;
   const smallNotice = <Box ref={room.part(0)}>{small ? <Text color={theme.warn} bold>{cardLine(tooSmallText, inner)}</Text> : null}</Box>;
 
@@ -683,6 +705,11 @@ function shortCardRows(
   return { short: share.short, path: path + morePath + restOfPath, title, risk: risk + moreRisk, notice, reason: wider + scope, remember, warning, keys };
 }
 
+/** What an Enter would answer: the highlighted choice, and whether it is remembered. */
+function trustAnswer(sel: number, remember: boolean): string {
+  return `${TRUST_OPTIONS[sel]} ${remember}`;
+}
+
 /** An outside name or path on this card: printable (`printableName`), and a space or a blank no terminal shows as one is a code too. */
 function cardName(text: string): string {
   return printableName(drawnApprovalText(printableLine(maskForDisplay(text))));
@@ -711,8 +738,6 @@ const TRUST_REFUSED_SMALL_ROWS = [TRUST_REFUSED_SMALL, "Too small: enlarge it", 
 const DOES_NOT_FIT = "… (does not fit)";
 /** The most rows the folder's path takes, however long it is. */
 const TRUST_PATH_ROWS = 8;
-/** After a resize the card must have been on the screen for this long before it can be answered with trust. */
-const RESIZE_PAINTED_MS = 250;
 /** The answer does not cover a provider that the window cannot show: the card says so. */
 export const TRUST_TOO_SMALL = "Window too small to show every provider: one not shown is not approved";
 /** The same at 60 columns or fewer. */
@@ -796,7 +821,7 @@ export function trustCardFooterKeysForWidth(
   if (short.length <= columns) return short;
   return `Enter confirm · ↑/↓/tab · ${remember}${esc}`;
 }
-import { asConsentKey } from "../terminal-input-guard.js";
+import { asAnswerKey } from "../terminal-input-guard.js";
 import { folderInRows, outsideRows, printableName, textInRows, wrapOutside } from "../../../consent-text.js";
 import { maskForDisplay } from "../../../display-cut.js";
 import { printableLine } from "../../terminal-text-sanitizer.js";

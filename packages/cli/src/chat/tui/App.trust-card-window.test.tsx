@@ -22,9 +22,10 @@ import {
   projectProviderLine,
   unconfirmedProjectProviders,
 } from "../../connect/project-provider-boundary.js";
-import { buildTrustCeremony } from "../directory-trust.js";
+import { buildTrustCeremony, savedDirectoryTrustDecision } from "../directory-trust.js";
 import { ChatApp } from "./App.js";
 import { createMockTuiController } from "./mock-controller.js";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import type { TuiStatus } from "./types.js";
 
 /** A terminal window: every byte Ink writes goes to a headless terminal of the same size. */
@@ -195,12 +196,19 @@ async function openCard(columns: number, rows: number, names: readonly string[])
       all
         .filter((entry) => packed(window.screen()).includes(packed([projectProviderLine(entry)])))
         .map((entry) => entry.id),
+    saved: () => savedDirectoryTrustDecision({ workspaceRoot: folder, env }),
     approved: () => {
       const waiting = unconfirmedProjectProviders(folder, env).map((entry) => entry.id);
       return all.map((entry) => entry.id).filter((id) => !waiting.includes(id));
     },
     trust: async () => {
-      await keys.press("\r");
+      // The Enter that finds the window changed starts the card's wait again: press as a person does, until it counts.
+      const asking = (): boolean => /run reduced/iu.test(window.screen().join("\n"));
+      for (let press = 0; press < 3 && asking(); press += 1) {
+        await promptTakesEnter();
+        await keys.press("\r");
+        await pause(300);
+      }
       await vi.waitFor(() => expect(window.screen().join("\n")).toContain("trusted"), {
         timeout: 8_000,
       });
@@ -257,6 +265,48 @@ describe("the trust card of a folder whose path does not fit the window", () => 
     await pause(400);
     expectNoTrust(window, approved);
   };
+
+  it.each([
+    ["Up and Enter", 80, 24, `${UP}\r`],
+    ["Space, Up and Enter", 80, 30, ` ${UP}\r`],
+    ["Space, Up and Enter", 24, 9, ` ${UP}\r`],
+  ] as const)(
+    "%s in one read at %sx%s: Enter answers nothing that was not on the screen yet",
+    async (_name, columns, rows, burst) => {
+      const { window, keys, approved } = await openCard(columns, rows, ["plain"]);
+      await promptTakesEnter();
+      await keys.press(burst);
+      await noTrust(window, approved);
+      expect(window.screen().join("\n")).toMatch(/run reduced/iu);
+    },
+    20_000,
+  );
+
+  it.each([
+    ["one by one", [" ", UP, "\r"]],
+    ["in one read", [` ${UP}\r`]],
+  ])(
+    "a window too small for trust turns Remember off when trust was asked for: %s, Enter runs reduced once",
+    async (_name, reads) => {
+      const { window, keys, saved } = await openCard(24, 8, ["plain"]);
+      await promptTakesEnter();
+      for (const read of reads) await keys.press(read);
+      await vi.waitFor(() => expect(window.screen().join("\n")).not.toMatch(/run reduced/iu), {
+        timeout: 8_000,
+      });
+      expect(saved()).toBeUndefined();
+    },
+    20_000,
+  );
+
+  it("after such a read, one more Enter saves the choice and the Remember that are now on the screen", async () => {
+    const { window, keys, approved, trust } = await openCard(80, 30, ["plain"]);
+    await promptTakesEnter();
+    await keys.press(` ${UP}\r`);
+    await noTrust(window, approved);
+    await trust();
+    expect(approved()).toEqual(["p1", "p2"]);
+  }, 20_000);
 
   it.each([
     [80, 30],
@@ -433,7 +483,7 @@ describe("the trust card in a window of nine to twelve rows", () => {
   it("Remember has a row as soon as it is on", async () => {
     const { window, keys } = await openCard(24, 9, ["plain"]);
     expect(window.screen().join("\n")).not.toContain("Remember");
-    await pause(700); // a key counts as a shortcut only once the card has been on the screen for 600 ms
+    await promptTakesEnter(); // a key counts once the card could be read for 600 ms
     await keys.press(" ");
     await seen(window, /Remember:on/u);
     const screen = window.screen().join("\n");
@@ -459,8 +509,10 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
   /** Opens the card, brings it into a state, chooses trust and presses Enter: what the screen said, and the answer. */
   async function answer(columns: number, rows: number, name: string, state: State) {
     const { window, keys } = await openCard(columns, rows, [name]);
-    await pause(700); // a key counts as a shortcut only once the card has been on the screen for 600 ms
-    for (const key of [...STATES[state], UP]) await keys.press(key);
+    await promptTakesEnter(); // a key counts once the card could be read for 600 ms
+    for (const key of STATES[state]) await keys.press(key);
+    if (STATES[state].length > 0) await promptTakesEnter(); // the folder may be in other rows now
+    await keys.press(UP);
     // Ten columns by three rows hold nothing that can be read.
     if (columns > 10) await seen(window, /Selected:trust|oosmall:enlarge|oosmalltotrust/u);
     const screen = packed(window.screen()).replaceAll("↳", ""); // the mark of a continued row
@@ -536,6 +588,17 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
     30_000,
   );
 
+  it("an Enter that comes too soon is answered in words also in a window without a row to spare", async () => {
+    const { window, keys } = await openCard(40, 10, ["a\u200bplain"]);
+    await promptTakesEnter();
+    await keys.press("p"); // the folder is drawn in other rows, so the wait starts again
+    await keys.press(UP);
+    await seen(window, /Selected:trust/u);
+    await keys.press("\r");
+    await seen(window, /toosoon:wait,thenpressEnteragain/u);
+    expect(window.written()).not.toMatch(ANSWERED);
+  }, 20_000);
+
   it("trust chosen in a larger window is taken back when the window gets too small, and says so", async () => {
     const { window, keys } = await openCard(40, 12, ["plain"]);
     await keys.press(UP);
@@ -555,7 +618,7 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
     "Remember that takes the row trust needs goes off together with trust: %s",
     async (_name, more, answered) => {
       const { window, keys } = await openCard(24, 9, ["plain"]);
-      await pause(700);
+      await promptTakesEnter();
       await keys.press(UP);
       await seen(window, /Selected:trust/u);
       await keys.press(" ");

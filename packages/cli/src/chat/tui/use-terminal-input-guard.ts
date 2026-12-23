@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useStdin } from "ink";
+import { keyRuns } from "./held-key.js";
 import { createTerminalInputGuard, installTerminalInputGuard, type GuardableEmitter, type TerminalInputGuard } from "./terminal-input-guard.js";
 
 export interface TerminalInputGuardHookOptions {
@@ -38,6 +39,7 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
     if (emitter === undefined) {
       return;
     }
+    keyRuns(emitter); // from the start, so that a key held down since before a card opened is known there
     const guard = createTerminalInputGuard({
       exitWindowMs: latest.current.exitWindowMs,
       onExit: () => latest.current.onExit(),

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Text } from "ink";
 import { ApprovalOverlay } from "./components/ApprovalOverlay.js";
+import { ownPromptTime } from "./prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./theme.js";
 import { render, cleanup } from "ink-testing-library";
 import { useApprovalSubmission, type ApprovalSubmission, type ApprovalSubmissionInput } from "./useApprovalSubmission.js";
@@ -24,7 +25,7 @@ function mount(input: ApprovalSubmissionInput) {
   const view = render(<Harness />);
   return { view, get: () => latest! };
 }
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("C26 repair origin paint custody", () => {
   it.each([{ columns: 120, rows: 40 }, { columns: 52, rows: 24 }])(
@@ -61,12 +62,12 @@ describe("C26 repair origin paint custody", () => {
 
   it("withholds a grant when provenance cannot fit the viewport", async () => {
     const onDecide = vi.fn();
-    const clock = vi.spyOn(Date, "now").mockReturnValue(10_000);
+    ownPromptTime();
     const view = render(<ApprovalOverlay theme={defaultTuiTheme}
       request={{ ...request, origin: `background lane bg-long · ${"lane ".repeat(100)}` }}
       onDecide={onDecide} columns={52} rows={20} motion="off" />);
     await vi.waitFor(() => expect(view.lastFrame()).toContain("background lane bg-long"));
-    clock.mockReturnValue(11_000);
+    vi.advanceTimersByTime(1_000);
     view.stdin.write("1");
     await vi.waitFor(() => expect(view.lastFrame()).toContain("ctrl-c deny + stop the turn"));
     expect(onDecide).not.toHaveBeenCalled();

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
+import { promptTakesEnter } from "../prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import {
   ResourceManager,
@@ -83,6 +84,7 @@ describe("ResourceManager", () => {
     view.stdin.write("d");
     expect(onAction).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter to delete"));
+    await promptTakesEnter();
     view.stdin.write("\r");
     await vi.waitFor(() =>
       expect(onAction).toHaveBeenCalledWith("schedules", tabs[1]!.items[0], "delete"),
@@ -149,6 +151,7 @@ describe("ResourceManager", () => {
     await vi.waitFor(() =>
       expect(view.lastFrame() ?? "").toContain("enter to clear this session's transcript"),
     );
+    await promptTakesEnter();
     view.stdin.write("\r");
     await vi.waitFor(() =>
       expect(onAction).toHaveBeenCalledWith("sessions", sessionTabs[0]!.items[1], "delete"),

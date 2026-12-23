@@ -22,6 +22,7 @@ import { buildTrustCeremony } from "../directory-trust.js";
 import { ApprovalOverlay } from "./components/ApprovalOverlay.js";
 import { TrustPrompt } from "./components/TrustPrompt.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
+import { FIRST_REPEAT_MS } from "./held-key.js";
 import { suspendTuiToShell } from "./suspend-to-shell.js";
 import { defaultTuiTheme } from "./theme.js";
 import type {
@@ -44,6 +45,7 @@ const CLEAR_SCROLLBACK = `${ESC}[3J`;
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -702,11 +704,12 @@ describe("full-screen chat", () => {
 describe("consent cards on a slow screen", () => {
   const FRAME_MS = 300;
   const ENTER = "\r";
-  /** A clock this test owns: only a frame moves it, by what the terminal takes to show it. */
+  /** A clock this test owns: a frame moves it, by what the terminal takes to show it, and `rest`. */
   function slowScreen() {
     const clock = { now: 10_000 };
     vi.spyOn(performance, "now").mockImplementation(() => clock.now);
     vi.spyOn(Date, "now").mockImplementation(() => clock.now);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const stdout = new ScreenStdout(100, 34);
     const stdin = new QuietStdin();
     let shownAt = 0;
@@ -730,11 +733,20 @@ describe("consent cards on a slow screen", () => {
         marker = text;
       },
       shownAt: (): number => shownAt,
+      /** The app waits for keys this long. */
+      rest: (ms: number): void => {
+        for (let left = ms; left > 0; left -= 50) {
+          clock.now += Math.min(50, left);
+          vi.advanceTimersByTime(Math.min(50, left));
+        }
+      },
       type: (key: string): void => stdin.type(key),
       press: async (key: string): Promise<void> => {
         await new Promise((resolve) => setImmediate(resolve));
         stdin.type(key);
-        await new Promise((resolve) => setImmediate(resolve));
+        // What the key changed is drawn in one turn of the event loop and on the terminal in the next.
+        for (let turn = 0; turn < 3; turn += 1)
+          await new Promise((resolve) => setImmediate(resolve));
       },
     };
   }
@@ -768,7 +780,7 @@ describe("consent cards on a slow screen", () => {
       decided: ReturnType<typeof vi.fn>,
     ) => {
       expect(screen.shownAt(), "on the terminal before it takes a key").toBeGreaterThan(0);
-      screen.clock.now = screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset;
+      screen.rest(screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset - screen.clock.now);
       await screen.press("1");
       expect(decided.mock.calls).toEqual(offset < 0 ? [] : [["once"]]);
     };
@@ -777,12 +789,14 @@ describe("consent cards on a slow screen", () => {
     screen.watch("touch /tmp/first");
     screen.instance.rerender(approval("first", first));
     await press(screen, first);
+    screen.rest(FIRST_REPEAT_MS); // or the next "1" may be this one, still held down
     // The screen rests after that frame: the next card must not wait for its turn, nor inherit the clock.
     screen.watch("touch /tmp/second");
     screen.instance.rerender(approval("second", second));
     await press(screen, second);
+    screen.rest(FIRST_REPEAT_MS);
     screen.instance.rerender(approval("resized", resized));
-    screen.clock.now += 5_000;
+    screen.rest(5_000);
     screen.stdout.resizeTo(70, 34);
     screen.watch("touch /tmp/resized");
     screen.instance.rerender(approval("resized", resized, 70));
@@ -804,18 +818,29 @@ describe("consent cards on a slow screen", () => {
     const screen = slowScreen();
     const decided = vi.fn();
     screen.instance.rerender(approval("open", decided));
-    screen.clock.now += 5_000;
+    screen.rest(5_000);
     await new Promise((resolve) => setTimeout(resolve, 50)); // everything the open card had to draw is drawn
     for (const [columns, rows] of sizes) screen.stdout.resizeTo(columns!, rows!);
     screen.type("1"); // in the same turn: no render between the two
     await screen.press("");
     expect(decided).toHaveBeenCalledTimes(grants);
   });
+  it("each arrow on an open card is on the terminal before the next key, not at the frame's turn", async () => {
+    const screen = slowScreen();
+    screen.instance.rerender(approval("open", vi.fn()));
+    screen.rest(5_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    for (const arrow of [`${ESC}[B`, `${ESC}[A`, `${ESC}[B`]) {
+      const before = screen.clock.now;
+      await screen.press(arrow);
+      expect(screen.clock.now, "a frame takes time on this screen").toBeGreaterThan(before);
+    }
+  });
   it("a key read before the signal for the resize that came first grants nothing", async () => {
     const screen = slowScreen();
     const decided = vi.fn();
     screen.instance.rerender(approval("open", decided));
-    screen.clock.now += 5_000;
+    screen.rest(5_000);
     await new Promise((resolve) => setTimeout(resolve, 50));
     screen.stdout.terminal.resize(80, 34);
     screen.type("1");
@@ -830,10 +855,10 @@ describe("consent cards on a slow screen", () => {
     const screen = slowScreen();
     const decided = vi.fn();
     screen.instance.rerender(approval("open", decided));
-    screen.clock.now += 5_000;
+    screen.rest(5_000);
     await new Promise((resolve) => setTimeout(resolve, 50));
     process.emit("SIGCONT"); // draws the card again
-    screen.clock.now += afterMs;
+    screen.rest(afterMs);
     screen.type("1"); // in the same turn: no render between the two
     await screen.press("");
     expect(decided).toHaveBeenCalledTimes(grants);
@@ -881,7 +906,7 @@ describe("consent cards on a slow screen", () => {
       </Frame>,
     );
     expect(screen.shownAt(), "on the terminal before it takes a key").toBeGreaterThan(0);
-    screen.clock.now = screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset;
+    screen.rest(screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset - screen.clock.now);
     await screen.press(" ");
     await screen.press(ENTER);
     if (offset > 0)
