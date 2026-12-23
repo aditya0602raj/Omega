@@ -96,7 +96,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       ...makeIo({ stdout: setupOut.stdout, stderr: setupErr.stdout, isTty: true }),
       prompt: async () => setupAnswers.shift() ?? "",
     });
-    expect(setupCode).toBe(0);
+    expect(setupCode).toBe(2); // leaving after a mistake keeps the exit code of the mistake
     expect(setupOut.text()).toContain("looks like an API key");
     expect(`${setupOut.text()}${setupErr.text()}`).not.toContain(hexKey);
 

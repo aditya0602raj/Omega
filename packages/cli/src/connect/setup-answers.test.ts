@@ -88,7 +88,7 @@ describe("omega setup asks again after a mistake", () => {
   it("an answer that is no vendor: says so, asks again, and stores the key given then", async () => {
     const run = await setup(["1", "groq", "good-key"]);
     expect(run.code).toBe(0);
-    expect(run.text).toContain('Unknown vendor "1"');
+    expect(run.text).toContain("Unknown vendor. ");
     expect(run.text).toContain("Next: omega chat");
     expect(storedVendors()).toEqual(["groq"]);
   });

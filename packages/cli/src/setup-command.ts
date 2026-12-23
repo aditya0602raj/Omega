@@ -380,7 +380,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       const vendorToken = chosenRaw.replace(/\s+(?:--)?oauth$/iu, "").trim();
       const vendor = vendorToKey ?? setupAnswerVendor(vendorToken);
       if (vendor === undefined) {
-        (io.stderr ?? io.stdout).write(unknownSetupAnswer(chosenRaw, maskEchoedSpan(chosenRaw)));
+        (io.stderr ?? io.stdout).write(unknownSetupAnswer(chosenRaw));
         if (askAgain(2)) continue;
         return 2;
       }
