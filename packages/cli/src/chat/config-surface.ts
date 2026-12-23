@@ -406,6 +406,7 @@ function renderDebugConfigForensics(
   const userConfigPath = userChatConfigPath(env);
   const projectConfigPath = projectChatConfigPath(workspaceRoot);
   const projectRaw = readJsonFileSafely(projectConfigPath);
+  const { diagnostics } = readChatConfigScopes(workspaceRoot, env);
   const historySnapshot = loadConfigHistory(workspaceRoot);
   const provenance = buildConfigProvenance(input);
   const projectTarget = projectRaw !== undefined && !Array.isArray(projectRaw)
@@ -420,7 +421,7 @@ function renderDebugConfigForensics(
     currentVersion: CURRENT_CONFIG_VERSION,
     historyChainOk: historySnapshot.chainOk,
     envLayer: collectConfigEnv(env),
-    warnings: [...resolveChatProfileEnvironment(workspaceRoot, env).diagnostics, ...merged.diagnostics].map((diagnostic) => diagnostic.message)
+    warnings: [...resolveChatProfileEnvironment(workspaceRoot, env).diagnostics, ...diagnostics].map((diagnostic) => diagnostic.message)
   }, json);
 }
 

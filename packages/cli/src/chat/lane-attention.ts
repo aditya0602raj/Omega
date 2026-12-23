@@ -8,7 +8,7 @@ export type LaneAttentionState =
   "needs-you" | "ready-to-review" | "waiting-on-agents" | "working" | "failed" | "landed";
 
 export interface LaneAttentionTask {
-  readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
+  readonly status: "running" | "waiting" | "done" | "failed" | "stale" | "cancelled";
   /** The lane approval origin, when an unattended lane is waiting for the operator. */
   readonly approvalOrigin?: string;
   /** A lane question or other explicit request for operator input. */
@@ -56,7 +56,7 @@ export const EMPTY_LANE_ATTENTION_SUMMARY: LaneAttentionSummary = {
 /** Derive the one honest state for a lane from runtime facts. */
 export function laneAttention(task: LaneAttentionTask): LaneAttention {
   const state: LaneAttentionState =
-    task.approvalOrigin !== undefined || task.needsYou === true
+    task.approvalOrigin !== undefined || task.needsYou === true || task.status === "waiting"
       ? "needs-you"
       : task.status === "done" && task.mergeRequired === true && task.mergeReviewed !== true
         ? "ready-to-review"

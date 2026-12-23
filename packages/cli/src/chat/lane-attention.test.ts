@@ -20,6 +20,8 @@ describe("laneAttention", () => {
       "ready-to-review",
     );
     expect(laneAttention({ status: "running" }).state).toBe("working");
+    // A saved workflow that is parked until the operator replies.
+    expect(laneAttention({ status: "waiting" }).state).toBe("needs-you");
   });
 
   it("keeps waiting, failure and landed distinct", () => {
