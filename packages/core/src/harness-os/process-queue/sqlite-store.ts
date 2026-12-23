@@ -232,23 +232,30 @@ function setupWorkQueueEventSchema(db: WorkQueueSqliteDatabase): void {
   `);
 }
 
-/** Upgrade the pre-shard table, whose primary key was only event_seq, without losing its log. */
+/**
+ * Upgrade the pre-shard table, whose primary key was only event_seq, without losing its log. Processes that open the file
+ * together take turns at the write lock and look again once they have it, so one upgrades it and the rest find it done.
+ */
 function migrateLegacyWorkQueueSchema(db: WorkQueueSqliteDatabase): void {
   type TableInfoRow = { readonly name?: unknown; readonly pk?: unknown };
-  const tableInfo = db.prepare("PRAGMA table_info(omega_work_queue_events)").all() as readonly TableInfoRow[];
-  if (!tableInfo.some((column) => column.name === "stream_id")) {
-    db.exec("ALTER TABLE omega_work_queue_events ADD COLUMN stream_id TEXT NOT NULL DEFAULT 'default';");
-  }
-  const refreshed = db.prepare("PRAGMA table_info(omega_work_queue_events)").all() as readonly TableInfoRow[];
-  const primaryKey = refreshed
+  const columns = () => db.prepare("PRAGMA table_info(omega_work_queue_events)").all() as readonly TableInfoRow[];
+  const upgraded = (): boolean => columns()
     .filter((column) => typeof column.pk === "number" && column.pk > 0)
     .sort((a, b) => Number(a.pk) - Number(b.pk))
-    .map((column) => column.name);
-  if (primaryKey.length === 2 && primaryKey[0] === "stream_id" && primaryKey[1] === "event_seq") return;
+    .map((column) => column.name)
+    .join() === "stream_id,event_seq";
+  if (upgraded()) return;
 
   try {
+    db.exec("BEGIN IMMEDIATE;");
+    if (upgraded()) {
+      db.exec("COMMIT;");
+      return;
+    }
+    if (!columns().some((column) => column.name === "stream_id")) {
+      db.exec("ALTER TABLE omega_work_queue_events ADD COLUMN stream_id TEXT NOT NULL DEFAULT 'default';");
+    }
     db.exec(`
-      BEGIN IMMEDIATE;
       DROP TABLE IF EXISTS omega_work_queue_events_migration;
       CREATE TABLE omega_work_queue_events_migration (
         stream_id TEXT NOT NULL DEFAULT 'default',
