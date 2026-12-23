@@ -5,6 +5,7 @@
  */
 import { managedRefusalAdvice } from "./managed-settings.js";
 import { isModelUnavailableError } from "./model-unavailable-error.js";
+import { saysKeyRefused } from "./key-refused-words.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 
 export { isModelUnavailableError };
@@ -22,7 +23,11 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   reasoningRepetition: "Message failed: the provider stopped reasoning after detecting repeated text.",
   safety: "Message failed: blocked by the AI provider's safety policy.",
   stalled: "Message failed: the model stream stalled before finishing.",
-  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once."
+  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once.",
+  tools: "Message failed: this model can't use tools, and Omega works with them.",
+  toolsOff: "Message failed: the model server has tool calls turned off.",
+  modelPrivacy: "Message failed: the privacy settings of your OpenRouter account block this model.",
+  modelRequest: "Message failed: this model cannot take the request."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -35,23 +40,6 @@ export function classifiedTurnFailureHeadline(firstLine: string): ClassifiedTurn
 /** True when `code` appears as a whole number, not inside a port or an id (`:52999` is not a 529). */
 function hasStatusCode(message: string, code: string): boolean {
   return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(message);
-}
-
-/**
- * True when a vendor's reply says in words that the key is wrong. Not every vendor answers 401: Google and xAI send a
- * 400 and Sarvam a 403, so the status alone would call a mistyped key an unknown failure.
- */
-export function saysKeyRefused(message: string): boolean {
-  const m = message.toLowerCase();
-  return (
-    m.includes("invalid api key") ||
-    m.includes("invalid_api_key") ||
-    m.includes("api_key_invalid") ||
-    m.includes("incorrect api key") ||
-    m.includes("pass a valid api key") ||
-    m.includes("api key not valid") ||
-    m.includes("api key expired")
-  );
 }
 
 /** True when a turn-error message looks like a provider AUTH failure (401 / invalid credentials). */
@@ -747,7 +735,21 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
   if (isNetworkError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.network,
-      "Fix: check your internet connection and resend."
+      "Fix: check your internet connection, or start your local model server, and resend."
+    ], message, status);
+  }
+  const tools = toolsRefusal(message);
+  if (tools !== undefined) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES[tools === "server" ? "toolsOff" : "tools"],
+      `Fix: ${tools === "server" ? TOOL_CALLS_ON_FIX : "type /model to pick one that can"}, then resend.`
+    ], message, status);
+  }
+  const refusal = modelRequestRefusal(message);
+  if (refusal !== undefined) {
+    return withDetails([
+      refusal === "privacy" ? CLASSIFIED_TURN_FAILURE_HEADLINES.modelPrivacy : CLASSIFIED_TURN_FAILURE_HEADLINES.modelRequest,
+      MODEL_REQUEST_REFUSAL_FIX[refusal]
     ], message, status);
   }
   return withDetails([
@@ -767,6 +769,7 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
 ];
 import { regExpReplace, regExpTest } from "../own-fields.js";
 import { maskEchoedValue } from "../environment-variable-name.js";
+import { MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 
 /**
@@ -777,3 +780,12 @@ import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-win
 export function withoutQuotedText(reply: string): string {
   return regExpReplace(reply, /\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
 }
+
+/** Why a request with tools was refused: the `model` has none (Ollama's words), or its `server` was started without them (vLLM, llama.cpp). */
+export function toolsRefusal(message: string): "model" | "server" | undefined {
+  if (/--enable-auto-tool-choice|tools param requires --jinja/iu.test(message)) return "server";
+  return /\bdoes not support tools\b/iu.test(message) ? "model" : undefined;
+}
+
+/** The start options that turn tool calls on, by server. */
+export const TOOL_CALLS_ON_FIX = "start the server again with tool calls on (vLLM: --enable-auto-tool-choice --tool-call-parser <name>; llama.cpp: --jinja)";

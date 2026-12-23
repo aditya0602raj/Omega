@@ -249,9 +249,9 @@ describe("what people answer", () => {
   });
 
   it("a typo names the vendor meant, and a pasted key is never printed", () => {
-    expect(unknownSetupAnswer("antropic", "antropic")).toContain("Did you mean anthropic?");
+    expect(unknownSetupAnswer("antropic")).toContain("Did you mean anthropic?");
     const key = `sk-${"proj"}-${"a1B2".repeat(10)}`;
-    expect(unknownSetupAnswer(key, "[masked]")).toBe(
+    expect(unknownSetupAnswer(key)).toBe(
       "That looks like an API key. Type the name of its vendor first (for example openai); the key is asked for next.\n",
     );
   });
