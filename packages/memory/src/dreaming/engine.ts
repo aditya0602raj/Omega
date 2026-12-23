@@ -12,7 +12,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
 import { resolveStorePath } from "../memory-file-durability.js";
-import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { DreamChanges, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoOfDreamChanges, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
+import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { dreamLockHost, removeLockOfGoneProcess } from "./dream-lock-owner.js"; import { DreamChanges, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoOfDreamChanges, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
 import { ownField } from "../internal/own-fields.js";
@@ -189,7 +189,7 @@ async function acquireSingleFlightLock(
       protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
       dreamId,
       pid: process.pid,
-      acquiredAt: nowIsoValue
+      acquiredAt: nowIsoValue, ...(await dreamLockHost())
     });
     const acquired = await tryCreateLockFile(lockFilePath, payload, lockTtlMs, Date.parse(nowIsoValue));
     if (!acquired.ok) {
@@ -246,9 +246,9 @@ async function tryCreateLockFile(
       if (code !== "EEXIST") throw error;
       // Inspect existing lockfile to check whether it is stale.
       let holderDreamId: string | undefined;
-      let stale = false;
+      let stale = false, lock: string | undefined;
       try {
-        const raw = await readFile(lockFilePath, "utf8");
+        const raw = await readFile(lockFilePath, "utf8"); lock = raw;
         const parsed = JSON.parse(raw) as { readonly dreamId?: unknown; readonly acquiredAt?: unknown };
         if (typeof parsed.dreamId === "string") holderDreamId = parsed.dreamId;
         const acquiredMs = typeof parsed.acquiredAt === "string" ? Date.parse(parsed.acquiredAt) : Number.NaN;
@@ -266,6 +266,7 @@ async function tryCreateLockFile(
           stale = true;
         }
       }
+      if (!stale && attempt === 0 && lock !== undefined && (await removeLockOfGoneProcess(lockFilePath, lock))) continue;
       if (stale && attempt === 0) {
         await rm(lockFilePath, { force: true });
         continue;

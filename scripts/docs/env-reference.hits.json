@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5136,
+    "filesScanned": 5137,
     "variables": 660,
     "documented": 528,
     "undocumented": 132,
@@ -5174,7 +5174,7 @@
         "@omega/memory"
       ],
       "reads": [
-        "packages/memory/src/dreaming/engine.ts:625",
+        "packages/memory/src/dreaming/engine.ts:626",
         "packages/memory/src/stores/memory-file-encryption.ts:145",
         "packages/memory/src/stores/memory-file-encryption.ts:258",
         "packages/memory/src/stores/memory-file-encryption.ts:298"
