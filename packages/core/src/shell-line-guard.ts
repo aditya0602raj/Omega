@@ -307,6 +307,8 @@ class ShellLineWalk implements ShellProgramHost {
   private loopMayBeEmpty = false;
   /** False for another shell that reads lines like bash: some builtins are bash's own. */
   isBash = true;
+  /** The line has words of bash that another shell takes for the name of a program: what follows them there sets nothing. */
+  private mayLackWords = false;
   /** The shell sets nothing before the line: a name that is not in its environment is empty. */
   readsNoProfile = false;
   /** The words of the line itself, and which of them are only {@link ShellMention}s. */
@@ -420,6 +422,7 @@ class ShellLineWalk implements ShellProgramHost {
     if (this.depth === 0 && lexed.anomalies.length === 0) this.spans ??= lexed.spans;
     this.followPipes(lexed.tokens);
     collectShellVariableFacts(lexed.tokens, this.policy.env, this.functionNames().size > 0, this.facts);
+    this.mayLackWords ||= !this.isBash && BASH_WORDS.test(text);
     if (/\bfailglob\b/.test(text)) this.facts.doubtful.add("*"); // a command may not run
     for (const [, name] of text.matchAll(/\{([A-Za-z_]\w*)\}[<>]/g)) this.facts.doubtful.add(name!); // `{name}>file` sets it to a number
     await this.tokens(lexed.tokens, { positional: /\b(?:shift|set)\b/.test(text) ? undefined : positional });
@@ -473,8 +476,10 @@ class ShellLineWalk implements ShellProgramHost {
     const values = this.values.get(name);
     const earlier = before.unset === true ? [""] : before.values;
     if (values !== undefined && earlier !== undefined) {
-      this.setValues(name, [...new Set([...earlier, ...values])]);
-      this.earlier.set(name, new Set(earlier.filter((value) => !values.includes(value))));
+      const known = new Set(values);
+      const added = new Set(earlier.filter((value) => !known.has(value)));
+      if (added.size > 0) this.setValues(name, [...added, ...values]);
+      this.earlier.set(name, added);
     }
     if (earlier === undefined || !before.sure || (before.unset === true && !this.readsNoProfile)) this.doubtful.add(name);
   }
@@ -558,8 +563,7 @@ class ShellLineWalk implements ShellProgramHost {
     }
     if (event.kind !== "command") return;
     // In a list that ends with `&`, or with a file that can not be opened, it does not set them here. Only bash does set `x=1 <file`, which has no command.
-    const mayNotSet = event.background === true || ((event.words.length > 0 || !this.isBash) && event.redirects.some(mayNotOpen))
-      || (!this.isBash && event.words.some((word) => /^(?:declare|typeset)$/.test(plainText(word) ?? ""))); // a builtin another shell may not have
+    const mayNotSet = event.background === true || this.mayLackWords || ((event.words.length > 0 || !this.isBash) && event.redirects.some(mayNotOpen));
     this.bind(assigned, event.certain && this.depth === 0 && this.subDepth === 0, mayNotSet);
   }
   /**
@@ -1004,6 +1008,8 @@ function* combinations(lists: readonly (readonly string[])[]): Generator<readonl
     if (index < 0) return;
   }
 }
+/** Words and arrays another shell may not have. */
+const BASH_WORDS = /\b(?:declare|typeset|builtin|time)\b|\w\[/;
 /** The output of a command may go to another one, or a name may stand for something else. */
 const OUTPUT_READ_AGAIN = /(?:^|[^|])\|(?!\|)|[<>]\(|\b(?:exec|coproc|alias|enable|hash)\b/;
 /**

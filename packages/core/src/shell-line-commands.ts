@@ -245,6 +245,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
     const timeOption = text === undefined ? -1 : timeOptions.indexOf(text);
     timeOptions = timeOption < 0 ? [] : timeOptions.slice(timeOption + 1);
     if (timeOption >= 0) continue;
+    if (steps && MAY_FAIL.test(partText(token))) failing ??= events.length;
     if (isAssignmentWord(token)) { assignments.push(token); continue; }
     if (text !== undefined && assignments.length === 0 && redirects.length === 0) {
       if (RESETTING_RESERVED.has(text)) {
@@ -295,6 +296,9 @@ function mayEndTheLine(token: ShellToken): boolean {
   return parts.some((part) => (part.kind === "arith" && !SURE_ARITHMETIC.test(part.body))
     || (part.kind === "complex-param" && (!SURE_PARAMETER.test(part.text) || /\$[([{]|`/.test(part.text))));
 }
+/** The start of an assignment bash may refuse, which ends the input line: to a name it keeps read-only, or to an index that is not a plain number. */
+const MAY_FAIL = /^(?:(?:BASHOPTS|BASH_VERSINFO|EUID|PPID|SHELLOPTS|UID)\+?=|\w+\[(?!\d+\]))/;
+const partText = (word: ShellWord): string => (word.parts[0]?.kind === "text" ? word.parts[0].text : "");
 /** `NAME=value`, `NAME+=value`, `NAME[i]=value` — the name part is unquoted text, the value may be anything. */
 function isAssignmentWord(word: ShellWord): boolean {
   const first = word.parts[0];
