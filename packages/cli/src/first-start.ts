@@ -21,7 +21,7 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectBaseHomeDir } from "./connect/store.js";
-import { chattedBefore, workedInBefore } from "./earlier-work.js";
+import { chattedBefore, isWithin, workedInBefore } from "./earlier-work.js";
 import { ownField } from "./own-fields.js";
 
 const FIRST_START_FILE = "first-start.json";
@@ -88,6 +88,18 @@ export function noteFirstStart(
       }
     }
   }
+}
+
+/** {@link noteFirstStart} before a chat line goes into `file`, whose folder is there. Only a line in the home says something about it ({@link chattedBefore}). */
+export function noteFirstStartBefore(file: string, env: NodeJS.ProcessEnv): void {
+  const within = (at: string): boolean => {
+    try {
+      return isWithin(realpathSync.native(connectBaseHomeDir(env)), realpathSync.native(at));
+    } catch {
+      return false; // no home, or no such file yet
+    }
+  };
+  if (within(path.dirname(file)) || within(file)) noteFirstStart(env);
 }
 
 /** The time (ms) of this release's first start on a home an earlier release had used, or undefined when that is not known. Writes nothing. */

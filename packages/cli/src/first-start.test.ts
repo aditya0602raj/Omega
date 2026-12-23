@@ -176,6 +176,16 @@ describe("the first start of this release", () => {
     }
   });
 
+  it("is not written for a chat that is kept outside the home", async () => {
+    mkdirSync(home);
+    const turn = { goal: "g", model: "m", workspace: root, status: "completed" as const };
+    const storePath = path.join(root, "elsewhere", "trajectories.jsonl");
+    const store = { env, workspaceRoot: root, autoDetect: false, storePath };
+    await createTrajectDbBridge(store).recordTurn(turn);
+    expect(existsSync(storePath)).toBe(true);
+    expect(readdirSync(home)).toEqual([]);
+  });
+
   it("does not create a home", () => {
     noteFirstStart(env, { installedAt: Date.now() + LATER });
     expect(existsSync(home)).toBe(false);

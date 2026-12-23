@@ -12,7 +12,7 @@ import { ownField } from "./own-fields.js";
 /** The oldest lines are the first ones, so a very long file is read from its start. */
 const MOST_BYTES = 32 * 1024 * 1024;
 /** `inner` is `outer` or lies in it. */
-function isWithin(outer: string, inner: string): boolean {
+export function isWithin(outer: string, inner: string): boolean {
   const relative = path.relative(outer, inner);
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
