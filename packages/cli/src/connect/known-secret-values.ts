@@ -30,10 +30,7 @@ function namesCredential(name: string, passphrase: boolean): boolean {
  * write to disk keep their set; the output boundary passes `passphrase` true (fw107b r13, fi-security) to mask those too.
  */
 export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, passphrase = false): string[] {
-  return Object.keys(env).flatMap((name) => {
-    const value = namesCredential(name, passphrase) ? env[name] : undefined; // only these are read: each read of process.env copies the value
-    return value !== undefined && value.length >= 8 ? heldForms(value) : [];
-  });
+  return Object.entries(env).flatMap(([name, value]) => (value !== undefined && value.length >= 8 && namesCredential(name, passphrase) ? heldForms(value) : []));
 }
 
 /**
