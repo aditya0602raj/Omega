@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
 import { hasControlPromptTransport, withConfirmSignal } from "./terminal-io.js";
+import { LaneSandbox } from "./read-root-sandbox.js";
 import {
-  LocalSandbox,
   createContextRotDetector,
   createOmega,
   policyFromSelection,
@@ -85,7 +85,7 @@ import {
   type TaskTreeNodeArtifactInput,
   type TaskTreeNodeArtifactResult
 } from "./task-tree-node-artifacts.js";
-import { chatSandboxPolicy } from "./sandbox-policy.js";
+import { loadChatConfig } from "./config.js";
 import { createLaneEnvironment } from "./lane-environment.js";
 import {
   persistBackgroundArtifacts,
@@ -2056,12 +2056,12 @@ function laneK1Confirmation(
 }
 
 function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackgroundApp {
-  const backgroundSandbox = new LocalSandbox(chatSandboxPolicy(input.sandboxRoot, { laneEnvironment: input.laneEnvironment }));
+  const asked = { lines: {}, ownPaths: loadChatConfig(input.workspaceRoot ?? input.sandboxRoot, input.io.env ?? process.env).sandbox?.protectIgnoredPaths === true }; const backgroundSandbox = new LaneSandbox(input.sandboxRoot, { laneEnvironment: input.laneEnvironment }, asked);
   // The run's approval scope supplies provenance. The isolated gate still requires an injected channel.
   const interactive = input.isTty && input.io.confirm !== undefined;
   const backgroundApproveTool = enforceDeclinedWrites({
     approveTool: makeChatApproveTool(
-      input.io,
+      !interactive && chatNobodyCanAnswer(input.io, input.isTty) === undefined ? { ...input.io, operatorOutOfReach: true } : input.io,
       interactive,
       backgroundSandbox,
       input.json,
@@ -2092,7 +2092,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   const untrustedTurnRead = createUntrustedTurnReadTracker(input.sub.tools);
   const backgroundApp = createOmega({
     providers: [input.provider],
-    sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(input.sandboxRoot, { laneEnvironment: input.laneEnvironment })),
+    sandboxFactory: () => new LaneSandbox(input.sandboxRoot, { laneEnvironment: input.laneEnvironment }, asked),
     // A sandbox per run (each retry is a run), disposed when the run ends, so its private temp directory goes when the task settles.
     disposeSandboxAfterRun: true,
     middleware: [untrustedTurnRead.middleware],

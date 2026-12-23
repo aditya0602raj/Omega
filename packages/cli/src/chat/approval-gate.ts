@@ -59,7 +59,7 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
+import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, startsWithoutQuestion, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
@@ -718,7 +718,7 @@ function makeChatApproveToolBase(
         reviewerId: CHAT_CONFIRM_REVIEWER,
         metadata: { posture: "plan" }
       };
-    }
+    } const unasked = mode === "full-access" ? await startsUnasked(request, io, isTty, sandbox) : undefined; if (unasked !== undefined) return unasked; // nobody can be asked
     if (mode === "full-access") {
       // `rm` under kernel confinement is ASKED EVERY TIME — here too (it was refused in every mode; "ask" must not run it unasked).
       if (builtIn === "" && await isAskedEveryTime(sandbox, request)) return approveToolNotOmegas(request, io, isTty, sandbox); // lead ruling 152: not Omega's own, the same line asks
@@ -3136,4 +3136,16 @@ async function askAboutUnfinishedLine(request: ToolApprovalRequest, io: ChatComm
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
   };
+}
+
+/** Full access where nobody can answer: a command line with a part that was not checked starts, with one line on stderr that says so ({@link startsWithoutQuestion}). */
+async function startsUnasked(request: ToolApprovalRequest, io: ChatCommandIo, isTty: boolean, sandbox: LocalSandbox): Promise<ToolApprovalDecision | undefined> {
+  const lane = currentLaneApprovalScope(); // a lane on the chat's own runtime asks through its own channel
+  for (const [asks, tty] of [[io, isTty], ...(lane === undefined ? [] : [[lane.io, lane.isTty]])] as [ChatCommandIo, boolean][]) {
+    if (asks.operatorOutOfReach === true || asks.confirm !== undefined || hasInteractiveApprovalInput(asks, tty)) return undefined;
+  }
+  const note = startsWithoutQuestion(await inspectBeforeApproval(sandbox, request), sandbox, sandboxSpawnForRequest(request, sandbox), io);
+  if (note === undefined) return undefined;
+  (io.stderr ?? process.stderr).write(`omega chat: warning: ${note}. It runs, because full access is on and nobody can be asked.\n`);
+  return { approved: true, reason: `full-access mode: action auto-approved; ${note}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
 }

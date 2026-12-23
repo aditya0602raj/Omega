@@ -10,7 +10,7 @@ import {
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
-import { hasYesToLine, withYesToLine } from "./unfinished-line.js";
+import { type AskedSandbox, hasYesToLine, withYesToLine } from "./unfinished-line.js";
 
 export interface ReadRootSandboxOptions {
   readonly primaryRoot: string;
@@ -27,6 +27,7 @@ export class ReadRootSandbox extends LocalSandbox {
   readonly primaryRoot: string;
   /** Names this sandbox for a person's yes to a line (`unfinished-line.ts`); it gives nothing by itself. */
   readonly lines: object = Object.freeze({});
+  readonly ownPaths: boolean;
   private readonly containerFullAccess: boolean;
   private readonly getExtraReadDirs: () => readonly string[];
   private readonly getExtraWritableDirs: () => readonly string[];
@@ -45,6 +46,7 @@ export class ReadRootSandbox extends LocalSandbox {
     this.getExtraReadDirs = options.getExtraReadDirs ?? (() => []);
     this.getExtraWritableDirs = options.getExtraWritableDirs ?? (() => []);
     this.policyOptions = policyOptions;
+    this.ownPaths = policyOptions.protectIgnoredPaths === true;
     const selectedNames = new Set(options.policyOptions?.secretEnv ?? Object.keys(options.chatSecretEnv ?? {}));
     for (const [name, value] of Object.entries(options.chatSecretEnv ?? {})) {
       if (!selectedNames.has(name)) continue;
@@ -410,4 +412,26 @@ function routePathInsideRoot(primaryRoot: string, root: string, requestedPath: s
 
 function isPathInsideRoot(root: string, resolved: string): boolean {
   return resolved === root || resolved.startsWith(`${root}${path.sep}`);
+}
+
+/**
+ * A background lane's sandbox. The lane's gate and each of its runs have one of their own; the same `lines` makes a yes
+ * to a line at the gate count for the run (`unfinished-line.ts`).
+ */
+export class LaneSandbox extends LocalSandbox {
+  readonly lines: object;
+  readonly ownPaths: boolean;
+  constructor(readonly primaryRoot: string, options: ChatSandboxPolicyOptions, asked: Pick<AskedSandbox, "lines" | "ownPaths">) {
+    super(chatSandboxPolicy(primaryRoot, options));
+    this.lines = asked.lines;
+    this.ownPaths = asked.ownPaths;
+  }
+
+  override run(command: Parameters<LocalSandbox["run"]>[0]): ReturnType<LocalSandbox["run"]> {
+    return withYesToLine(this, command, () => super.run(command));
+  }
+
+  protected override mayStartUncheckedLine(starting: boolean): boolean {
+    return !starting || hasYesToLine();
+  }
 }

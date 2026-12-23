@@ -19,7 +19,7 @@
       "packages/cli/src/chat/approval-gate.ts:384-396": [{ "text": "const detail = await renderOrchestrationScriptCard(card, workspaceRoot);", "sha": "56a042fb139d" }],
       "packages/cli/src/chat/approval-gate.ts:445-446": [{ "text": "recordOrchestrationScriptApproval(request.callId, consoleApprover === undefined ? card : { ...card, approvedBy: consoleApprover, approvedSurface: \"console\" }, owner, workspaceRoot);", "sha": "b118cbd1a643" }, { "text": "recordOrchestrationScriptApproval(request.callId, consoleApprover === undefined ? card : { ...card, approvedBy: consoleApprover, approvedSurface: \"console\" }, owner, workspaceRoot);", "sha": "b118cbd1a643" }],
       "packages/cli/src/chat/approval-gate.ts:574-576": [{ "text": "/** The reason every plan-mode refusal carries (a tool card matches it by this prefix). */", "sha": "91e46c65b313" }],
-      "packages/cli/src/chat/approval-gate.ts:714-721": [{ "text": "if (mode === \"plan\" && planModeRefuses(request)) {", "sha": "70a11d6ff802" }],
+      "packages/cli/src/chat/approval-gate.ts:714-721": [{ "text": "if (mode === \"plan\" && planModeRefuses(request)) {", "sha": "e7a9c36fbc2d" }],
       "packages/cli/src/chat/approval-gate.ts:722-741": [{ "text": "if (mode === \"full-access\") {", "sha": "ac963a2c80a3" }],
       "packages/cli/src/chat/approval-gate.ts:842-847": [{ "text": "// `run_orchestration_script` asks with a card that shows every byte of the script (escaped), pins its", "sha": "da0aa3465bea" }],
       "packages/cli/src/chat/approval-risk-gloss.ts:66-71": [{ "text": "case \"orchestration_script\":", "sha": "e02f6db7e8d6" }],
