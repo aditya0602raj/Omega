@@ -9,7 +9,7 @@
       "packages/cli/src/chat/mcp-bridge.ts:126-157": [{ "text": "", "sha": "d893ad92c9f1" }],
       "packages/cli/src/chat/mcp-bridge.ts:224-231": [{ "text": "return {", "sha": "3a62ee2eac69" }],
       "packages/cli/src/chat/mcp-bridge.ts:245-262": [{ "text": "const run = liveMcpExecutors.get(tool.name) ?? inner;", "sha": "ba01a8b88b1e" }],
-      "packages/cli/src/chat/mcp-bridge.ts:662-672": [{ "text": "} catch (error) {", "sha": "935c77a5795d" }],
+      "packages/cli/src/chat/mcp-bridge.ts:662-672": [{ "text": "} catch (error) {", "sha": "97564f42fd0f" }],
       "packages/cli/src/chat/mcp-probe.ts:193-198": [{ "text": "/** `connected (312ms) · 12 tools` — the shared probe status fragment. */", "sha": "d4a127ea6163" }],
       "packages/cli/src/chat/mcp-probe.ts:248-274": [{ "text": "/** Human report for `omega mcp test <name>` — transport / auth / latency / tool count. */", "sha": "f89b2fedc71f" }],
       "packages/cli/src/chat/mcp-supervisor.ts:194-225": [{ "text": "observeReady(name: string, toolCount: number): void {", "sha": "7442a5fca0a9" }],

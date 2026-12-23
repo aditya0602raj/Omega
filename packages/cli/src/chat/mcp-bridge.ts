@@ -667,7 +667,7 @@ async function bridgeChatMcpServer(
     // No tool will use this client: stop its process or connection now, not when the chat ends.
     void Promise.resolve(client?.close?.()).catch(() => undefined);
     const raw = error instanceof Error ? error.message : String(error);
-    const shown = describeMcpError(error);
+    const shown = shownMcpError(describeMcpError(error), { command: server.command, url: serverUrl });
     const detail = shown.slice(0, 120);
     options.supervisor?.observeFailure(server.name, detail);
     storedSecretNamesCache.value ??= new Set(mcpSecretNames(env));
@@ -1145,3 +1145,5 @@ function checkPluginStart(client: McpClient, pluginId: string, env: NodeJS.Proce
     throw error;
   }
 }
+
+import { shownMcpError } from "../mcp-shown-server.js";

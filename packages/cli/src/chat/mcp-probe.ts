@@ -144,7 +144,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       failure: hint.kind,
       headline: hint.headline,
       note: hint.note,
-      error: raw.slice(0, 120)
+      error: shownMcpError(raw, server).slice(0, 120)
     };
   } finally {
     if (timer !== undefined) {
@@ -298,3 +298,5 @@ export function mcpTestJsonReceipt(
 }
 
 import { shownMcpServer } from "../mcp-shown-server.js";
+
+import { shownMcpError } from "../mcp-shown-server.js";

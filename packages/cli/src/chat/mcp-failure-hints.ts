@@ -128,7 +128,7 @@ function isAuthRejectionShape(m: string): boolean {
  * needs-oauth / local-setup — fixable without reading the error), then error shapes (credential
  * rejected, timeout, not-mcp), then a plain fallback. `surface` picks fix commands that actually
  * exist where the hint prints (REVIEW-20/33): line mode never gets `/mcp key` or `/mcp reconnect`.
- * `shownError` (default `rawError`) is the text the `details:` tail shows; only `rawError` is classified.
+ * `errorToShow` (default `rawError`) is the text the `details:` tail shows; only `rawError` is classified.
  */
 export function classifyMcpFailure(
   server: McpFailureServerInfo,
@@ -137,8 +137,9 @@ export function classifyMcpFailure(
   catalog?: McpFailureCatalogHint,
   storedSecrets?: ReadonlySet<string>,
   surface: McpFailureHintSurface = "interactive",
-  shownError: string = rawError
+  errorToShow: string = rawError
 ): McpFailureHint {
+  const shownError = shownMcpError(errorToShow, server);
   const m = rawError.toLowerCase();
   const transport = server.url !== undefined && server.url.length > 0 ? "http" : "stdio";
   const line = surface === "line";
@@ -250,4 +251,4 @@ function buildHint(kind: McpFailureKind, headline: string, name: string, rawErro
   return { kind, headline, details, note: `${headline}\n${details}` };
 }
 
-import { shownMcpCommand, shownMcpUrl } from "../mcp-shown-server.js";
+import { shownMcpCommand, shownMcpError, shownMcpUrl } from "../mcp-shown-server.js";

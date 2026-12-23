@@ -4,7 +4,7 @@
  * ordinary word. `omega mcp get <name>` prints the entry itself.
  */
 import { isKeyMaterial, isSecretName, programName } from "./migrate/mcp-secrets.js";
-import { regExpReplace, regExpTest } from "./own-fields.js";
+import { ownField, regExpReplace, regExpTest } from "./own-fields.js";
 
 export interface ShownMcpServer {
   readonly command?: string | undefined;
@@ -49,9 +49,22 @@ const WORD = /^(?:stdio|sse|http|https|mcp|serve|server|start|run|exec|true|fals
 const URL_PART =
   /^(?:mcp|sse|api|rest|v\d+(?:\.\d+)?|messages?|https?|stream|streamable|rpc|jsonrpc|servers?|connect|public|health)?$/u;
 
+/** `text`, an error about `server`, with its command and address as Omega shows them. */
+export function shownMcpError(text: string, server: ShownMcpServer): string {
+  let shown = text;
+  for (const [part, asShown] of [
+    [server.command, shownMcpCommand],
+    [ownField(server, "url"), shownMcpUrl],
+  ] as const) {
+    if (part !== undefined && part !== "") shown = shown.split(part).join(asShown(part));
+  }
+  return shown;
+}
+
 /** The command line or address of `server` for a person: `npx -y some-server --token [hidden]`. */
 export function shownMcpServer(server: ShownMcpServer): string {
-  if (server.url !== undefined) return shownMcpUrl(server.url);
+  const url = ownField(server, "url");
+  if (url !== undefined) return shownMcpUrl(url);
   const command = shownMcpCommand(server.command ?? "?");
   // A command that is a line of its own has said all that can be shown.
   const known = command.includes(HIDDEN) ? "" : programName(server.command ?? "");
