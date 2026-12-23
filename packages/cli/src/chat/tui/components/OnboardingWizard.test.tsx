@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { OnboardingWizard, onboardingModelStepWindow, wizardAction, wizardBarrierLine, WIZARD_STEPS, WIZARD_STEP_COUNT, type WizardConnectorOption } from "./OnboardingWizard.js";
@@ -664,5 +665,119 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 50));
     stdin.write("\r");
     await vi.waitFor(() => expect(onQuickStart).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("sign-ins of other tools on the start screen", () => {
+  const cold: readonly TuiModelOption[] = [{ vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: false, via: "none" }];
+  const warm: readonly TuiModelOption[] = [{ ...cold[0]!, configured: true, via: "env" }];
+  const handlers = () => ({ onPickModel: vi.fn(), onInit: vi.fn(), onFinish: vi.fn(), onQuickStart: vi.fn(), onSkip: vi.fn(), onLogin: vi.fn(), onStartWithLogin: vi.fn(), onStrayInput: vi.fn() });
+  const logins = ["codex", "claude-code"] as const;
+  const chooser = { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 } as const;
+  const text = (frame: string | undefined): string => stripVTControlCharacters(frame ?? "");
+  const readable = () => new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 100));
+
+  it("stand below the two known rows, and Enter alone does what it did without them", async () => {
+    for (const [options, first, called] of [[cold, "1. connect a model", "onLogin"], [warm, "1. quick setup", "onQuickStart"]] as const) {
+      const on = handlers();
+      const { stdin, lastFrame, unmount } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...on} foundLogins={logins} columns={100} />);
+      expect(text(lastFrame())).toContain(`▸ ${first}`);
+      expect(text(lastFrame())).toContain("found on this machine — used only if you pick it");
+      expect(text(lastFrame())).toMatch(/3\. use your ChatGPT sign-in from Codex[^]*4\. use your Claude sign-in from Claude Code/);
+      await readable();
+      stdin.write("\r");
+      await vi.waitFor(() => expect(on[called]).toHaveBeenCalledTimes(1));
+      expect(on.onStartWithLogin).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+
+  it("are used after the row's digit or an arrow, and Enter", async () => {
+    for (const [keys, row, login] of [["3", "▸ 3. use your ChatGPT sign-in from Codex", "codex"], ["\u001b[B\u001b[B\u001b[B", "▸ 4. use your Claude sign-in from Claude Code", "claude-code"]] as const) {
+      const on = handlers();
+      const { stdin, lastFrame, unmount } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...on} foundLogins={logins} columns={80} />);
+      await readable();
+      for (const key of keys.match(/\u001b\[B|\d/gu) ?? []) {
+        stdin.write(key);
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+      await vi.waitFor(() => expect(text(lastFrame())).toContain(row));
+      stdin.write("\u001b[C"); // the right arrow is no yes to a sign-in
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(on.onStartWithLogin).not.toHaveBeenCalled();
+      stdin.write("\r");
+      await vi.waitFor(() => expect(on.onStartWithLogin).toHaveBeenCalledWith(login));
+      expect(on.onStartWithLogin).toHaveBeenCalledTimes(1);
+      expect(on.onLogin).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+
+  it("start nothing with keys pressed before the row could be read", async () => {
+    const on = handlers();
+    const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...on} foundLogins={logins} columns={100} />);
+    stdin.write("3");
+    await vi.waitFor(() => expect(text(lastFrame())).toContain("▸ 3."));
+    stdin.write("\r");
+    await readable();
+    expect(on.onStartWithLogin).not.toHaveBeenCalled();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(on.onStartWithLogin).toHaveBeenCalledWith("codex"));
+  });
+
+  it("wait for the provider list, and keep their place when it changes", () => {
+    const on = handlers();
+    const app = (options: readonly TuiModelOption[], found: readonly ("codex" | "claude-code" | "github-copilot")[]) =>
+      <OnboardingWizard theme={defaultTuiTheme} options={options} {...on} foundLogins={found} columns={100} />;
+    const { lastFrame, rerender } = render(app([], ["claude-code"]));
+    expect(text(lastFrame())).not.toContain("found on this machine");
+    rerender(app(cold, ["claude-code"]));
+    expect(text(lastFrame())).toContain("3. use your Claude sign-in");
+    rerender(app(warm, ["codex", "claude-code"]));
+    expect(text(lastFrame())).toMatch(/3\. use your Claude sign-in[^]*4\. use your ChatGPT sign-in/);
+    const connected = render(app([{ ...cold[0]!, configured: true, via: "connect" }], ["codex"]));
+    expect(text(connected.lastFrame())).not.toContain("found on this machine"); // it would replace the connected one
+  });
+
+  it("are not highlighted when the screen opens again", () => {
+    const { lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...handlers()} initialState={{ ...chooser, modeSel: 3 }} foundLogins={logins} columns={100} />);
+    expect(text(lastFrame())).toContain("▸ 1. connect a model");
+    const guide = wizardAction("2", {}, { ...chooser, modeSel: 3 }, 1, 0, false, logins).state;
+    expect(wizardAction("", { leftArrow: true }, guide, 1, 0, false, logins).state).toMatchObject({ mode: "choose", modeSel: 0 });
+  });
+
+  it("leave a message whole that begins with a row's digit, and start nothing with it", () => {
+    let state: Parameters<typeof wizardAction>[2] = { ...chooser };
+    let message = "";
+    for (const ch of "3 bugs to fix") {
+      const result = wizardAction(ch, {}, state, 1, 0, false, logins);
+      state = result.state;
+      if (result.effect?.kind === "stray") message += result.effect.text;
+    }
+    expect(message).toBe("3 bugs to fix");
+    expect(wizardAction("", { return: true }, state, 1, 0, false, logins)).toMatchObject({ state: { refusedEnter: true } });
+    expect(wizardAction("", { return: true }, state, 1, 0, false, logins).effect).toBeUndefined();
+  });
+
+  it("a text that may hold a key is left out, the screen says so, and an arrow leads back to the rows", () => {
+    const key = "x1".repeat(12);
+    const heard = wizardAction(key, {}, { ...chooser }, 1, 0, false, logins);
+    expect(heard.effect).toBeUndefined();
+    expect(JSON.stringify(heard.state)).not.toContain(key);
+    expect(wizardBarrierLine(heard.state)).toContain("that text is not kept, because it may hold an API key");
+    expect(wizardAction("", { return: true }, heard.state, 1, 0, false, logins).effect).toBeUndefined();
+    const arrow = wizardAction("", { downArrow: true }, heard.state, 1, 0, false, logins);
+    expect(wizardBarrierLine(arrow.state)).toBeUndefined();
+    expect(arrow.state.modeSel).toBe(0);
+  });
+
+  it("fit 24 rows at 60 and 80 columns", () => {
+    for (const columns of [60, 80]) {
+      const { lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...handlers()} foundLogins={["codex", "claude-code", "github-copilot"]} columns={columns} />);
+      const lines = text(lastFrame()).split("\n");
+      expect(lines.length).toBeLessThanOrEqual(20);
+      expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(columns);
+      expect(lines.join("\n")).toContain("5. use your GitHub Copilot sign-in from your editor");
+    }
   });
 });
