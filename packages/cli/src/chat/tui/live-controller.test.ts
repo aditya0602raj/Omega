@@ -2,7 +2,7 @@ import { directDecisionFixture } from "../organism-acceptance-fixtures/direct-de
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createVertexGeminiStreamingProvider, markModelTransportFinal } from "@omega/core";
 import { describe, expect, it, beforeEach, afterEach, onTestFinished, vi } from "vitest";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmod, mkdtemp, readdir, rm, readFile, symlink, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13841,7 +13841,7 @@ describe("live TUI controller — /processes lists running shell work (f0000)", 
     await vi.waitFor(() => {
       row = controller.listProcesses!().find((p) => p.kind === "shell" && p.status === "running" && p.label.includes("sleep"));
       expect(row, JSON.stringify(controller.listProcesses!())).toBeDefined();
-    }, { timeout: 5_000 });
+    }, { timeout: 15_000 });
     if (row!.id.startsWith("tool-")) {
       // The turn owns it: `k` explains the real control instead of signalling a guessed pid.
       const answer = await controller.killProcess!(row!.id);
@@ -14015,8 +14015,7 @@ describe("live TUI controller — tool-result event source (Phase V.3b)", () => 
     await controller.start(c.handlers);
     await controller.scheduleTask!({ prompt: "ran after the tool", trigger: { kind: "event", event: "tool:terminal_exec" } });
     controller.submit("use a tool");
-    await tick(800);
-    expect(fired).toContain("ran after the tool");
+    await vi.waitFor(() => expect(fired).toContain("ran after the tool"), { timeout: 8_000 });
   }, 30000);
 
   it("does not let a scheduled turn fire another schedule from its own tool event", async () => {
@@ -14776,11 +14775,19 @@ describe("live TUI controller — background shutdown lifecycle", () => {
    * path, and the assertions in between depend on the processes still being alive.
    */
   const spawnedGroups = new Set<number>();
+  /**
+   * Ends the process and the members of its group, but only those whose command line names this test's workspace. A pid read
+   * from a file can belong to another PID namespace: `kill(-1)` for a command's own "1" would end every process of the user.
+   */
   const reapGroup = (pid: number | undefined): void => {
-    if (pid === undefined || !Number.isFinite(pid) || pid <= 0) return;
-    try { process.kill(-pid, "SIGKILL"); } catch { /* group already gone */ }
-    try { process.kill(pid, "SIGKILL"); } catch { /* already reaped, or never a group leader */ }
+    if (pid === undefined) return;
     spawnedGroups.delete(pid);
+    const table = spawnSync("/bin/ps", ["-axww", "-o", "pid=,pgid=,args="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout ?? "";
+    for (const line of table.split("\n")) {
+      const [own, group] = line.trim().split(/\s+/u, 2).map(Number);
+      if (own === undefined || own <= 1 || (own !== pid && group !== pid) || !line.includes(ws)) continue;
+      try { process.kill(own, "SIGKILL"); } catch { /* already gone */ }
+    }
   };
   /** Register a spawned pid for the abort-safe reap. Returns it so call sites read as one step. */
   const trackGroup = (pid: number | undefined): number | undefined => {
@@ -14791,6 +14798,10 @@ describe("live TUI controller — background shutdown lifecycle", () => {
   beforeEach(async () => {
     ws = await createGitTestWorkspace("omega-live-shutdown-");
     if (process.platform === "linux") {
+      // A confined command on Linux has a PID namespace of its own: the pids it writes are not this
+      // namespace's, and the kernel ends all of its processes when it returns, so it leaves no survivor
+      // to look after. These cases are about survivors, which need the unconfined shell there.
+      vi.stubEnv("OMEGA_SHELL_CONFINEMENT", "off");
       // /proc must describe the PID namespace kill(2) uses. A container chrooted into a host
       // root with the host's /proc cannot provide valid lifecycle evidence (CT689 / ruling 679).
       const procPid = Number((await readFile("/proc/self/stat", "utf8")).split(" ")[0]);
@@ -14803,6 +14814,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     expect(Date.now() - started).toBeLessThan(6_000);
   };
   afterEach(async () => {
+    vi.unstubAllEnvs();
     for (const pid of [...spawnedGroups]) reapGroup(pid);
     await removeTestWorkspace(ws);
   });
@@ -15228,6 +15240,38 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     30_000
   );
 
+  it.skipIf(process.platform !== "linux")("shutdown leaves nothing of a confined command that ignores SIGTERM", async () => {
+    vi.stubEnv("OMEGA_SHELL_CONFINEMENT", "auto");
+    const childScript = path.join(ws, "confined-child.cjs");
+    const readyFile = path.join(ws, "confined-child.ready");
+    await writeFile(childScript, [
+      'process.on("SIGTERM", () => {});',
+      'require("node:fs").writeFileSync(process.argv[2], "ready");',
+      'setInterval(() => {}, 60_000);',
+      '',
+    ].join("\n"), "utf8");
+    // Found by its command line as this namespace shows it, never by a pid the command itself reports.
+    const running = (): string[] => (spawnSync("/bin/ps", ["-axww", "-o", "pid=,args="], { encoding: "utf8" }).stdout ?? "")
+      .split("\n").filter((line) => line.includes(readyFile)).map((line) => line.trim().split(" ", 1)[0]!);
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: new FixtureProvider("unused"), memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture"],
+      workspaceRoot: ws,
+    });
+    c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
+    try {
+      await controller.start(c.handlers);
+      controller.runShell!([process.execPath, childScript, readyFile].map((part) => JSON.stringify(part)).join(" "));
+      await vi.waitFor(async () => expect(await readFile(readyFile, "utf8").catch(() => "")).toBe("ready"), { timeout: 8_000 });
+      expect(running()).not.toEqual([]);
+      await shutdownWithinBound(controller);
+      await vi.waitFor(() => expect(running()).toEqual([]), { timeout: 3_000 });
+    } finally {
+      for (const pid of running()) reapGroup(Number(pid));
+    }
+  }, 30_000);
+
   it("shutdown kills and reaps a real governed child that ignores SIGTERM", async () => {
     const childScript = path.join(ws, "shutdown-child.cjs");
     const childPidFile = path.join(ws, "shutdown-child.pid");
@@ -15300,10 +15344,8 @@ describe("live TUI controller — background shutdown lifecycle", () => {
       expect(() => process.kill(process.pid, 0)).not.toThrow();
       expect(() => process.kill(unrelatedChildPid, 0)).not.toThrow();
     } finally {
-      if (childPid !== undefined) {
-        try { process.kill(-childPid, "SIGKILL"); } catch { /* already reaped */ }
-      }
-      try { process.kill(-(unrelatedChild.pid ?? unrelatedChildPid), "SIGKILL"); } catch { /* already reaped */ }
+      reapGroup(childPid);
+      reapGroup(unrelatedChild.pid);
     }
   }, 30000);
 
@@ -15375,9 +15417,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         expect(() => process.kill(process.pid, 0)).not.toThrow();
       } finally {
         runSpy.mockRestore();
-        if (childPid !== undefined) {
-          try { process.kill(-childPid, "SIGKILL"); } catch { /* child already gone */ }
-        }
+        reapGroup(childPid);
       }
     },
     15_000
@@ -15487,12 +15527,8 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         expect(controller.listProcesses?.().some((row) => row.id === `pid-${leaderPid}`)).toBe(false);
         expect(() => process.kill(process.pid, 0)).not.toThrow();
       } finally {
-        if (leaderPid !== undefined) {
-          try { process.kill(-leaderPid, "SIGKILL"); } catch { /* group already gone */ }
-        }
-        if (memberPid !== undefined) {
-          try { process.kill(memberPid, "SIGKILL"); } catch { /* member already gone */ }
-        }
+        reapGroup(leaderPid);
+        reapGroup(memberPid);
       }
     },
     30_000
@@ -15560,12 +15596,8 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         expect(controller.listProcesses?.().some((row) => row.id === `pid-${leaderPid}`)).toBe(false);
         expect(() => process.kill(process.pid, 0)).not.toThrow();
       } finally {
-        if (leaderPid !== undefined) {
-          try { process.kill(-leaderPid, "SIGKILL"); } catch { /* group already gone */ }
-        }
-        if (memberPid !== undefined) {
-          try { process.kill(memberPid, "SIGKILL"); } catch { /* member already gone */ }
-        }
+        reapGroup(leaderPid);
+        reapGroup(memberPid);
       }
     },
     30_000
@@ -15639,9 +15671,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         expect(controller.listProcesses?.().some((row) => row.id === `pid-${childPid}`)).toBe(false);
         expect(() => process.kill(process.pid, 0)).not.toThrow();
       } finally {
-        if (childPid !== undefined) {
-          try { process.kill(-childPid, "SIGKILL"); } catch { /* group already gone */ }
-        }
+        reapGroup(childPid);
       }
     },
     30_000

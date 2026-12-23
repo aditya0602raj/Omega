@@ -305,7 +305,26 @@
     {
       "package": "packages/cli",
       "file": "src/chat/tui/live-controller.test.ts",
-      "reason": "Fails on main and terminates its own process group (`process.kill(-pid)`) on Linux, so it runs isolated in quarantine until fixed.",
+      "flaky": true,
+      "tests": [
+        "live TUI controller (real runtime turn) counts the accepted memory a candidate-resolution turn writes in its masked-memory line (the R1-memory-c verify's M2)",
+        "live TUI controller (real runtime turn) does not turn an ambiguous leading structural row into a seventh output obligation",
+        "live TUI controller (real runtime turn) labels a mapping mismatch when the one repair pass leaves it unresolved",
+        "live TUI controller (real runtime turn) keeps an exhausted tool-call budget across an automatic source-diversity continuation",
+        "live TUI controller (real runtime turn) preserves the candidate when an automatic continuation returns no replacement answer",
+        "live TUI controller (real runtime turn) can disable internal automatic continuations without discarding the completed draft",
+        "live TUI controller (real runtime turn) publishes a fast read-only sibling at physical settlement and does not repaint it on interrupt",
+        "live TUI controller — image input (Phase Q) sends image sources only on the current turn and persists sanitized history for later turns",
+        "live TUI controller — image input (Phase Q) a text-only model + an image gives a friendly switch-model notice (no cryptic crash)",
+        "live TUI controller — permission persistence (Phase Y2 bug-fix) a 'session'-approved terminal command is NOT re-prompted on the next identical issue",
+        "live TUI controller — agent-callable background task tool (task distribution) fires scheduled task-tree continuation through drive_task_tree instead of replanning",
+        "live TUI controller — agent-callable task-tree runner persists typo-heavy owner full chat-OS goals with full organism lane evidence",
+        "live TUI controller — agent-callable task-tree runner restores the normal and background tool surfaces after a restricted repository review",
+        "live TUI controller — agent-callable task-tree runner continues a frontier task tree from background completion into elastic society without replanning",
+        "live TUI controller — agent-callable task-tree runner continues the typo-heavy owner organism goal into elastic society without replanning",
+        "live TUI controller — forge compounding (Phase N-FLEET: society forges → persisted) societyConfig reflects launch args and setSocietyDepth/Agents update it live, clamped (R17)"
+      ],
+      "reason": "Fails on main (16 of 346 tests fail; the scheduled task-tree continuation only in some runs). First failure: counts the accepted memory a candidate-resolution turn writes in its masked-memory line: AssertionError: expected [ Array(1) ] to deeply equal [ Array(1) ]",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"

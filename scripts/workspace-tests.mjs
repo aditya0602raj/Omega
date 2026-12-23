@@ -27,7 +27,6 @@ const ISOLATED_QUARANTINED_FILES = new Map([
     "cli",
     [
       "src/chat/tui/components/ApiKeyOverlay.test.tsx",
-      "src/chat/tui/live-controller.test.ts",
       "src/hub/hub-check.test.ts",
     ],
   ],
