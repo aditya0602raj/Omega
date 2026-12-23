@@ -2489,6 +2489,8 @@ export interface LocalDockerDeployOptions {
     readonly secrets?: Readonly<Record<string, string>>;
     readonly settingDefaults?: Readonly<Record<string, string>>;
     // (undocumented)
+    readonly settingDefaults?: Readonly<Record<string, string>>;
+    // (undocumented)
     readonly signal?: AbortSignal;
     readonly skipReleaseCommand?: boolean;
     readonly studio?: boolean;
