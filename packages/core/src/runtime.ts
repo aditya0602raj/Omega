@@ -5491,7 +5491,7 @@ export class OmegaRuntime {
           };
           const modelRequest: ModelRequest = runOutputAllowance === undefined
             ? modelRequestFields
-            : withDefaultModelOutputAllowance(modelRequestFields, runOutputAllowance);
+            : withDefaultModelOutputAllowance(markCallerOutputLimit(modelRequestFields, modelSettings?.maxOutputTokens, pidBudgetController), runOutputAllowance);
           // ── Run call limit and beforeModel middleware (DEFAULT-OFF) ─────────
           // Every request this loop sends counts toward `maxModelCalls`; the one past it is refused
           // before middleware, telemetry or the provider see it. A resumed tool turn sends nothing.
@@ -14204,3 +14204,4 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { pairToolMessages } from "./tool-message-pairs.js";
+import { markCallerOutputLimit } from "./default-output-allowance.js";

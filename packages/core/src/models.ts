@@ -1161,7 +1161,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   /** The model this adapter names in every request body (`options.model`); the trace records it as the request model. */
   readonly requestModel: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false;
+  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private outputAllowanceLimit: number | undefined;
 
   /**
    * `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is
@@ -1284,7 +1284,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl),
@@ -1389,7 +1389,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl)
@@ -1712,7 +1712,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...openRouter,
       ...chatCompletionsPromptCacheKeyField(postUrl, request, this.promptCacheKeyRefused),
       ...(() => {
-        const cap = request.maxOutputTokens ?? this.options.defaultMaxOutputTokens;
+        const cap = capDefaultModelOutputAllowance(request, isOwnOutputAllowance(request) ? this.outputAllowanceLimit : undefined).maxOutputTokens ?? this.options.defaultMaxOutputTokens;
         if (cap === undefined) return {};
         const field = this.options.outputTokenParameter ?? "max_tokens";
         return { [field]: positiveOutputTokenCap(cap, this.id) };
@@ -10264,7 +10264,7 @@ import {
   type OmegaNativeStructuredOutputOptions
 } from "./structured-output-native.js";
 // A 400 or 422 on a request whose native format the provider turned on by itself is retried once without it.
-import { nativeFormatFallbackFetch, promptCacheKeyFallbackFetch, strictToolsFallbackFetch } from "./structured-output-native-fallback.js";
+import { nativeFormatFallbackFetch, outputAllowanceFallbackFetch, promptCacheKeyFallbackFetch, strictToolsFallbackFetch } from "./structured-output-native-fallback.js";
 import { ProviderFileReferenceError, isProviderFileReference, providerHasNoFilesApi, refuseProviderFileReference, refuseProviderFileReferences } from "./provider-file-reference.js";
 import type { AnthropicFilesTransport } from "./anthropic-files.js";
 
@@ -10625,3 +10625,4 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
   Object.defineProperty(provider, "cacheWriteTtl", { value: "5m", enumerable: true, configurable: true });
 }
 import { withAddressMaskedInCopy } from "./model-address-mask.js";
+import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-output-allowance.js";

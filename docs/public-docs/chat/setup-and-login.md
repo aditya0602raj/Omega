@@ -224,14 +224,13 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 | `google` | `gemini-pro` | `gemini-2.5-pro` |
 | `qwen` | `qwen`, `qwen-max` | `qwen-max` |
 | `qwen` | `qwen-plus` | `qwen-plus` |
-| `qwen` | `qwen-turbo` | `qwen-turbo` |
-| `moonshot` | `kimi`, `kimi-k2` | `kimi-k2-0711-preview` |
+| `moonshot` | `kimi`, `kimi-k2` | `kimi-k3.1-pro` |
 | `zai` | `glm`, `glm-4.6` | `glm-4.6` |
 | `zai` | `glm-4.5` | `glm-4.5` |
 | `zai` | `glm-air` | `glm-4.5-air` |
 | `perplexity` | `sonar` | `sonar` |
 | `perplexity` | `sonar-pro` | `sonar-pro` |
-| `perplexity` | `sonar-reasoning` | `sonar-reasoning` |
+| `perplexity` | `sonar-reasoning` | `sonar-reasoning-pro` |
 
 Omega's model-window table assigns Claude Fable 5.1 a 1,000,000-token window when lookup reaches that entry; usable provider-declared input/context limits and an explicit `windowMax` take precedence ([Models with a window of their own](../components/context-engineering-options.md#models-with-a-window-of-their-own)). In the default flagship mode, chat's `alpha-parity-v1` context manager uses the selected provider's live limits and model route. If no usable declared, catalog or family window is found, the fallback is 180,000 tokens. A `/model` switch is reflected on the next assembly, review or window read; a changed token window or resolved model clears derived request-view cuts without rewriting the saved conversation. This sizing does not enable transcript summarization. `omega chat --lean` does not build this context-manager organ ([Long conversations](../components/short-term-memory.md#long-conversations)).
 
