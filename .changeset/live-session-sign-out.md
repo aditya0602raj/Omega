@@ -1,0 +1,5 @@
+---
+"@omega/cli": patch
+---
+
+Fixed: in the full-screen chat, `/logout` now also reaches the chat that is running. A saved key or sign-in that was removed is not sent again: not by the next message, a running answer, a helper, background work or the memory. A running answer ends with the text it has so far. The same holds when the key is removed in another window. The chat says how to sign in again, and a new sign-in works at once. A chat that uses a key from the environment goes on with it, and names its variable. When another key or account of the vendor is left, the chat does not change to it by itself: it says what is left, and you choose it with `/model`.

@@ -3600,7 +3600,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               .invalidateCredentials?.(plan.requestedAll ? ["all", ...removedVendors] : removedVendors)
               .catch(() => undefined)
           : undefined;
-        const sessionSuffix = invalidation?.invalidatedActive && invalidation.note !== undefined ? ` ${invalidation.note}` : "";
+        const sessionSuffix = invalidation?.note !== undefined ? ` ${invalidation.note}` : "";
         const remoteWarningSuffix = gatewayRemoteWarning
           ? " Warning: local gateway credential removed, but remote session revocation failed; the session may still be active on the server."
           : "";
@@ -4984,10 +4984,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               });
               return;
             }
+            const inUse = resolvedVendor !== undefined ? await controller.invalidateCredentials?.([resolvedVendor]).catch(() => undefined) : undefined;
             dispatch({
               type: "system",
               text: resolvedVendor !== undefined
-                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".`
+                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".${inUse?.note !== undefined ? ` ${inUse.note}` : ""}`
                 : "Not logged in to any stored provider or Future AGI AI Gateway. Use /login to sign in."
             });
             return;
@@ -6209,8 +6210,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onRefresh={() => runModelListRefresh(dispatch, () => controller.refreshModelOptions?.())}
           // F31 / F26 — Enter on the model the list opened on, or Esc out of it, changes nothing: no
           // rebind, no "saved for this project" write — and says so in one line, like /theme does.
-          onKeep={(_vendor, modelId) => {
+          onKeep={(vendor, modelId) => {
             dispatch({ type: "showModelPicker", show: false });
+            // After a sign-out it is the choice of the key or account that is left, so it does bind.
+            if (controller.awaitsModelChoice?.() === true) { pickModelOrAskForKey(vendor, modelId); return; }
             dispatch({ type: "system", text: modelKeptLine(state.status, modelId) });
           }}
           onCancel={() => {

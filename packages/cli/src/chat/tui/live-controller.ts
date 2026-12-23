@@ -5888,9 +5888,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // `/model <id>`, `/model gateway/<id>`, and `/model gateway <id>` can switch models in-session.
   let claudeCodeAuthProbed: ClaudeCodeAuthStatus | undefined;
   const bedrockRow = createBedrockModelRow(() => ({ vendor: activeProvider, providerId: activeProviderId, model }));
+  let leftToChoose: string | undefined; // after a sign-out: a vendor with another account, which the list does not know from its files
+  let signedOutOf: ProviderCredential | undefined; // the credential after which the person has to choose
+  const awaitsModelChoice = (): boolean => signedOutOf !== undefined && providerCredential(liveInnerProvider) === signedOutOf;
   const modelOptions = (): readonly TuiModelOption[] => {
     const effectiveEnv = options.io.env ?? process.env;
-    const found = withProbedLocalServers(detectAllProviderOptions(effectiveEnv)), base = [...found, ...bedrockRow(found)];
+    const found = withProbedLocalServers(detectAllProviderOptions(effectiveEnv)), base = [...found, ...bedrockRow(found)]
+      .map((option) => (option.vendor === leftToChoose && !option.configured ? { ...option, configured: true, via: "connect" as const } : option));
     const gatewayConfigured =
       activeProvider === "gateway" ||
       activeProviderId === "gateway" ||
@@ -5988,7 +5992,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Retry must sit at the physical-provider boundary. Every consumer (the runtime plus
   // provider-bound organs) receives this one shared wrapper, so a transient model call is
   // retried in place before a whole turn can consider route failover.
-  const retryingProviders = new WeakMap<ModelProvider, ModelProvider>();
+  const retryingProviders = new WeakMap<ModelProvider, ModelProvider>(); const signedOutGate = new SignedOutGate();
   // Every consumer shares the wrapper, so only the foreground turn's OWN requests (the live agent's
   // id — lanes are `chat-sub-*`, the verifier `chat-model-skeptic-verifier`) may paint the HUD.
   const transportRetryHud = createTransportRetryHud({
@@ -6048,13 +6052,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const generate = fresh.generate;
     fresh.generate = async (request) => {
       assertControllerHeldAdmission();
-      return heldAdmissionApply(generate, fresh, [request]);
+      return signedOutGate.generate(providerCredential(given), request, (sent) => heldAdmissionApply(generate, fresh, [sent])); // a removed key stops here
     };
     const stream = fresh.stream;
     if (stream !== undefined) {
       fresh.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
         assertControllerHeldAdmission();
-        yield* heldAdmissionApply(stream, fresh, [request]) as AsyncIterable<ModelStreamEvent>;
+        yield* signedOutGate.stream(providerCredential(given), request, (sent) => heldAdmissionApply(stream, fresh, [sent]) as AsyncIterable<ModelStreamEvent>);
       };
     }
     const retrying = retrySocietyCalls(
@@ -6138,6 +6142,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     providerBindingRevision += 1;
     sendHeldKeylessTasks(wasKeyless);
     return false;
+  };
+  /**
+   * After the credential of this chat is gone: why `rebind` is not taken. Only the one saved in its place is; another one
+   * may be paid for by somebody else, or for each request, so the person chooses it.
+   */
+  const otherCredentialRefusal = async (rebind: TuiResolvedProviderRebind): Promise<string | undefined> => {
+    const removed = providerCredential(liveInnerProvider), next = providerCredential(rebind.provider);
+    if (removed === undefined || await signedOutGate.allows(removed) || takesItsPlace(removed, next)) return undefined;
+    leftToChoose = next === undefined ? undefined : rebind.vendor;
+    signedOutOf = removed;
+    const vendor = vendorForBackend(rebind.vendor) ?? rebind.vendor;
+    return next === undefined ? signInAgainLine(vendor) : chooseWhatIsLeftLine(removed, next, environmentKeyName(vendor, options.io.env ?? process.env));
   };
   const bindLiveProviderRebind = async (rebind: TuiResolvedProviderRebind): Promise<boolean> => {
     const controllerEnv = options.io.env ?? process.env;
@@ -6268,6 +6284,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     });
     if (!resolved.ok) {
       return { ok: false, reason: resolved.reason };
+    }
+    if (switchOptions.automatic === true && !(await signedOutGate.allows(providerCredential(liveInnerProvider)))) {
+      return { ok: false, reason: "the key or sign-in of this chat was removed, and only you choose another one." };
     }
     // Resolve first, then enforce policy on the canonical model/provider pair. This is the single
     // mutation boundary shared by picker, /model, auto-model, and failover; keeping it here also
@@ -9134,15 +9153,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (!rebound.ok) {
                 throw new Error(rebound.reason);
               }
-              const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args);
+              const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args) ?? await otherCredentialRefusal(rebound.rebind);
               if (policyRefusal !== undefined) {
                 liveProvider = undefined;
                 committedLiveProvider = undefined;
                 activeCredentialSnapshot = undefined;
                 activeCredentialInvalidatedReason = policyRefusal;
                 handlers?.onModelOptions(modelOptions());
-                handlers?.onStatus({ statusLabel: "blocked by managed policy" });
-                throw new Error(policyRefusal);
+                handlers?.onStatus({ statusLabel: awaitsModelChoice() ? "signed out — /login to reconnect" : "blocked by managed policy" });
+                throw awaitsModelChoice() ? new SignedOutError(activeCredentialVendor, policyRefusal) : new Error(policyRefusal);
               }
               await bindLiveProviderRebind(rebound.rebind);
               activeCredentialSnapshot = refreshed;
@@ -9178,15 +9197,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
                   throw new Error(rebound.reason);
                 }
-                const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args);
+                const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args) ?? await otherCredentialRefusal(rebound.rebind);
                 if (policyRefusal !== undefined) {
                   liveProvider = undefined;
                   committedLiveProvider = undefined;
                   activeCredentialSnapshot = undefined;
                   activeCredentialInvalidatedReason = policyRefusal;
                   handlers?.onModelOptions(modelOptions());
-                  handlers?.onStatus({ statusLabel: "blocked by managed policy" });
-                  throw new Error(policyRefusal);
+                  handlers?.onStatus({ statusLabel: awaitsModelChoice() ? "signed out — /login to reconnect" : "blocked by managed policy" });
+                  throw awaitsModelChoice() ? new SignedOutError(activeCredentialVendor, policyRefusal) : new Error(policyRefusal);
                 }
                 await bindLiveProviderRebind(rebound.rebind);
                 activeCredentialSnapshot = credCheck.snapshot;
@@ -15655,8 +15674,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return startupFailure !== undefined;
     },
 
+    awaitsModelChoice,
+
     async invalidateCredentials(removedVendors: readonly string[]) {
       const controllerEnv = options.io.env ?? process.env;
+      const before = providerCredential(liveInnerProvider), answering = modelTurnActive;
+      await signedOutGate.recheck(); // stops what still sends a removed key: the answer, helpers, background work, the memory
+      const clearActive = async (): Promise<{ invalidatedActive: boolean; note?: string }> => {
       handlers?.onModelOptions(modelOptions());
       const normalizedRemoved = new Set(removedVendors.map((v) => v.trim().toLowerCase()).filter((v) => v.length > 0));
       const activeLower = activeProvider.trim().toLowerCase();
@@ -15692,13 +15716,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
         });
         if (rebound.ok) {
-          const policyRefusal = managedCredentialRebindRefusal(controllerEnv, rebound.rebind, "Model rebind", options.args);
+          const policyRefusal = managedCredentialRebindRefusal(controllerEnv, rebound.rebind, "Model rebind", options.args) ?? await otherCredentialRefusal(rebound.rebind);
           if (policyRefusal !== undefined) {
             liveProvider = undefined;
             committedLiveProvider = undefined;
             activeCredentialSnapshot = undefined;
             activeCredentialInvalidatedReason = policyRefusal;
-            handlers?.onStatus({ statusLabel: "blocked by managed policy" });
+            handlers?.onStatus({ statusLabel: awaitsModelChoice() ? "signed out — /login to reconnect" : "blocked by managed policy" });
             return {
               invalidatedActive: true,
               note: `active session credentials cleared — ${policyRefusal}`
@@ -15722,6 +15746,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
       }
       return { invalidatedActive: false };
+      };
+      const cleared = await clearActive();
+      const stopped = answering && before !== undefined && !(await signedOutGate.allows(before));
+      const now = liveProvider === undefined ? undefined : providerCredential(liveInnerProvider);
+      const vendors = new Set([...removedVendors, ...(removedVendors.includes("all") && now !== undefined ? [now.vendor] : [])]
+        .filter((vendor) => vendor !== "all").map((vendor) => vendorForBackend(vendor) ?? vendor));
+      const left = [...vendors].flatMap((vendor) => {
+        const variable = environmentKeyName(vendor, controllerEnv);
+        if (variable === undefined || (cleared.invalidatedActive && liveProvider === undefined)) return [];
+        return now?.vendor === vendor && now.source === "env"
+          ? [`This chat still uses ${variable} from the environment; unset it and start omega again to stop that.`]
+          : [`${variable} is still set in the environment, so ${vendor} stays available here.`];
+      });
+      const notes = [...(stopped ? ["The running answer stops here; its text so far is kept."] : []), ...(cleared.note !== undefined ? [cleared.note] : []), ...left];
+      return { invalidatedActive: cleared.invalidatedActive, ...(notes.length > 0 ? { note: notes.join(" ") } : {}) };
     },
 
     async retryStart(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }> {
@@ -16556,3 +16595,14 @@ function writeAtProcessExit(text: string | undefined): void {
 }
 import { pastedApiKey } from "../../auth/pasted-api-key.js";
 import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, refusedKeyInUseLine, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
+import { providerCredential, type ProviderCredential } from "../../connect/provider-credential.js";
+import { vendorEnvApiKey, vendorForBackend } from "../../connect/vendor-metadata.js";
+import { chooseWhatIsLeftLine, SignedOutError, SignedOutGate, signInAgainLine, takesItsPlace } from "./signed-out.js";
+
+/** The environment variable that holds a key of `vendor`, if one is set. */
+function environmentKeyName(vendor: string, env: NodeJS.ProcessEnv): string | undefined {
+  if (vendor === "gateway" || vendor === "future-agi") {
+    return ["OMEGA_MODEL_API_KEY", "AGENTCC_API_KEY"].find((name) => (env[name]?.trim() ?? "") !== "");
+  }
+  return vendorEnvApiKey(vendor as ConnectVendor, env)?.envVar;
+}
