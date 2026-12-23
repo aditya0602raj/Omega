@@ -61,7 +61,7 @@ type ParsedJsonlLine =
 
 /** What stderr says once when a line has another speaker's role: its text still goes out as what the user says next. */
 export function jsonlSpeakerLine(lineNumber: number, speaker: string): string {
-  const role = JSON.stringify(cutForDisplay(speaker, 40));
+  const role = printableLine(JSON.stringify(cutForDisplay(speaker, 40)));
   return `omega chat: input line ${lineNumber} has the role ${role}, and its text was sent as the user's own, as every line is. Write {"role":"user","content":"..."}. To go on from an earlier conversation, use --session or --continue.\n`;
 }
 

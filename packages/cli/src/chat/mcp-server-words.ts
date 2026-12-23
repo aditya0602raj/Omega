@@ -60,7 +60,7 @@ function isCredentialShaped(word: string): boolean {
  * not one, so files and packages stay readable.
  */
 export function credentialsGiven(given: readonly unknown[]): string[] {
-  const texts = given.map(asText);
+  const texts = [given].flat().map(asText);
   const found: string[] = [];
   const add = (value: string): void => {
     found.push(value, regExpReplace(value, /^(?:Bearer|Basic|Token)\s+/i, ""));

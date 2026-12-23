@@ -411,7 +411,11 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
     const machine = freshMachine({ OPENAI_API_KEY: value });
     const session = new TerminalSession(machine, ["chat", "--trust-directory", "reduced"], 80, 24);
     try {
-      await session.until("how do you want to start?", 240_000);
+      // Before the start card the chat asks about the key it found; Esc says no to it.
+      await session.until("Enter yes, Esc no", 240_000);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await session.send(ESC, 1000);
+      await session.until("how do you want to start?", 60_000);
       await new Promise((resolve) => setTimeout(resolve, 1500));
       await session.send(ESC, 1000);
       const recap = await session.until("not in use — /model openai to use it.");
@@ -419,10 +423,10 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       expect(recap).not.toContain("OpenAI is ready.");
       await session.type("hi");
       await session.send(ENTER);
-      // The message is kept; what setup said about the key is still on the screen above it.
-      const reply = await session.until("held your task (not sent to Echo)", 60_000);
-      expect(reply).toMatch(/Connect a provider with\s+\/login or \/getstarted, or switch with \/model/);
-      expect(reply).toContain("not in use — /model openai to use it.");
+      // The message is kept, and the ways to connect a model open right below it.
+      const reply = await session.until("your message is kept", 60_000);
+      expect(reply).toMatch(/\/login, \/model\); your message is sent as soon as a model is\s+connected/);
+      await session.until("log in / add a provider", 60_000);
       expect(reply).not.toContain(value);
     } finally {
       await session.close();
