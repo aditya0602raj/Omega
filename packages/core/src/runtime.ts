@@ -9134,12 +9134,12 @@ export class OmegaRuntime {
           };
         };
 
-        // Fan-out is SAFE only for calls that observably commute: a tool must be explicitly read-only,
-        // not approval-required, AND not carry the serial execution-order marker. The marker is
-        // independent of readOnly because a semantic read can still mutate shared session state (a
-        // browser snapshot reads the page, while open/scroll/hover/wait change what that read observes).
-        // Everything else is serial (a barrier) and runs in input order. This is conservative by
-        // construction: a tool that forgets the readOnly annotation simply serializes.
+        // Fan-out is SAFE only for calls that observably commute: a tool must be explicitly read-only (or its
+        // isConcurrencySafe must answer exactly true for the call's arguments; while results are screened, a tool that
+        // is not read-only stays serial), not approval-required, AND not carry the serial execution-order marker. The
+        // marker is independent of readOnly because a semantic read can still mutate shared session state (a browser
+        // snapshot reads the page, while open/scroll/hover/wait change what that read observes). Everything else is
+        // serial (a barrier) and runs in input order: a tool that forgets readOnly and isConcurrencySafe serializes.
         // Host hooks edit arguments only after this, so an argument-dependent `approvalRequired` cannot
         // say here whether approval will be asked: a call is serial then, unless every such hook declares
         // it leaves the call alone (`editsArguments`). A call that fans out on that word is refused if one edits it.
@@ -9152,7 +9152,7 @@ export class OmegaRuntime {
           }
           const tool = this.tools.get(call.name);
           return (
-            toolAnnotation(tool, "readOnly") !== true ||
+            !toolCallConcurrencySafe(tool, call) || // the tool's own isConcurrencySafe answer for these arguments, else readOnly: true
             isOrUndetermined(toolAnnotation(tool, "repeatPolicy"), "reuse-until-mutation") ||
             isOrUndetermined(toolMetadataField(tool, OMEGA_TOOL_EXECUTION_ORDER_METADATA_KEY),
               OMEGA_TOOL_EXECUTION_ORDER_SERIAL) ||
@@ -14386,3 +14386,31 @@ function takeScheduledApprovalPolicy(
 }
 
 import { inToolBatchScope, stampToolBatchReceipt } from "./tool-batch-trace.js";
+
+/** Each call's `isConcurrencySafe` answer, asked once: the dispatcher may ask whether one call is serial more than once. */
+const concurrencySafeAnswers = new WeakMap<ToolCall, boolean>();
+
+/**
+ * Whether a call may join a parallel batch on its tool's own word: the tool's `isConcurrencySafe` answer for the call's
+ * arguments when the tool has one, else `readOnly: true`. Only an answer of exactly `true` counts; a throw, a promise,
+ * any other value, a check that is not a function, and arguments that did not parse are `false`. The answer stands in
+ * for `readOnly` alone: `isSerialCall` checks approval, `repeatPolicy`, the serial marker and the rest beside it.
+ */
+function toolCallConcurrencySafe(tool: ToolDefinition | undefined, call: ToolCall): boolean {
+  const check: unknown = tool === undefined ? undefined : ownField(tool, "isConcurrencySafe");
+  if (check === undefined) return toolAnnotation(tool, "readOnly") === true;
+  const known = concurrencySafeAnswers.get(call);
+  if (known !== undefined) return known;
+  let safe = false;
+  if (typeof check === "function" && call.argumentsError === undefined) {
+    try {
+      const answer = (check as (input: JsonObject) => unknown).call(tool, call.arguments);
+      if (answer instanceof Promise) answer.catch(() => undefined); // not awaited: a promise is not `true`, and its rejection must not go unhandled
+      safe = answer === true;
+    } catch {
+      safe = false; // a check that throws cannot vouch for the call
+    }
+  }
+  concurrencySafeAnswers.set(call, safe);
+  return safe;
+}
