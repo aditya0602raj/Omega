@@ -3957,13 +3957,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const submitSeq = ++pendingTurnSubmitSeqRef.current;
       pendingTurnSubmitRef.current = true;
       setPendingTurnSubmit(true);
-      dispatch({ type: "localEcho", text: echo });
+      dispatch({ type: "localEcho", text: echo }); controller.willSubmit?.(payload);
       // Ink holds a trailing ESC for one turn of the event loop so it can join an Alt chord. A
       // synchronous provider submit can keep that flush from running, causing the next letter to
       // arrive as Alt+letter and disappear. Let Ink flush its pending escape before starting work;
       // the pending ref keeps Esc in this submit-to-busy window an interrupt rather than an idle edit.
       deferControllerSubmitUntilInkFlush(() => {
-        try {
+        try { controller.willSubmit?.(undefined);
           if (controllerBusyRef.current) queueMessage(echo, payload, { echoOnDrain: false }); else controller.submit(payload); // a second submit would stop the first turn
           if (state.status.keylessFallback === true && controller.signInRefusal === undefined) openLoginMenuUnasked(); // the message is kept and sent once a model is connected
         } catch (error) {

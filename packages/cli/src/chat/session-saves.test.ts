@@ -71,6 +71,23 @@ describe("a message is saved when it is sent", () => {
     expect(savedTexts(workspace)[1]).toContain("The capital of France");
   });
 
+  it("closing between Enter and the start of the turn keeps the question", async () => {
+    const workspace = sessionWorkspace();
+    const model = new ScriptedModel((_request, call) => `answer ${call}`);
+    const window = await openWindow(workspace, model);
+    await window.ask("first question");
+    window.controller.willSubmit?.("second question");
+    await window.controller.shutdown?.();
+    window.controller.submit("second question");
+    expect(savedTexts(workspace)).toEqual([
+      "first question",
+      "answer 1",
+      "second question",
+      "[cut off: the chat closed before this turn finished]",
+    ]);
+    expect(model.requests).toHaveLength(1);
+  });
+
   it("the next chat says which message was never answered", async () => {
     const workspace = sessionWorkspace();
     const model = new ScriptedModel(never);
