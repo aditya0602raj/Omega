@@ -357,13 +357,14 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       return 2;
     }
     const entry = normalizeMcpJsonEntry(selected.name, selected.config);
-    if (entry === undefined || (entry.command === undefined && !isWebAddress(entry.url))) {
+    const url = entry !== undefined && Object.hasOwn(entry, "url") ? entry.url : undefined;
+    if (entry === undefined || (entry.command === undefined && !isWebAddress(url))) {
       out(`add-json requires a "command" string, or a "url" that starts with https://.\n`);
       return 2;
     }
     upsert(file, entry, io);
     repinAdded(entry.name, scope, io);
-    out(`Added MCP server '${entry.name}' from JSON (${scope} scope).${trustedServerNote(entry.trusted)}${scope === "project" ? addScopeTail(scope) : "\n"}${entry.url !== undefined ? signInTail(entry) : ""}`); writeShortMcpCredentialWarnings("omega mcp add-json", entry, io.env ?? process.env, false);
+    out(`Added MCP server '${entry.name}' from JSON (${scope} scope).${trustedServerNote(entry.trusted)}${scope === "project" ? addScopeTail(scope) : "\n"}${url !== undefined ? signInTail(entry) : ""}`); writeShortMcpCredentialWarnings("omega mcp add-json", entry, io.env ?? process.env, false);
     return 0;
   }
 
