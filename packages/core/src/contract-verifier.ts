@@ -24,6 +24,7 @@ import path from "node:path";
 import { collapseTerminalProgressAndRepeats } from "./salience-output-compressor.js";
 import { ownField } from "./own-fields.js";
 import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
+import { isPathInsideRoot } from "./path-containment.js";
 import { maskModelRequestForProvider } from "./provider-secret-mask.js";
 import type {
   AgentSpec,
@@ -206,15 +207,16 @@ function ownProp(obj: unknown, key: string): unknown {
 
 /** Reject any command or path referencing a protected grader path (e.g., `/tests`). */
 export function touchesGraderPath(text: string, graderPaths: readonly string[], workspaceRoot?: string): boolean {
+  const windows = process.platform === "win32";
+  const read = windows ? asWindowsPathText(text) : text;
   const normalizedGraders = graderPaths.map((g) => path.resolve(g));
   for (const grader of normalizedGraders) {
     // Check direct absolute reference as a token boundary (e.g. `/tests`, `/tests/foo`, `"/tests"`).
-    const escaped = grader.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-    const directRe = new RegExp(`(?:^|[\\s"'=:;(])${escaped}(?:$|[/\\s"'&|;)])`, "u");
-    if (directRe.test(text)) return true;
+    const escaped = (windows ? asWindowsPathText(grader) : grader).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    const directRe = new RegExp(`(?:^|[\\s"'=:;(])${escaped}(?:$|[/\\s"'&|;)])`, windows ? "iu" : "u");
+    if (directRe.test(read)) return true;
     if (workspaceRoot !== undefined) {
-      const resolved = path.resolve(workspaceRoot, text.trim());
-      if (resolved === grader || resolved.startsWith(`${grader}/`)) return true;
+      if (isPathInsideRoot(grader, path.resolve(workspaceRoot, read.trim()))) return true;
     }
   }
   return false;
@@ -684,3 +686,15 @@ export const VERIFIER_SHELL_APPROVAL_TOOL: ToolDefinition = {
     throw new Error("Verifier shell approval tool is an approval descriptor, not a direct executable.");
   }
 };
+
+/**
+ * Text with the paths in it written one way, as Windows reads them: `\`, `\\?\C:\` and Git Bash's `/c/` as `C:/`, and no
+ * dots after a folder's name. The comparison itself ignores case.
+ */
+function asWindowsPathText(text: string): string {
+  return text
+    .replace(/\\+/g, "/")
+    .replace(/\/[?.]\/(?=[a-z]:)/gi, "")
+    .replace(/(^|[\s"'=:;(])\/([a-z])(?=\/)/gi, "$1$2:")
+    .replace(/(?<=[^./\s])\.+(?=[/"'\s]|$)/g, "");
+}
