@@ -260,7 +260,9 @@ export interface ChatResumeRecord {
   readonly uncountedSummaries?: number;
   /** The restored turns that ended in a failure instead of an answer; present only when there is one. */
   readonly failedTurns?: number;
-  /** Why the last turn failed; present only when it did. */
+  /** The restored turns that hold a question and no reply to it; present only when there is one. */
+  readonly unansweredTurns?: number;
+  /** Why the last turn failed, as the chat words it; present only when it did, empty when the reason is not a known one. */
   readonly lastFailure?: string;
   /** The transcript ends in a message with no saved answer: the chat closed or the turn stopped first. */
   readonly lastMessageUnanswered?: true;

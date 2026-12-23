@@ -363,7 +363,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         switched,
         sessionId: target,
         previousSessionId: previous.sessionId,
-        turns, ...(turnCount.summaries > 0 || turnCount.failed !== undefined ? { turnCount } : {}),
+        turns, ...(turnCount.summaries > 0 || answeredTurns(turnCount) !== turns ? { turnCount } : {}),
         ...(loaded.title !== undefined ? { title: loaded.title } : {}),
         ...(restoredTaskTreeReceipts > 0 ? { taskTreeReceipts: restoredTaskTreeReceipts } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})

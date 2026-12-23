@@ -30,6 +30,7 @@ export function mergeTranscript(
   disk: readonly string[],
   mine: readonly string[],
   isUser: (diskIndex: number) => boolean,
+  opensTurn: (ownIndex: number) => boolean,
 ): TranscriptMerge {
   const moved = alignRows(sync.disk, disk);
   const at = sync.at.map((index) => (index === undefined ? undefined : moved[index]));
@@ -37,11 +38,12 @@ export function mergeTranscript(
   while (kept < mine.length && kept < sync.mine.length && mine[kept] === sync.mine[kept]) kept += 1;
   const removed = new Set(at.slice(kept).filter((index) => index !== undefined));
   const last = kept > 0 ? at[kept - 1] : undefined;
-  // New rows replace the ones this window dropped, or answer its open question; otherwise they go at the end.
+  // New rows replace the ones this window dropped, or answer its open question. A new turn goes at the end: the open
+  // question can be another window's, whose answer is on disk by now or still to come.
   const insertAt =
     removed.size > 0
       ? Math.min(...removed)
-      : last !== undefined && isUser(last)
+      : last !== undefined && isUser(last) && kept < mine.length && !opensTurn(kept)
         ? last + 1
         : disk.length;
   const rows: ({ readonly disk: number } | { readonly mine: number })[] = [];
