@@ -19,7 +19,7 @@ import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecy
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine } from "./chat/scheduler.js";
 import { resolvesToSavedWorkflow } from "./chat/saved-workflow-lane.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
-import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js"; import { upgradeChatMemoryFile } from "./user-data-migration.js"; import { answeredMemoryProblem, sayMemoryUnusable } from "./chat/memory-command-problem.js";
+import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js"; import { upgradeChatMemoryFile } from "./user-data-migration.js"; import { answeredMemoryProblem, sayMemoryUnusable } from "./chat/memory-command-problem.js"; import { answeredScheduleProblem } from "./chat/schedule-surface.js";
 import {
   estimateContextTokens,
   estimatePromptOverheadTokens,
@@ -2257,7 +2257,7 @@ async function runChatCommand(
           chatTelemetry.capture("tui_mode_changed", { from_mode: prevMode, to_mode: operatorState.permissionMode, source: "slash", surface: chatTelemetrySurface });
         }
       }
-      return handled; } catch (error) { if (!answeredMemoryProblem(error, line, { io, json, endsChat: true })) throw error; oneShotFailed ||= oneShot; pipedCommandFailed ||= !stdinIsTerminal; return true; // exits 1
+      return handled; } catch (error) { if (!answeredScheduleProblem(error, line, { io, json }) && !answeredMemoryProblem(error, line, { io, json, endsChat: true })) throw error; oneShotFailed ||= oneShot; pipedCommandFailed ||= !stdinIsTerminal; return true; // exits 1
     } finally {
       liveSlashCommands.delete(command);
     }

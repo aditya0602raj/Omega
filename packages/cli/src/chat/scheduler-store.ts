@@ -93,6 +93,9 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
 function unreadable(cause: unknown, file: string): Error {
   const reason = cause instanceof Error ? cause.message : String(cause);
   const where = reason.includes(file) ? "" : ` (${file})`; // some reasons, such as EISDIR, do not name the file
-  const error = new Error(`the scheduled tasks can not be read: ${reason}${where}`, { cause });
+  const error = new ScheduledTasksUnreadableError(`the scheduled tasks can not be read: ${reason}${where}`, { cause });
   return Object.assign(error, { code: (cause as NodeJS.ErrnoException | undefined)?.code });
 }
+
+/** The scheduled-task file is there and cannot be read; the message names the reason and the file. */
+export class ScheduledTasksUnreadableError extends Error {}
