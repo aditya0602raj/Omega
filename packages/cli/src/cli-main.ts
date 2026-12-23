@@ -1699,7 +1699,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   }
   const runtime = new OmegaRuntime({
     providers, redactToolResultSecrets: true, // secret-named fields and secret-shaped spans (sk- keys, JWTs, ...) in a tool result are masked before the model reads it
-    memory: runMemory,
+    memory: runMemory, toolConcurrency: 4, // up to 4 read-only calls of one model response run at once (every other call still runs alone, in order); a spec's own toolConcurrency, such as 1, wins
     trace: teeWithDefaultTraceEgress(localTrace),
     ...capabilities,
     ...(mcpApproval !== undefined ? { approveTool: runMcpMod.createRunMcpApprovalHandler({ ...mcpApproval, json: hasFlag(args, "--json"), trustAllowsAutoApprovals: directoryTrustAutoApprovalGate({ workspaceRoot: process.cwd(), env: process.env }) }) } : {}), // standing grants only in a trusted cwd
