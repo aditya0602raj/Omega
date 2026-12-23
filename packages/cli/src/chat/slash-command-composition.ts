@@ -556,7 +556,7 @@ export function createChatSlashComposition(
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
-  const onBuiltInBedrock = (): boolean => io.provider === undefined && isBuiltInBedrockProvider({ id: input.getActiveProviderId() });
+  const onBuiltInBedrock = (): boolean => io.provider === undefined && chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")) === "bedrock" && isBuiltInBedrockProvider({ id: input.getActiveProviderId() });
   const modelSlashCommands = createModelSlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,

@@ -20,6 +20,17 @@ import { resolveTypedModelTarget } from "./model-query.js";
 import type { ChatTuiController, TuiEventHandlers, TuiModelOption } from "./types.js";
 const MODEL = "amazon.nova-lite-v1:0";
 const PART = "Part of an answer";
+const BEDROCK = "bedrock-runtime.us-east-1.amazonaws.com";
+/** A person's own OpenAI-compatible endpoint, which answers every request. */
+const OWN = "https://models.example.test/v1";
+const ownEndpointAnswer = (): Response => {
+  const part = (delta: object, finish_reason: string | null) =>
+    `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+  return new Response(
+    `${part({ role: "assistant", content: "Own answer." }, null)}${part({}, "stop")}data: [DONE]\n\n`,
+    { headers: { "content-type": "text/event-stream" } },
+  );
+};
 /**
  * One reply: a status, or a stream that ends cleanly (`end`) or by a dropped connection (`drop`) after the named point.
  */
@@ -96,11 +107,8 @@ function world(...replies: readonly Reply[]) {
     const url = new URL(target instanceof Request ? target.url : String(target));
     if (typeof init?.body !== "string") return Response.json({ data: [] });
     const model = /^\/model\/([^/]+)\/converse/u.exec(url.pathname)?.[1];
-    sent.push(
-      url.host === "bedrock-runtime.us-east-1.amazonaws.com" && model !== undefined
-        ? decodeURIComponent(model)
-        : url.href,
-    );
+    sent.push(url.host === BEDROCK && model !== undefined ? decodeURIComponent(model) : url.href);
+    if (url.host !== BEDROCK) return ownEndpointAnswer();
     return respond(replies[Math.min(sent.length, replies.length) - 1]!);
   }) as typeof fetch;
   vi.stubGlobal("fetch", fetchStub);
@@ -297,6 +305,34 @@ describe("/model in a Bedrock chat", { timeout: 60_000 }, () => {
     const screen = await chat.fullScreen(bedrock(MODEL));
     expect(await screen.typeModel(PRO)).toMatchObject({ ok: false });
   });
+  for (const [own, target] of [
+    ["bedrock:claude-sonnet", "bedrock:claude-haiku"],
+    ["bedrock:claude-sonnet", "my-other-model"],
+    ["bedrock:claude-sonnet", PRO],
+  ] as const)
+    it(`a chat on an own endpoint with the model ${own} stays there after /model ${target}`, async () => {
+      const chat = world("whole");
+      chat.env.TEAM_KEY = ["own", "key"].join("-");
+      const team = {
+        id: "team",
+        label: "Team",
+        kind: "openai-compatible",
+        baseUrl: OWN,
+        apiKeyEnv: "TEAM_KEY",
+        defaultModel: own,
+        models: [own, target],
+      };
+      writeFileSync(
+        path.join(chat.env.OMEGA_HOME!, "providers.json"),
+        JSON.stringify({ providers: [team] }),
+      );
+      const { out } = await chat.line(
+        ["--backend", "team"],
+        ["my private text\n", `/model ${target}\n`, "hello\n", "/exit\n"],
+      );
+      expect(chat.sent).toEqual([`${OWN}/chat/completions`, `${OWN}/chat/completions`]);
+      expect(out).toContain("not-switchable");
+    });
   it("starts the next chat on a model saved for the project", async () => {
     const chat = world("whole");
     setProjectChatModelChoice(chat.workspace, "bedrock", PRO);
