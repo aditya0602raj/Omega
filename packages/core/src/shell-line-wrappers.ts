@@ -222,10 +222,13 @@ export interface ShellInvocationScan {
   /** The shell reads its commands from stdin (no operand, or `-s`). */
   readonly stdin: boolean;
   readonly uncertain: boolean;
+  /** With `stdin`: nothing in the words hands the shell a command, so without input it runs none (PowerShell). */
+  readonly idle?: boolean;
 }
 
-/** Scan a shell's options (`bash -lc`, `sh -e -c`, `bash -o pipefail -c`, `bash --rcfile f script`). */
+/** Scan a shell's options (`bash -lc`, `sh -e -c`, `bash -o pipefail -c`, `bash --rcfile f script`). `words[start - 1]` names it. */
 export function scanShellInvocation(words: readonly (string | undefined)[], start: number): ShellInvocationScan {
+  if (isPowerShell(shellProgramName(words[start - 1] ?? ""))) return scanPowerShellInvocation(words, start);
   let command = false;
   let stdinFlag = false;
   let i = start;
@@ -355,4 +358,66 @@ export function argsReadProgramFromStdin(grammar: StdinProgramGrammar, args: rea
   }
   // No operand: the program reads its code from stdin, except awk/jq (no program text: usage error, or jq's `.` filter).
   return !firstOperandIsProgram;
+}
+
+/** Whether a program name (a basename) is PowerShell, under either name and any version. */
+export function isPowerShell(name: string): boolean {
+  return regExpTest(/^(?:powershell|pwsh)(?:-?\d+(?:\.\d+)*)?$/u, name);
+}
+
+/** What PowerShell does after an option: runs the text or the script file that follows, takes one value, only informs, or goes on. */
+type PowerShellOption = "text" | "script" | "value" | "informs" | "flag";
+
+/**
+ * PowerShell's options with the shortest spelling of each, in the order in which PowerShell tries them: `-f`, `-fi` and
+ * `-file` are `-File`, and `-e` is `-EncodedCommand` because `-ExecutionPolicy` starts at `-ex`.
+ */
+const POWERSHELL_OPTIONS: readonly (readonly [name: string, shortest: string, does: PowerShellOption])[] = [
+  ["help", "h", "informs"], ["?", "?", "informs"], ["login", "l", "flag"], ["noexit", "noe", "flag"], ["noprofile", "nop", "flag"],
+  ["noprofileloadtime", "noprofilel", "flag"], ["nologo", "nol", "flag"], ["noninteractive", "noni", "flag"], ["interactive", "i", "flag"],
+  ["sta", "sta", "flag"], ["mta", "mta", "flag"], ["configurationname", "config", "value"], ["configurationfile", "configurationf", "value"],
+  ["custompipename", "cus", "value"], ["commandwithargs", "commandw", "text"], ["cwa", "cwa", "text"], ["command", "c", "text"],
+  ["windowstyle", "w", "value"], ["file", "f", "script"], ["executionpolicy", "ex", "value"], ["ep", "ep", "value"],
+  ["encodedcommand", "e", "text"], ["ec", "ec", "text"], ["encodedarguments", "encodeda", "value"], ["ea", "ea", "value"],
+  ["outputformat", "o", "value"], ["of", "of", "value"], ["inputformat", "inp", "value"], ["if", "if", "value"],
+  ["settingsfile", "settings", "value"], ["psconsolefile", "psc", "value"], ["workingdirectory", "wo", "value"], ["wd", "wd", "value"]
+];
+
+/** The option a word is, with any dash PowerShell knows or a `/`; undefined for a word that is none. */
+const POWERSHELL_OPTION_WORD = /^(?:--|[-\u2013-\u2015]|\/(?=[a-z?]+$))(?=.)/iu;
+const POWERSHELL_SCRIPT = /^[\p{L}\p{N}_.~:/\\][\p{L}\p{N}_.~:/\\+-]*\.ps1$/iu;
+/** A word that holds no PowerShell syntax. */
+const POWERSHELL_SCRIPT_ARGUMENT = /^[\p{L}\p{N}_.~:/\\=+, -]*$/u;
+
+/**
+ * Scan PowerShell's words. The first word that is no option, and everything after it, is a command, as after `-Command`; only
+ * the bare path of a `.ps1` file is a script, given arguments without PowerShell syntax. An unknown option counts as text.
+ */
+function scanPowerShellInvocation(words: readonly (string | undefined)[], start: number): ShellInvocationScan {
+  const text = (at: number): ShellInvocationScan => (at < words.length ? { command: at, stdin: false, uncertain: false } : { stdin: false, uncertain: true });
+  for (let i = start; i < words.length; i += 1) {
+    const word = words[i];
+    if (word === undefined) return { stdin: false, uncertain: true };
+    if (word === "-") return { stdin: true, uncertain: false };
+    const mark = POWERSHELL_OPTION_WORD.exec(word);
+    if (mark === null) {
+      const isScript = regExpTest(POWERSHELL_SCRIPT, word) && words.slice(i + 1).every((next) => next !== undefined && regExpTest(POWERSHELL_SCRIPT_ARGUMENT, next));
+      return isScript ? { script: i, stdin: false, uncertain: false } : text(i);
+    }
+    const key = word.slice(mark[0].length).toLowerCase();
+    if ("version".startsWith(key)) {
+      if (regExpTest(/^\d+(?:\.\d+)*$/u, words[i + 1] ?? "")) i += 1; // Windows PowerShell starts that version of itself
+      continue;
+    }
+    const does = POWERSHELL_OPTIONS.find(([name, shortest]) => name.startsWith(key) && key.startsWith(shortest))?.[2];
+    if (does === "informs") return { stdin: false, uncertain: false };
+    if (does === "script") return words[i + 1] === "-" ? { stdin: true, uncertain: false } : { ...(i + 1 < words.length ? { script: i + 1 } : {}), stdin: false, uncertain: false };
+    if (does === undefined) return text(i);
+    if (does === "text") return text(i + 1);
+    if (does === "value") {
+      i += 1;
+      if (words[i] !== undefined && !regExpTest(POWERSHELL_SCRIPT_ARGUMENT, words[i]!)) return text(i); // no value of an option holds syntax
+    }
+  }
+  return { stdin: true, uncertain: false, idle: true };
 }

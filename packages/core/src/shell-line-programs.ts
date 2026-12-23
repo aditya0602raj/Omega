@@ -267,7 +267,7 @@ async function shell(
     await host.nestedText([words[scan.command]], positional, "a nested shell runs a command line");
     return;
   }
-  if (scan.stdin || (scan.script !== undefined && STDIN_SCRIPT.test(words[scan.script] ?? ""))) {
+  if ((scan.stdin && (scan.idle !== true || stdin !== undefined)) || (scan.script !== undefined && STDIN_SCRIPT.test(words[scan.script] ?? ""))) {
     host.unresolve("unresolvable_shell_construct", "a shell reading its commands from its input");
     if (stdin !== undefined) await host.nestedText([stdin], undefined, "a shell reading its commands from its input");
   }

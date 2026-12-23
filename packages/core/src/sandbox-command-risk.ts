@@ -35,7 +35,7 @@ import { parseShellEvents } from "./shell-line-commands.js";
 import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import {
   COMMAND_WRAPPERS,
-  isShellProgram,
+  isPowerShell, isShellProgram,
   argsReadProgramFromStdin,
   scanShellInvocation,
   scanWrapper,
@@ -1027,6 +1027,7 @@ function interpreterStageReadsStdin(segment: string): boolean {
   if (effective === undefined) return false;
   const program = effective.program;
   if (!isCodeReadingStdinProgram(program)) return false;
+  if (isPowerShell(program)) return scanShellInvocation([program, ...effective.args], 1).stdin;
   return argsReadProgramFromStdin(stdinProgramGrammar(program) ?? {}, effective.args);
 }
 
