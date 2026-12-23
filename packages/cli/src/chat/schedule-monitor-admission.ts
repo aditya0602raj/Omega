@@ -25,7 +25,7 @@
  * tool: the risk classifier and the escalation rules run for every monitor command.
  */
 import {
-  classifyOmegaCommandRisk,
+  classifyOmegaCommandRisk, rateAskedLine,
   type SandboxCommandInspection,
   type SandboxRunCommand
 } from "@omega/core";
@@ -106,7 +106,8 @@ export async function admitScheduleTrigger(trigger: ScheduleTrigger, deps: Monit
   if (inspection.unresolved.some((entry) => entry.factor === "confined_file_delete")) {
     throw new ScheduleRefusedError("not scheduled: the monitor command deletes files (rm), which is asked every time — a monitor runs unattended on every tick, so it cannot carry one.");
   }
-  const factors = monitorCommandFactors(command, inspection, origin);
+  const base = monitorCommandFactors(command, inspection, origin); // what a tick, with nobody there, grades again
+  const factors = deps.confirm === undefined ? base : [...new Set([...base, ...rateAskedLine(() => monitorCommandFactors(command, inspection, origin))])];
   if (factors.length > 0) {
     const factor = factors[0]!;
     if (deps.confirm === undefined) {
