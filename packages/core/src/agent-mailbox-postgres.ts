@@ -62,6 +62,7 @@ const MAX_TOMBSTONES = 10_000;
 /** Events after the last snapshot before the next one replaces them. */
 const SNAPSHOT_EVERY = 1_000;
 
+/** Settings of a mailbox store in Postgres. */
 export interface AgentMailboxPostgresStoreOptions
   extends Omit<WorkQueuePostgresEventStoreOptions, "streamId"> {
   /** Inject the queue event store in tests or when the host already owns a connection. */
@@ -541,6 +542,7 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
   }
 }
 
+/** Creates a mailbox store that several processes can share through one Postgres database. */
 export function createAgentMailboxPostgresStore(
   options: AgentMailboxPostgresStoreOptions,
 ): PostgresAgentMailboxStore {

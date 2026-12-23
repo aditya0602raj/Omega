@@ -82,6 +82,7 @@ const SWEEP_MS = 1_000;
 const CHECKPOINT_SETTLED = 1_000;
 const CHECKPOINT_MS = 60_000;
 
+/** One member to queue: whose it is, what a worker needs to run it, and how often it may be tried. */
 export interface SwarmDispatchInput {
   readonly swarmId: string;
   readonly nodeId: string;
@@ -93,6 +94,7 @@ export interface SwarmDispatchInput {
   readonly maxAttempts?: number;
 }
 
+/** A queued member, as the worker that leases it gets it. */
 export interface SwarmWorkItem {
   readonly id: string;
   readonly idempotencyKey: string;
@@ -115,6 +117,7 @@ export interface SwarmDemandEntry {
   readonly leased: number;
 }
 
+/** What a worker asks for: a member of this swarm that fits its labels. */
 export interface SwarmLeaseRequest {
   readonly swarmId: string;
   readonly workerId: string;
@@ -128,6 +131,7 @@ export interface SwarmLeaseRequest {
   readonly signal?: AbortSignal;
 }
 
+/** A member held by one worker. Every later call sends the lease id and the fence, so a lease that ran out is refused. */
 export interface SwarmLease {
   readonly item: SwarmWorkItem;
   readonly leaseId: string;
@@ -136,6 +140,7 @@ export interface SwarmLease {
   readonly shard: number;
 }
 
+/** How a member ended, in the order members ended (`sequence`). */
 export interface SwarmResult {
   readonly sequence: number;
   readonly swarmId: string;
@@ -187,6 +192,7 @@ export interface SwarmControlResult {
   readonly events: readonly SocietyTreeStreamEvent[];
 }
 
+/** Settings of a hub. Without `databasePath` it keeps everything in memory. */
 export interface SwarmHubOptions {
   readonly shardCount?: number;
   readonly ownerId?: string;
@@ -225,6 +231,7 @@ export interface SwarmHeldLease {
   readonly fence: number;
 }
 
+/** The queue, results, controls and board of the swarms on one server, behind the `/swarm/v1` routes. */
 export interface SwarmHub {
   readonly shardCount: number;
   readonly ownerId: string;
@@ -580,6 +587,7 @@ function keepPrivate(file: string): void {
   }
 }
 
+/** Creates a hub. With a `databasePath` it goes on with the swarms an earlier hub left there. */
 export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const shardCount = Math.max(1, Math.min(10_000, Math.floor(options.shardCount ?? 1)));
   const now = options.now ?? Date.now;
@@ -1925,6 +1933,7 @@ async function handleSwarm(
   }
 }
 
+/** Settings of the `/swarm/v1` routes of `omega serve`. */
 export interface SwarmMountOptions extends SwarmHubOptions {
   readonly operatorToken?: string;
   /** Signed-in users who may control a swarm, besides the operator credential. */

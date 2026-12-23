@@ -11,6 +11,7 @@ import {
 } from "./mounts/swarm.js";
 import type { ServeMountContext } from "./mounts/types.js";
 
+/** A swarm hub on 127.0.0.1, for a swarm whose workers run on this machine. */
 export interface LoopbackSwarmHub {
   /** `http://127.0.0.1:<port>`: the URL a local `omega worker --swarm` joins. */
   readonly url: string;

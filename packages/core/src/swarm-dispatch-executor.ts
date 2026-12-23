@@ -74,6 +74,7 @@ export interface SwarmMemberRelayRequest {
   readonly context?: string;
 }
 
+/** Answers a question that a member on a worker asked its society. */
 export type SwarmMemberRelayHandler = (
   request: SwarmMemberRelayRequest,
 ) => Promise<SocietyMemberAskReply>;
@@ -95,6 +96,7 @@ export interface SwarmDispatchHubClient {
   serveRelay?(idempotencyKey: string, handler: SwarmMemberRelayHandler): () => void;
 }
 
+/** Settings of the executor that runs a society's members through a swarm hub. */
 export interface SwarmDispatchExecutorOptions {
   /** Stable swarm id for the keys. Defaults to the runtime's society id. */
   readonly swarmId?: string;

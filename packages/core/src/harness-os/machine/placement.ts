@@ -179,11 +179,13 @@ function describeScore(candidate: PlacementCandidate): string {
 /** A pool's, worker's or work item's non-secret scheduling labels. */
 export type PlacementLabels = Readonly<Record<string, string>>;
 
+/** A worker pool and the labels its workers carry. */
 export interface LabelledPool {
   readonly poolId: string;
   readonly labels: PlacementLabels;
 }
 
+/** One pool that was considered for an item, and why it does not fit when it does not. */
 export interface PoolPlacementCandidate {
   readonly pool: LabelledPool;
   readonly eligible: boolean;
@@ -191,6 +193,7 @@ export interface PoolPlacementCandidate {
   readonly reasons: readonly string[];
 }
 
+/** The pool chosen for an item, with every pool that was considered. */
 export interface PoolPlacementDecision {
   readonly selected?: LabelledPool;
   readonly candidates: readonly PoolPlacementCandidate[];

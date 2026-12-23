@@ -9,6 +9,7 @@ import type {
   SocietyRemoteControlStatus,
 } from "./society-tree.js";
 
+/** Which swarm to control, on which hub, and the credential for it. */
 export interface SwarmHubControlOptions {
   /** The `omega serve` origin that mounts `/swarm/v1`. */
   readonly serverUrl: string;
@@ -28,6 +29,7 @@ export function swarmControlPath(swarmId: string, request: SocietyRemoteControlR
   return `${swarm}/members/${encodeURIComponent(request.memberId)}/${request.action}`;
 }
 
+/** Sends a society's stop, pause and steer calls to the hub that runs its members. */
 export function createSwarmHubControl(options: SwarmHubControlOptions): SocietyRemoteControl {
   const fetchImpl = options.fetchImpl ?? fetch;
   return {

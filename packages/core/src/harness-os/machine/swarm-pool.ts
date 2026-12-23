@@ -33,7 +33,9 @@ import {
 } from "./placement.js";
 import { MachineError, machineIdentifier, type MachineHandle, type MachineProbe } from "./types.js";
 
+/** Pool drivers that would start workers in a vendor's sandbox. They are refused for now. */
 export const SWARM_HOSTED_POOL_DRIVERS = ["e2b", "daytona", "modal", "omega"] as const;
+/** How a pool starts its workers. */
 export type SwarmPoolDriverName =
   (typeof SWARM_HOSTED_POOL_DRIVERS)[number] | "docker" | "byo" | `command:${string}`;
 
@@ -72,6 +74,7 @@ export interface SwarmPool {
   readonly region: string;
 }
 
+/** Members that wait and members that run. */
 export interface SwarmPoolWorkload {
   readonly queued: number;
   readonly leased: number;
@@ -89,6 +92,7 @@ export interface SwarmPressure {
   readonly busyWorkers: readonly string[];
 }
 
+/** A worker that a pool started or took over. */
 export interface SwarmPoolWorker {
   readonly workerId: string;
   readonly providerRef: string;
@@ -96,6 +100,7 @@ export interface SwarmPoolWorker {
   readonly handle?: MachineHandle;
 }
 
+/** Starts, ends and lists the workers of one pool. */
 export interface SwarmPoolDriver {
   readonly kind: string;
   /** Marks this pool of this swarm in every worker id, so two swarms never share one. */
@@ -108,6 +113,7 @@ export interface SwarmPoolDriver {
   list?(): Promise<readonly SwarmPoolWorker[]>;
 }
 
+/** One step a pass took on one worker, and how it went. */
 export interface SwarmPoolAction {
   readonly workerId: string;
   /** `adopt` took over a worker from an earlier run; `lost` dropped one whose machine is gone. */
@@ -116,6 +122,7 @@ export interface SwarmPoolAction {
   readonly detail?: string;
 }
 
+/** What one pass found and did in one pool. */
 export interface SwarmPoolReport extends SwarmPoolWorkload {
   readonly poolId: string;
   readonly driver: SwarmPoolDriverName;
@@ -124,6 +131,7 @@ export interface SwarmPoolReport extends SwarmPoolWorkload {
   readonly actions: readonly SwarmPoolAction[];
 }
 
+/** One pool, kept at the size its share of the queue needs. */
 export interface SwarmWorkerPool {
   readonly pool: SwarmPool;
   workers(): readonly SwarmPoolWorker[];
@@ -341,6 +349,7 @@ export function createSwarmWorkerPool(options: {
   };
 }
 
+/** What one pass did in every pool, and the work that no pool takes. */
 export interface SwarmPoolReconcilerReport {
   readonly pools: readonly SwarmPoolReport[];
   readonly unplaced: SwarmPoolWorkload;
@@ -348,6 +357,7 @@ export interface SwarmPoolReconcilerReport {
   readonly skippedOverlap: boolean;
 }
 
+/** Keeps every pool of a swarm at the size the hub's queue needs. */
 export interface SwarmPoolReconciler {
   reconcile(): Promise<SwarmPoolReconcilerReport>;
   /** Reconcile every `intervalMs` until {@link stop}. A failed pass goes to `onError`; the loop continues. */
