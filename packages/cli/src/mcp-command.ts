@@ -472,12 +472,12 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     }
     // Secret VALUES never print: env and header values and the credentials found in the command, the arguments and
     // the address are masked, their names stay visible. The config file itself is unchanged.
-    const shown = withoutCredentials(redactServerSecrets(entry));
+    const shown = shownEntry(entry);
     if (json) {
       out(`${JSON.stringify({ protocol: "omega-mcp-get/v1", scope, found: true, server: shown, safety: { secretValuesPrinted: false } })}\n`);
       return 0;
     }
-    out(`${JSON.stringify(withoutProgramPasswords(shown), null, 2)}\n`);
+    out(`${JSON.stringify(shown, null, 2)}\n`);
     return 0;
   }
 
