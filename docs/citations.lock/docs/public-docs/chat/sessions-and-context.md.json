@@ -4,10 +4,11 @@
   "docs": {
     "docs/public-docs/chat/sessions-and-context.md": {
       "packages/cli/src/chat-command.ts:664-690": [{ "text": "const promptArgument = chatPromptArgument([...args, ...promptText]); const contractCheckLaunch = contractCheckLaunchNotice({ setting: launchedContractVerifier, oneShot: promptArgument !== undefined }); if (contractCheckLaunch !== undefined) process.stderr.write(`${process.stderr.isTTY ? \"\\r\\x1b[K\" : \"\"}${contractCheckLaunch}`); // on a terminal the start line gives way", "sha": "fa7fb6c367b4" }, { "text": "const promptArgument = chatPromptArgument([...args, ...promptText]); const contractCheckLaunch = contractCheckLaunchNotice({ setting: launchedContractVerifier, oneShot: promptArgument !== undefined }); if (contractCheckLaunch !== undefined) process.stderr.write(`${process.stderr.isTTY ? \"\\r\\x1b[K\" : \"\"}${contractCheckLaunch}`); // on a terminal the start line gives way", "sha": "fa7fb6c367b4" }],
-      "packages/cli/src/chat/session-lifecycle-surface.ts:233-237": [{ "text": "const removedMessages = input.history.length;", "sha": "7f1a11f59b0d" }],
+      "packages/cli/src/chat-command.ts:824-825": [{ "text": "keylessFallback", "sha": "2ec466bbcaaf" }],
+      "packages/cli/src/chat/session-lifecycle-surface.ts:241-245": [{ "text": "const removedMessages = input.history.length;", "sha": "fd8934f52dc6" }],
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],
-      "packages/cli/src/chat/session-store-v2.ts:678-700": [{ "text": "private async writeJsonAtomic(filePath: string, value: unknown, space = 2): Promise<string> {", "sha": "59ce35ef769a" }],
+      "packages/cli/src/chat/session-store-v2.ts:700-771": [{ "text": "private async writeJsonAtomic(filePath: string, value: unknown, space = 2): Promise<string> {", "sha": "ae156a46809b" }],
       "packages/cli/src/chat/slash-command-composition.ts:1890-2152": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "b0ab5ed4aaff" }],
       "packages/cli/src/chat/tui/App.tsx:2603-2614": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],
       "packages/cli/src/chat/tui/App.tsx:3227-3235": [{ "text": "const draft = liveInput();", "sha": "57f6e3331f15" }],
@@ -16,6 +17,7 @@
       "packages/cli/src/chat/tui/input-history-store.ts:110-147": [{ "text": "load: prime,", "sha": "cab6dba5e4b2" }],
       "packages/cli/src/chat/tui/input-history-store.ts:18-22": [{ "text": "", "sha": "247274bdbfd7" }],
       "packages/cli/src/chat/tui/input-history-store.ts:35-38": [{ "text": "", "sha": "4430f518deeb" }],
+      "packages/cli/src/connect/known-secret-values.ts:14-55": [{ "text": "export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, passphrase = false): string[] {", "sha": "ade635e68697" }],
       "packages/cli/src/connect/store.ts:197-202": [{ "text": "*/", "sha": "1a5f42e83702" }],
       "packages/cli/src/connect/store.ts:223-227": [{ "text": "*/", "sha": "9ffc6ed2c7c0" }]
     }
