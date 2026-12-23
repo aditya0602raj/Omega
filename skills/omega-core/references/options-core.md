@@ -2906,7 +2906,7 @@ Fields: `apiKey`, `secretKey`, `url`, `retry`, `requestTimeoutMs`, `flushInterva
 
 Import from `@future-agi/omega-gateway`; declared in `packages/gateway/src/runner.ts`; reached from `createGatewayRunner().handle(opts) (@future-agi/omega-gateway API imported by a docs example)`.
 
-Fields: `onProgress`, `onAdmitted`.
+Fields: `onProgress`, `onAdmitted`, `confirms`, `again`.
 
 ## GatewayIdentityStoreOptions
 
@@ -3920,7 +3920,7 @@ Fields: `url`, `protocolVersion`, `fetch (from McpHttpClientOptions)`, `headers 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/mcp.ts`; reached from `McpStdioClient(options)`.
 
-Fields: `command`, `args`, `cwd`, `env`, `spawn`, `dispose`, `protocolVersion`, `cacheToolsList`, `clientInfo`, `requestTimeoutMs`, `stderr`, `sampling`, `elicitation`, `roots`, `onListChanged`, `onResourceUpdated`, `onLog`, `logLevel`.
+Fields: `command`, `args`, `cwd`, `env`, `spawn`, `dispose`, `protocolVersion`, `cacheToolsList`, `clientInfo`, `requestTimeoutMs`, `stderr`, `onWarning`, `sampling`, `elicitation`, `roots`, `onListChanged`, `onResourceUpdated`, `onLog`, `logLevel`.
 
 ## McpStdioServeOptions
 
@@ -7232,7 +7232,7 @@ Fields: `instanceUrl`, `token`, `getToken`, `apiVersion`, `fetch`, `timeoutMs`, 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandboxPolicy.antiLeak`.
 
-Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
+Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
 
 ## SandboxBoundedListEntriesOptions
 

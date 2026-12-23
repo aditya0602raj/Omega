@@ -40,7 +40,7 @@ Put an agent in Telegram. Run it behind a webhook with the gateway's Telegram ad
 
 <details><summary>Source</summary>
 
-The adapter, the decoder and the poller are `packages/gateway/src/adapters/telegram.ts:20-592`: the secret-token check (`packages/gateway/src/adapters/telegram.ts:68-71`), the text-only decode (`packages/gateway/src/adapters/telegram.ts:42-57`), `reply_parameters` (`packages/gateway/src/adapters/telegram.ts:74-90`) and the 4096 limit (`packages/gateway/src/adapters/telegram.ts:23`). The adapter formats through `formatMessage` and sets `parse_mode` on text that holds markup (`packages/gateway/src/adapters/telegram.ts:127-266`).
+The adapter, the decoder and the poller are `packages/gateway/src/adapters/telegram.ts:20-609`: the secret-token check (`packages/gateway/src/adapters/telegram.ts:68-71`), the text-only decode (`packages/gateway/src/adapters/telegram.ts:42-57`), `reply_parameters` (`packages/gateway/src/adapters/telegram.ts:74-90`) and the 4096 limit (`packages/gateway/src/adapters/telegram.ts:23`). The adapter formats through `formatMessage` and sets `parse_mode` on text that holds markup (`packages/gateway/src/adapters/telegram.ts:127-266`).
 
 </details>
 
@@ -324,7 +324,7 @@ The poller is built from exported pieces, which you can use on their own:
 
 <details><summary>Source</summary>
 
-The poller is `packages/gateway/src/adapters/telegram.ts:384-487`, with `getMe` at `packages/gateway/src/adapters/telegram.ts:456-484` and one update at a time through `deliverStreaming` at `packages/gateway/src/adapters/telegram.ts:424-453`. `pollTelegramOnce` is `packages/gateway/src/adapters/telegram.ts:306-329`.
+The poller is `packages/gateway/src/adapters/telegram.ts:384-488`, with `getMe` at `packages/gateway/src/adapters/telegram.ts:457-485` and one update at a time through `deliverStreaming` at `packages/gateway/src/adapters/telegram.ts:427-454`. `pollTelegramOnce` is `packages/gateway/src/adapters/telegram.ts:306-329`.
 
 </details>
 
@@ -510,7 +510,7 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 
 <details><summary>Source</summary>
 
-The adapter is `packages/gateway/src/adapters/telegram.ts:127-266`, with the "not modified" case at `packages/gateway/src/adapters/telegram.ts:206-209`. The poller's defaults are `packages/gateway/src/adapters/telegram.ts:385-390`, the retry loop is `packages/gateway/src/adapters/telegram.ts:432-453`, and the `getUpdates` URL is `packages/gateway/src/adapters/telegram.ts:307`.
+The adapter is `packages/gateway/src/adapters/telegram.ts:127-266`, with the "not modified" case at `packages/gateway/src/adapters/telegram.ts:206-209`. The poller's defaults are `packages/gateway/src/adapters/telegram.ts:385-390`, the retry loop is `packages/gateway/src/adapters/telegram.ts:433-454`, and the `getUpdates` URL is `packages/gateway/src/adapters/telegram.ts:307`.
 
 </details>
 
@@ -567,7 +567,7 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 
 <details><summary>Source</summary>
 
-A dispatch that throws is passed to `onDispatchError`, and `pollTelegramOnce` still returns the offset past its update, so the message is not fetched again (`packages/gateway/src/adapters/telegram.ts:306-329`). A poll that throws makes the loop wait and poll again; only `onStatus` hears of it (`packages/gateway/src/adapters/telegram.ts:432-453`). The runner computes the session key and remembers the message id before the access check; when `gate`, `authorize` or `resolveAccount` throws, it forgets the id and throws out of `handle` (`packages/gateway/src/runner.ts:198-245`).
+A dispatch that throws is passed to `onDispatchError`, and `pollTelegramOnce` still returns the offset past its update, so the message is not fetched again (`packages/gateway/src/adapters/telegram.ts:306-329`). A poll that throws makes the loop wait and poll again; only `onStatus` hears of it (`packages/gateway/src/adapters/telegram.ts:433-454`). The runner computes the session key and remembers the message id before the access check; when `gate`, `authorize` or `resolveAccount` throws, it forgets the id and throws out of `handle` (`packages/gateway/src/runner.ts:239-285`).
 
 </details>
 

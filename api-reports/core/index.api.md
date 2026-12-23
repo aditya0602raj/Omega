@@ -22703,7 +22703,7 @@ export function createFirecrawlSearchPort(options: {
 }): WebSearchPort;
 
 // @public
-export function createForbiddenNameTest(entries: readonly string[], ignoreCase?: boolean): (name: string) => boolean;
+export function createForbiddenNameTest(entries: readonly string[], ignoreCase?: boolean, field?: "forbiddenNames" | "readOnlyNames"): (name: string) => boolean;
 
 // @public
 export function createForestRouter(options: ForestRouterOptions): ForestRouter;
@@ -54374,6 +54374,11 @@ export interface MultiVectorRetrieverOptions {
 // @public
 export function namedCallerTenant(input: ManagedTaskOwnerInput): string | undefined;
 
+// @internal
+export function namedModelRetries(maxRetries: number): {
+    readonly maxRetries: number;
+};
+
 // @public
 export class NamedTeamConflictError extends Error {
     constructor();
@@ -77345,6 +77350,12 @@ export interface RatchetMerit {
 export type RatchetVerdict = "pass" | "inconclusive" | "insufficient" | "fail";
 
 // @public
+export function rateAskedLine<T>(rate: () => T): T;
+
+// @public
+export function rateConfinedLine<T>(rate: () => T): T;
+
+// @public
 export const REACT_DEFAULT_MAX_PARSE_RETRIES = 2;
 
 // @public
@@ -80971,6 +80982,7 @@ export interface RememberReceipt {
 export const REMOTE_ANTI_LEAK_FIELDS: {
     readonly forbiddenPaths: "enforced";
     readonly forbiddenNames: "refuse";
+    readonly readOnlyNames: "refuse";
     readonly readOnlyPaths: "refuse";
     readonly forbiddenCommandTokens: "enforced";
     readonly commandMutationExemptPaths: "refuse";
@@ -85945,6 +85957,7 @@ export interface SandboxAntiLeakPolicy {
     readonly forbiddenPaths?: readonly string[];
     readonly onViolation?: (violation: SandboxAntiLeakViolation) => void;
     readonly protectIgnoredPaths?: boolean;
+    readonly readOnlyNames?: readonly string[];
     readonly readOnlyPaths?: readonly string[];
 }
 
@@ -89343,6 +89356,7 @@ export interface ShellLineGuardPolicy {
     readonly denylist: readonly string[];
     readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
     readonly env: Readonly<Record<string, string | undefined>>;
+    readonly mayRead?: (absolutePath: string) => Promise<boolean>;
     readonly onProgram?: (words: readonly (string | undefined)[], wrapped: boolean) => void;
     readonly onUnresolvableConstruct?: (detail: string) => void;
     readonly protectedGitDirectory?: string;
@@ -89377,10 +89391,12 @@ export interface ShellLineVerdict {
     readonly protectedPath?: {
         readonly matched: string;
         readonly inWord?: boolean;
+        readonly readable?: boolean;
     };
     readonly shellLine: boolean;
     readonly unfinished?: string | undefined;
     readonly unmentioned: readonly string[];
+    readonly unread: readonly string[];
     // (undocumented)
     readonly unresolved: readonly ShellLineUnresolved[];
 }
