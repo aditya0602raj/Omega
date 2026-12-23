@@ -24,7 +24,7 @@ const STATUS: TuiStatus = {
   costPriced: false,
   bgTasks: 0,
   busy: false,
-  statusLabel: "ready"
+  statusLabel: "ready",
 };
 
 function openRemoteChat() {
@@ -34,18 +34,27 @@ function openRemoteChat() {
     fetch: (async (input: string | URL | Request) => {
       requests.push(new URL(input instanceof Request ? input.url : input).pathname);
       return Response.json({
-        conversations: [{ id: "remote-chat-1", title: "Fix the invoice export", createdAt: "2026-09-23T10:00:00Z" }]
+        conversations: [
+          {
+            id: "remote-chat-1",
+            title: "Fix the invoice export",
+            createdAt: "2026-09-23T10:00:00Z",
+          },
+        ],
       });
-    }) as typeof fetch
+    }) as typeof fetch,
   });
-  return { requests, ...render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />) };
+  return {
+    requests,
+    ...render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />),
+  };
 }
 
 describe("the session list of a remote chat", () => {
   it.each([
     ["/resume", "/resume"],
     ["/sessions", "/sessions"],
-    ["Ctrl-X", "\x18"]
+    ["Ctrl-X", "\x18"],
   ])("%s lists the sessions of the server", async (_name, keys) => {
     const { requests, lastFrame, stdin } = openRemoteChat();
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
@@ -55,7 +64,9 @@ describe("the session list of a remote chat", () => {
       await new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 10));
       stdin.write("\r");
     }
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/resume a session|TUI-SESSION-001/u), { timeout: 5_000 });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/resume a session|TUI-SESSION-001/u), {
+      timeout: 5_000,
+    });
     expect(lastFrame() ?? "").toContain("resume a session");
     expect(lastFrame() ?? "").toContain("Fix the invoice export");
     expect(requests).toContain("/workspace/conversations");
