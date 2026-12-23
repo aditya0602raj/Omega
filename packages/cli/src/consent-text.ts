@@ -60,7 +60,8 @@ export const CONSENT_SCROLL_UP =
   "The commands above may not all be on this screen: scroll up and read them first.";
 
 /** Whether a terminal gave this size. */
-export const known = (size: number | undefined): size is number => Number.isInteger(size) && size! > 0;
+export const known = (size: number | undefined): size is number =>
+  Number.isInteger(size) && size! > 0;
 
 /** Starts every row that continues the row above it. A row of outside text without it would read as a line of Omega's. */
 const CONTINUES = "\u21b3 ";

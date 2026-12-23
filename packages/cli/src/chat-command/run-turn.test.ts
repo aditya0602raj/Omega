@@ -57,6 +57,41 @@ function makeActivity(): {
 }
 
 describe("chat command turn runtime", () => {
+  it("tells a person, and no script, which lines a write took from a version the chat had not seen", async () => {
+    const written = async (chat: Partial<ChatCommandIo>, seen = false): Promise<string> => {
+      const { io, text } = makeIo();
+      await runChatCommandTurnRuntime({
+        io: { ...io, ...chat },
+        activity: makeActivity().activity,
+        controller: new AbortController(),
+        json: false,
+        turnRich: false,
+        turnLiveStream: false,
+        verboseTools: false,
+        maxRetries: 0,
+        sleep: async () => undefined,
+        run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+          const lines = Array.from({ length: 12 }, (_, index) => `-other ${index}\n`).join("");
+          hooks.onToolResult({
+            id: "call-1", name: "file_write", ok: true,
+            content: { path: "notes.txt", bytes: 4, ...(seen ? {} : { changedSinceRead: true, replacedDiff: `--- a/notes.txt\n+++ b/notes.txt\n@@ -1,12 +1 @@\n${lines}+mine` }) }
+          });
+          return makeRunOutput();
+        }
+      });
+      return text();
+    };
+    const plain = await written({ isTty: true }, true);
+    const shown = await written({ isTty: true });
+    expect(shown.startsWith(plain)).toBe(true);
+    expect(shown.slice(plain.length)).toBe(
+      "  notes.txt had changed since this chat last read it, for example in another chat. This write replaced that version. These lines are gone:\n" +
+      `${Array.from({ length: 10 }, (_, index) => `    -other ${index}\n`).join("")}    …\n`
+    );
+    expect(await written({ isTty: false })).toBe(plain);
+    expect(await written({ isTty: true, oneShot: true })).toBe(plain);
+  });
+
   it("streams text, records tool calls, renders tool results, and captures completed content", async () => {
     const { io, text } = makeIo();
     const { activity, updates, stopped } = makeActivity();

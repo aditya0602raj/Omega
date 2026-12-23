@@ -20,6 +20,7 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectBaseHomeDir } from "./connect/store.js";
+import { workedInBefore } from "./earlier-work.js";
 import { ownField } from "./own-fields.js";
 
 const FIRST_START_FILE = "first-start.json";
@@ -100,30 +101,51 @@ export function earlierReleaseEnd(
 }
 
 /**
- * Whether `file` is a regular file nobody replaced or changed since an earlier release ran here. It reads the change time (ctime), which the system
- * sets itself; the modification time comes out of an archive as its maker wrote it.
+ * Whether `file`, in a project's `.omega/`, is a regular file of this person that nobody replaced or changed since an earlier release ran here. It reads
+ * the change time (ctime), which the system sets itself; the modification time comes out of an archive as its maker wrote it. A disk that is only
+ * attached brings its old times too, so they say enough on the disk of the Omega home; on another one the person must also have worked in that project.
  */
 export function unchangedSinceEarlierRelease(
   file: string,
   env: NodeJS.ProcessEnv = process.env,
-  stat: (file: string) => Pick<Stats, "isFile" | "ctimeMs" | "birthtimeMs"> = lstatSync,
+  stat: (file: string) => Pick<Stats, "isFile" | "ctimeMs" | "birthtimeMs" | "dev"> = lstatSync,
 ): boolean {
   const end = earlierReleaseEnd(env);
   if (end === undefined) return false;
   try {
-    const info = stat(file);
+    const real = path.join(realpathSync.native(path.dirname(file)), path.basename(file));
+    const info = stat(real);
     if (!info.isFile() || !(info.ctimeMs > 0 && info.ctimeMs < end)) return false;
-    return process.platform !== "win32" || windowsChangeTimeCounts(file, info.birthtimeMs, end);
+    // On Windows a copy keeps the change time of its source.
+    if (process.platform === "win32" && !(info.birthtimeMs < end)) return false;
+    // A copy can keep the creation time of a file too, but not that of the folder it lies in (0 where the file system does not keep it).
+    const folder = stat(path.dirname(real));
+    if (!(folder.birthtimeMs < end)) return false;
+    const home = realpathSync.native(connectBaseHomeDir(env));
+    if (folder.dev === stat(home).dev && timesCountOnDiskOf(home, real, info.birthtimeMs))
+      return true;
+    const project = projectOf(real);
+    return project !== undefined && workedInBefore(project, end, env);
   } catch {
     return false;
   }
 }
-
+/** The folder whose `.omega/` holds `file`. */
+function projectOf(file: string): string | undefined {
+  for (let at = path.dirname(file); at !== path.dirname(at); at = path.dirname(at))
+    if (path.basename(at) === ".omega") return path.dirname(at);
+  return undefined;
+}
 /**
- * On Windows a copy keeps the change time of its source, so the file must also have been created before `end`. FAT and exFAT have no change time and
- * give one fixed date in the past; they keep the creation time in hundredths of a second, NTFS much finer. On a network drive another computer's
- * clock wrote it.
+ * On Windows two disks can have the same number, so the drive must be the same too. FAT and exFAT have no change time and give one fixed date in the
+ * past; they keep the creation time in hundredths of a second, NTFS much finer. On a network drive another computer's clock wrote it.
  */
-function windowsChangeTimeCounts(file: string, createdAt: number, end: number): boolean {
-  return createdAt < end && createdAt % 10 !== 0 && !realpathSync.native(file).startsWith("\\\\");
+function timesCountOnDiskOf(home: string, file: string, createdAt: number): boolean {
+  if (process.platform !== "win32") return true;
+  const drive = path.parse(file).root.toLowerCase();
+  return (
+    drive === path.parse(home).root.toLowerCase() &&
+    !drive.startsWith("\\\\") &&
+    createdAt % 10 !== 0
+  );
 }

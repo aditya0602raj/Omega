@@ -515,13 +515,14 @@ export async function chatCommand(
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
-  let worktreeRelease: (() => void) | undefined;
   let exitCode: number;
   let sessionIo = io;
   try {
+    // `--worktree <name>` makes or reopens the worktree and moves the launch into it. Another chat in the
+    // same folder never stops a launch: a person's chat says so once it is registered (anotherChatNotice in
+    // chat/live-sessions.ts), and a script's prints nothing more.
     const launch = await applyChatWorktreeLaunch(args, io);
     if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
-    worktreeRelease = launch.release;
     sessionIo = launch.io;
     if (!chatHelpRequested(launch.args)) {
       const profileResolution = resolveChatProfileEnvironment(
@@ -535,7 +536,6 @@ export async function chatCommand(
     exitCode = await runChatCommand(launch.args, sessionIo, setup);
   } finally {
     await setup.release?.();
-    worktreeRelease?.();
   }
   return finishChatRelaunch(sessionIo, exitCode); // /cd restarts the chat in its new folder
 }
@@ -716,7 +716,7 @@ async function runChatCommand(
     }
   }
 
-  warnAboutConcurrentChatSessions(args, io);
+  // No look at other running chats here: scripts pass this point too.
 
   // Full-screen Ink TUI (the premium chat surface). DEFAULT for a real interactive human launch; opt out
   // with --classic / --no-tui. Never auto-selected when io is injected (tests/automation), when --json is
@@ -1933,7 +1933,7 @@ async function runChatCommand(
   let turn = 0;
   // X6: session cost/token accumulation. Per-turn usage flows on RunOutput.usage; we sum it and (when
   // the model's price is known) a USD estimate, surfaced as a per-turn card + the `/cost` command.
-  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false, messaging: liveSessionMessagingEnabled(io.env ?? process.env) }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); if (liveSessionEntry !== undefined) liveSessionEntry.onMessage((message) => { inputCoordinator.inject(`[message from session ${message.fromSessionId}]\n${message.text}`); }); // the live view (`omega sessions --live`)
+  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false, messaging: liveSessionMessagingEnabled(io.env ?? process.env) }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); if (liveSessionEntry !== undefined) liveSessionEntry.onMessage((message) => { inputCoordinator.inject(`[message from session ${message.fromSessionId}]\n${message.text}`); }); if (liveSessionEntry !== undefined) showAnotherChatNotice(args, io, workspaceRoot, sessionId); // the live view (`omega sessions --live`)
   // The full-screen controller already routes these events. Classic line mode and one-shot/headless
   // launches use the same router, but the OSC-9/title escapes only ever reach a terminal: never in
   // --json, and never into a redirected file or pipe. The router's other sinks still fire.
@@ -3992,22 +3992,17 @@ function createCapturingTraceSink(
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { recordEarlierMcpServersAtStart } from "./chat/mcp-earlier-servers.js";
-import { listConcurrentLiveSessions, liveSessionMessagingEnabled, registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js";
+import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js";
 import { redactVisibleCredentialAndPathText } from "./chat/sensitive-text-redaction.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
-import { chatWorktreeOptions, formatChatWorktreeNotice, liveSessionsUsingCheckout, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
+import { chatWorktreeOptions, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 import { browserProfileClearedNotice, chatBrowserControls } from "./chat/browser-surface.js";
 
-function warnAboutConcurrentChatSessions(args: readonly string[], io: ChatCommandIo): void {
-  const workspace = chatWorkspaceRoot(args, io);
-  // A window that has this same session open is named by the session's own note (`sessionOpenElsewhereNote`), not twice.
-  const noted = hasFlag(args, "--json") || io.oneShot === true ? undefined : valueAfter(args, "--session");
-  const conflicts = listConcurrentLiveSessions(workspace, { env: io.env ?? process.env }).filter((entry) => entry.sessionId !== noted);
-  if (conflicts.length === 0) return;
-  const pids = conflicts.map((entry) => String(entry.pid)).join(", ");
-  const warning = `another Omega chat session is already running in this checkout (PID${conflicts.length === 1 ? "" : "s"} ${pids}); shared settings and files can conflict — use a separate worktree or close the other session.`;
-  if (hasFlag(args, "--json")) process.stderr.write(`omega chat: warning: ${warning}\n`);
-  else writeOut(io, `\nwarning: ${warning}\n`);
+/** Line mode, with a person at the terminal: say once when another chat can change the same files. `--shared` hides it. */
+function showAnotherChatNotice(args: readonly string[], io: ChatCommandIo, workspaceRoot: string, ownSession: string): void {
+  if (hasFlag(args, "--shared") || process.stdin.isTTY !== true || !isInteractiveChatIo(io)) return;
+  const notice = anotherChatNotice(workspaceRoot, { env: io.env ?? process.env, ownSession });
+  if (notice !== undefined) writeOut(io, `\n  ${notice}\n`);
 }
 
 /**
@@ -4028,7 +4023,7 @@ function finishChatRelaunch(io: ChatCommandIo, exitCode: number): number {
 async function applyChatWorktreeLaunch(
   args: readonly string[],
   io: ChatCommandIo
-): Promise<{ readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode?: number; readonly release?: () => void }> {
+): Promise<{ readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode?: number }> {
   const options = chatWorktreeOptions(args);
   if (chatHelpRequested(args)) return { args, io };
   const json = hasFlag(args, "--json");
@@ -4038,20 +4033,9 @@ async function applyChatWorktreeLaunch(
     return { args, io, exitCode: 2 };
   };
   const base = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
-  const shared = hasFlag(args, "--shared");
   if (!options.worktree.present) {
     if (options.from.present) return fail("--from requires --worktree, for example omega chat --worktree fix-login --from origin/main");
     if (options.branch.present) return fail("--branch requires --worktree, for example omega chat --worktree fix-login --branch feature/login");
-    if (!shared) {
-      const active = await liveSessionsUsingCheckout({ workspaceRoot: base, ...(io.env !== undefined ? { env: io.env } : {}) });
-      if (active.length > 0) {
-        const holder = active[0]!;
-        return fail(
-          `another Omega chat session (process ${holder.pid}) is using ${base}. Start this session in a fresh worktree with ` +
-          `--worktree ${suggestWorktreeName()} or pass --shared to intentionally use the same checkout`
-        );
-      }
-    }
     return { args, io };
   }
   if (options.worktree.value === undefined) return fail("--worktree needs a name, for example omega chat --worktree fix-login");
@@ -4061,7 +4045,6 @@ async function applyChatWorktreeLaunch(
   const prepared = await prepareChatWorktree({
     workspaceRoot: base,
     name: options.worktree.value,
-    shared,
     ...(location !== undefined ? { location } : {}),
     ...(options.from.value !== undefined ? { from: options.from.value } : {}),
     ...(options.branch.value !== undefined ? { branch: options.branch.value } : {})
@@ -4070,13 +4053,8 @@ async function applyChatWorktreeLaunch(
   if (!json) writeOut(io, formatChatWorktreeNotice(prepared));
   return {
     args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path],
-    io: { ...io, workspace: prepared.path },
-    release: prepared.release
+    io: { ...io, workspace: prepared.path }
   };
-}
-
-function suggestWorktreeName(): string {
-  return `chat-${process.pid.toString(36)}`;
 }
 
 /**

@@ -7,7 +7,7 @@ Changed: a sandbox command is now refused when a program that looks up files by 
 
 A pattern that is only text runs as before: what `echo` prints (`echo '.env*' >> .gitignore`) and what `grep`, `rg` and `git grep` search for. A command that only lists names, such as `find . -name '.env*'` or `git ls-files '.env*'`, asks; so do `git log --oneline -- '.env*'` and `git diff --name-only -- '.env*'`. With an option that prints content, such as `git log -p`, and for a plain `git diff -- '.env*'` it is refused.
 
-Changed: for a name protected in every folder, such as `.env.local` or a `.env` in a subfolder, a command that does not show the file is no longer refused:
+Changed: for a name of `antiLeak.forbiddenNames`, which is protected in every folder, a command that does not show the file is not refused:
 
 - Text that only mentions it runs: the message of `git commit -m`, the title and body of `gh pr` and `gh issue`, the name of a test (`vitest -t`, `pytest -k`), and a here-document that `cat`, `tee`, `git commit` or `gh` stores. Where the text may go on to another program, the command asks.
 - A command that creates or changes it asks: `cp`, `mv` or `ln` to it, `touch`, `chmod`, `>`, `>>`, `tee`, `vercel env pull`.
@@ -15,4 +15,4 @@ Changed: for a name protected in every folder, such as `.env.local` or a `.env` 
 
 The question names the file, and full access runs such a command without one. A command that reads the file, or copies, moves or links from it, is refused, and so is a line that reaches it through a variable, a loop or `bash -c`: name the file directly. The `.env` of the project folder itself stays refused in all of these, but for the file of `docker build --secret`, which runs.
 
-Upgrade: nothing to change in code that uses `@omega/core`. A command that reads protected files through a quoted pattern, such as `rg KEY -g '.env*'`, is now refused: name the files you want instead, as in `rg KEY .env.example`. One that lists, creates, changes or loads a name protected in every folder, such as `.env.local`, asks first. A PR body that names one can go through a file: `gh pr create --body-file body.md`.
+Upgrade: nothing to change in code that uses `@omega/core`. A command that reads protected files through a quoted pattern, such as `rg KEY -g '.env*'`, is now refused. The refusal says what to do: put the names of the files you want in place of the pattern, as in `rg KEY -g '.env.example' -g '.env.local'`. One that lists, creates, changes or loads a name protected in every folder, such as `packages/api/.ssh/config`, asks first. A PR body that names one can go through a file: `gh pr create --body-file body.md`.

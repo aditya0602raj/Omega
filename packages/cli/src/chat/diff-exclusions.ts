@@ -53,7 +53,10 @@ export function chatDiffExclusions(workspaceRoot: string): string[] {
   const icase = process.platform === "darwin" || process.platform === "win32" ? ",icase" : "";
   const above = root.split(path.sep);
   return [
-    ...(above.includes("secrets") ? [] : [`:(top,exclude,literal${icase})secrets`]),
+    // A workspace inside a larger repository: the ones at the top of the repository too.
+    ...["secrets", ".env", ".omega"]
+      .filter((name) => !above.includes(name))
+      .map((name) => `:(top,exclude,literal${icase})${name}`),
     ...[...new Set(protectedPaths)]
       .filter((entry) => entry !== ".git")
       .map((entry) => `:(exclude,literal${icase})${entry}`),
@@ -88,6 +91,7 @@ export async function chatDiffPathspecs(
     `**/${name}`,
     `**/${name}/**`,
   ]);
+  if (patterns.length === 0) return chatDiffExclusions(workspaceRoot);
   const listed = await changedNames(patterns.map((entry) => `:(top,glob${icase})${entry}`)).catch(
     () => undefined,
   );

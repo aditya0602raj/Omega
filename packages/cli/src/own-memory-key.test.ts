@@ -10,6 +10,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -21,6 +22,7 @@ import { FileMemoryStore } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createChatMemoryStore } from "./chat/chat-memory-policy.js";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
+import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
 import { main } from "./cli-main.js";
 import { firstStartPath, noteFirstStart } from "./first-start.js";
 import { MemoryFileHeldError } from "./memory-file-problem.js";
@@ -37,6 +39,8 @@ vi.mock("node:tty", async (original) => {
   const tty = await original<typeof import("node:tty")>();
   return { ...tty, isatty: vi.fn(tty.isatty) };
 });
+/** On Linux a disk of its own. */
+const OTHER_DISK = "/dev/shm";
 const FACT = "The deploy region is eu-west-3.";
 const RECALL = [
   ...["memory", "mcp", "--request"],
@@ -440,6 +444,33 @@ describe.skipIf(process.platform === "win32")("a key from before this release", 
     expect(memoryFileHold(file)).toBe("came-with-project");
   });
 
+  it.skipIf(!existsSync(OTHER_DISK) || statSync(OTHER_DISK).dev === statSync(tmpdir()).dev)(
+    "is on another disk only when the person worked in that project before",
+    async () => {
+      const disk = mkdtempSync(path.join(OTHER_DISK, "omega-own-memory-key-"));
+      try {
+        const at = (project: string): string => path.join(disk, project, ".omega", "memory.json");
+        for (const project of ["worked-in", "attached"]) {
+          mkdirSync(path.dirname(at(project)), { recursive: true });
+          await memoryFromElsewhere(at(project));
+        }
+        const turn = { goal: "g", model: "m", workspace: path.join(disk, "worked-in") };
+        const store = { workspaceRoot: turn.workspace, autoDetect: false };
+        await createTrajectDbBridge(store).recordTurn({ ...turn, status: "completed" });
+        await updated();
+        expect(memoryFileHold(at("attached"))).toBe("came-with-project");
+        expect(ownKeys()).toEqual([]);
+        // A turn of this release in that project does not change the answer.
+        turn.workspace = path.join(disk, "attached");
+        await createTrajectDbBridge(store).recordTurn({ ...turn, status: "completed" });
+        expect(memoryFileHold(at("attached"))).toBe("came-with-project");
+        expect(memoryFileHold(at("worked-in"))).toBeUndefined();
+        expect(ownKeys()).toHaveLength(1);
+      } finally {
+        rmSync(disk, { recursive: true, force: true });
+      }
+    },
+  );
   it("is not on an Omega home that is new", async () => {
     await memoryFromElsewhere();
     await wait(30);

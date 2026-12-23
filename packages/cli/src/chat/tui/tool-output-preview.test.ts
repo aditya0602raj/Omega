@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBaselineBashTools, createDeclinedWriteLedger, LocalSandbox, withDeclinedWriteEnforcement, type ToolDefinition, type ToolResult } from "@omega/core";
-import { previewToolResult } from "./tool-output-preview.js";
+import { previewToolResult, replacedChangeNotice } from "./tool-output-preview.js";
 import { approvalDeclineReason, sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
 import { toolCardBody } from "./tool-card-body.js";
 import { deriveToolResultState } from "./tool-result-status.js";
@@ -772,5 +772,16 @@ describe("a tool that returns ok: false in its own content", () => {
   it("still prints a JSON document verbatim when it only looks like a failure", () => {
     const text = "{\"ok\":false,\"error\":\"example\"}";
     expect(previewToolResult({ id: "c1", name: "shell", ok: true, content: text }).output).toBe(text);
+  });
+});
+
+describe("replacedChangeNotice", () => {
+  it("speaks of removed lines only when there are some to see", () => {
+    const said = "logo.bin had changed since this chat last read it, for example in another chat. This write replaced that version.";
+    const content = { path: "logo.bin", changedSinceRead: true };
+    expect(replacedChangeNotice(content)).toBe(said);
+    expect(replacedChangeNotice(content, "line")).toBe(said);
+    expect(replacedChangeNotice({ ...content, replacedDiff: "--- a/logo.bin\n+++ b/logo.bin\n@@ -1,2 +1 @@\n-one\n+two" }))
+      .toBe(`${said} The lines it removed are on its card, only the first ones when there are many.`);
   });
 });

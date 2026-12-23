@@ -472,3 +472,9 @@ export function insteadOfReading(words: readonly (string | undefined)[]): string
     return "To use or see these settings, run the command in a terminal of your own.";
   return undefined;
 }
+
+/** The same for a quoted pattern that also matches the protected file: the files a person wants can be named one by one. */
+export function insteadOfPattern(matched: string): string {
+  const example = matched === ".env" || /[\\/]\.env$/u.test(matched) ? ", such as `.env.example`" : "";
+  return `The pattern matches this path too. Put the names of the files you want in its place${example}.`;
+}

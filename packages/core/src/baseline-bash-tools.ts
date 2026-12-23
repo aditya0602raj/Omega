@@ -658,7 +658,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           if (options.editFormatter !== undefined) {
             context.signal?.throwIfAborted();
           }
-          await context.sandbox.writeFile(path, outcome.updated);
+          await context.sandbox.writeFile(path, outcome.updated); await rememberFileContent(context.sandbox, path, outcome.updated, content);
           let verification: JsonObject = { status: "unavailable", reason: "bounded_read_unavailable" };
           if (typeof context.sandbox.readFileBytes === "function") {
             const byteLength = Buffer.byteLength(outcome.updated, "utf8");
@@ -730,7 +730,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             catch (error) { return { ok: false, path, editApplied: true, formatting, error: `final bytes unavailable: ${truncate(error instanceof Error ? error.message : String(error), 2000)}` }; }
           }
           // UI-G5: carry a real unified diff so the TUI renders a clean diff card (not a JSON blob).
-          const diff = unifiedDiff(path, content, finalContent, { editRanges: finalContent === outcome.updated ? outcome.editRanges ?? [] : [] });
+          if (finalContent !== outcome.updated) await rememberFileContent(context.sandbox, path, finalContent, outcome.updated); const diff = unifiedDiff(path, content, finalContent, { editRanges: finalContent === outcome.updated ? outcome.editRanges ?? [] : [] });
           const replacements = outcome.applied.reduce((total, edit) => total + edit.replacements, 0);
           const loose = outcome.applied.filter((edit) => edit.strictness !== "exact");
           return {
@@ -746,7 +746,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             ...(outcome.skipped !== undefined ? { skippedEdits: outcome.skipped.map((index) => `edit ${index + 1} skipped: oldString and newString are identical`) } : {}),
             evidence: { path, replacements, ...(diff.length > 0 ? { diff } : {}), previousSha256: sha256Hex(content) },
           };
-        });
+        }, context.signal);
       },
     }),
   ];
@@ -790,7 +790,7 @@ async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionCont
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 32 || Object.keys(input).some((key) => key !== "operations")) return { ok: false, error: "Use only 1..32 operations" };
   const keyed = await Promise.all(raw.map(async (value) => { if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected operation object"); const op = value as JsonObject, path = reqString(op, "path"); return { op, path, key: await fileMutationKey(context.sandbox, path) }; }));
   const keys = [...new Set(keyed.map(({ key }) => key))].sort();
-  const lock = (i: number, run: () => Promise<JsonValue>): Promise<JsonValue> => i === keys.length ? run() : withFileMutationLock(keys[i]!, () => lock(i + 1, run));
+  const lock = (i: number, run: () => Promise<JsonValue>): Promise<JsonValue> => i === keys.length ? run() : withFileMutationLock(keys[i]!, () => lock(i + 1, run), context.signal);
   return lock(0, async (): Promise<JsonValue> => {
     const overlay = new Map<string, { path: string; content: string }>();
     const snapshots = new Map<string, { path: string; existed: boolean; content?: string }>();
@@ -819,7 +819,7 @@ async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionCont
         overlay.set(key, { path: overlay.get(key)?.path ?? path, content });
       }
       phase = "apply";
-      for (const [key, { path, content }] of overlay) { failedPath = path; context.signal?.throwIfAborted(); await context.sandbox.writeFile(path, content); committed.push(key); }
+      for (const [key, { path, content }] of overlay) { failedPath = path; context.signal?.throwIfAborted(); await context.sandbox.writeFile(path, content); await rememberFileContent(context.sandbox, path, content, snapshots.get(key)?.content); committed.push(key); }
       return { ok: true, committed: committed.map((key) => overlay.get(key)!.path), atomic: true };
     } catch (error) {
       if (phase !== "apply" || committed.length === 0) {
@@ -907,3 +907,6 @@ function missingEditStringsMessage(missing: string): string {
     "If you already sent `edits` and got this error, stop retrying and report that no edit was made."
   );
 }
+
+// Imported last so that no line above it moves (the docs cite this file by line number).
+import { rememberFileContent } from "./file-last-seen.js";

@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -42,11 +43,10 @@ function usedHome(): void {
   mkdirSync(home, { mode: 0o700 });
 }
 /** A file with these dates. */
-const dates = (ctimeMs: number, birthtimeMs: number) => () => ({
-  isFile: () => true,
-  ctimeMs,
-  birthtimeMs,
-});
+const dates =
+  (ctimeMs: number, birthtimeMs: number, dev = 1) =>
+  () => ({ isFile: () => true, ctimeMs, birthtimeMs, dev });
+const realHome = (): string => realpathSync.native(home);
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("the first start of this release", () => {
@@ -210,11 +210,83 @@ describe("a file from before that start", () => {
       expect(counts(before, before)).toBe(true);
       expect(counts(before, before + 2 * LATER)).toBe(false); // a copy brings its source's change time
       expect(counts(1_240_428_288_000, 1_798_008_407_260)).toBe(false); // as FAT and exFAT report every file
+      const newFolder = (at: string) =>
+        dates(before, at === realHome() ? before : before + 2 * LATER)();
+      expect(unchangedSinceEarlierRelease(home, env, newFolder)).toBe(false); // a copy that keeps the dates of a file lies in a new folder
     } finally {
       Object.defineProperty(process, "platform", platform);
     }
   });
 
+  describe("in a project", () => {
+    const old = Date.now() - 2 * LATER + 0.4567;
+    let key: string;
+    /** The dates and the disk of the key and of its folder; the home is on disk 1. */
+    const on = (keyDates: ReturnType<typeof dates>, folderDates = keyDates) =>
+      unchangedSinceEarlierRelease(key, env, (at) =>
+        path.basename(at) === "memory.json.key"
+          ? keyDates()
+          : at === realHome()
+            ? dates(old, old, 1)()
+            : folderDates(),
+      );
+    /** The line that a chat of an earlier release left in the home. */
+    const workedIn = (folder: string, at = new Date(old).toISOString()): void => {
+      mkdirSync(path.join(home, "trajectories"), { recursive: true });
+      const text = JSON.stringify({ workspace: realpathSync.native(folder), timestamp: at });
+      writeFileSync(path.join(home, "trajectories", "trajectories.jsonl"), `${text}\n`);
+    };
+    beforeEach(() => {
+      usedHome();
+      noteFirstStart(env, { installedAt: Date.now() + LATER });
+      key = path.join(root, "project", ".omega", "memory.json.key");
+      mkdirSync(path.dirname(key), { recursive: true });
+      writeFileSync(key, "k");
+    });
+    it("on the disk of the home it counts by its dates and those of its folder", () => {
+      expect(on(dates(old, old))).toBe(true);
+      expect(on(dates(old, old), dates(old, Date.now() + LATER))).toBe(false);
+    });
+    it("on another disk it counts only when the person worked there before", () => {
+      const attached = dates(old, old, 2);
+      expect(on(attached)).toBe(false);
+      workedIn(root);
+      expect(on(attached)).toBe(false);
+      workedIn(path.join(root, "project"), new Date().toISOString());
+      expect(on(attached)).toBe(false);
+      workedIn(path.join(root, "project"));
+      expect(on(attached)).toBe(true);
+      // Having worked there does not make a new key an old one.
+      expect(on(dates(Date.now() + LATER, old, 2), attached)).toBe(false);
+      expect(on(attached, dates(old, Date.now() + LATER, 2))).toBe(false);
+      writeFileSync(firstStartPath(env), "{");
+      expect(on(attached)).toBe(false);
+    });
+    it.skipIf(process.platform === "win32")(
+      "it is the project the file really lies in, not one with a link to it",
+      () => {
+        const other = path.join(root, "other");
+        mkdirSync(other);
+        symlinkSync(path.dirname(key), path.join(other, ".omega"));
+        const seen = path.join(other, ".omega", "memory.json.key");
+        const attached = () => dates(old, old, 2)();
+        const counts = () =>
+          unchangedSinceEarlierRelease(seen, env, (at) =>
+            at === realHome() ? dates(old, old, 1)() : attached(),
+          );
+        workedIn(other);
+        expect(counts()).toBe(false);
+        workedIn(path.join(root, "project"));
+        expect(counts()).toBe(true);
+      },
+    );
+    it.skipIf(process.platform === "win32")(
+      "counts where the file system keeps no creation time",
+      () => {
+        expect(on(dates(old, 0))).toBe(true);
+      },
+    );
+  });
   it("never counts without a known start", () => {
     usedHome();
     const file = path.join(root, "file");

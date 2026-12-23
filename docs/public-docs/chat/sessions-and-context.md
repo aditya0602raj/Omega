@@ -138,7 +138,7 @@ Each open chat trims the file once its own running count passes 1,064 lines or 4
 
 An entry over 64 KiB is not stored, a line repeated right after itself is stored once, and nothing removes an entry by age. The file is created readable only by you (`0600`). To clear it, delete the file while no full-screen chat is running; `/clear`, `/new` and `/delete confirm` do not touch it.
 
-There is no setting to turn it off in this release. Line mode writes no history file. Within one run, the arrow keys recall up to 1,000 earlier lines, and a resumed session starts with its own earlier messages in that list.
+There is no setting to turn it off in this release. Line mode writes no history file. Within one run, the arrow keys recall up to 1,000 earlier lines, also those of a resumed session.
 
 <details><summary>Source</summary>
 
@@ -180,7 +180,7 @@ The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/
 
 </details>
 
-For project instructions, adding files to context and what the model sees after a restart, see [Project instructions, context files and restarts](sessions-and-context-details.md).
+For project instructions, adding files to context, several chats in one project and restarts, see [Project instructions, context files and restarts](sessions-and-context-details.md).
 
 ## How it behaves under failure
 
@@ -211,7 +211,6 @@ Title matching: `packages/cli/src/chat-command.ts:635-659`. Quarantine and index
 > - A file restore puts back the whole file: if you also edited a file the agent wrote, `/rewind --files` reverts your edit in it too. The confirmation shows the diff first.
 > - Turn numbers restart at 1 in a resumed process; the session id and the restored turn count identify the session.
 > - With `--no-auto-compact` or a saved `/compact --auto off`, line mode prints no forecast, no 90% prompt and no `autoCompaction` JSON line; run `/compact` yourself.
-> - For a preview without a summary call, run `/compact --dry-run` in either interactive surface.
 > - Project instruction files over the caps (8,000 characters each, or 24,000 together, by default) are cut.
 > - `omega chat --help` gives the session store's base name, `.omega/chat-sessions.json`; the records are in `.omega/chat-sessions.v2/` beside it.
 

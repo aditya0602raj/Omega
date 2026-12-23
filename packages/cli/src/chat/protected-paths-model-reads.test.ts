@@ -112,8 +112,7 @@ describe("chat's search tools and protected paths", () => {
       "pkg/.env": "MARK nested\n",
       "pkg/.env.example": "MARK example\n",
       ".env.local": "MARK local\n",
-      "pkg/.env.production": "MARK production\n",
-      "pkg/.ssh/b.txt": "MARK b\n",
+            "pkg/.ssh/b.txt": "MARK b\n",
       "pkg/.ssh/.ssh/c.txt": "MARK c\n",
       "other/.ssh/d.txt": "MARK d\n",
       "src/secrets/code.ts": "MARK code\n",
@@ -129,55 +128,64 @@ describe("chat's search tools and protected paths", () => {
         .split("\n")
         .sort();
     };
-    expect(await shown()).toEqual([
-      "./app.ts:1:MARK app",
-      "./pkg/.env.example:1:MARK example",
-      CODE,
-    ]);
-    // The names as a glob or as text to look for: the search runs and shows the template only.
-    for (const glob of [".env*", ".env.*", "**/.env.*", ".env.local", "pkg/.env.production"]) {
+    // Only the root's `.env` is protected too: a project's other env files are its own.
+    const ENV_FILES = ["./pkg/.env.example:1:MARK example", "./pkg/.env:1:MARK nested"];
+    expect(await shown()).toEqual(
+      ["./.env.local:1:MARK local", "./app.ts:1:MARK app", ...ENV_FILES, CODE].sort(),
+    );
+    // The names as a glob: the search runs and never shows the root's `.env`.
+    for (const glob of [".env*", "**/.env"]) {
       const found = await run("grep", { pattern: "MARK", glob, ...ALL }, sandbox);
-      expect(found["exitCode"], glob).toBe(0);
-      const matches = String(found["matches"]).trim();
-      expect(matches, glob).not.toMatch(/MARK (?:nested|local|production)/u);
-      // Without ripgrep, a glob with a slash also shows the other files.
-      if (!glob.includes("/"))
-        expect(matches, glob).toBe(glob.endsWith("*") ? "./pkg/.env.example:1:MARK example" : "");
-      const listed = await run("find_files", { name: glob, ...ALL }, sandbox);
-      expect(listed["paths"], glob).toEqual(glob.endsWith("*") ? ["./pkg/.env.example"] : []);
+      expect(String(found["matches"]), glob).toContain("MARK nested");
+      expect(String(found["matches"]), glob).not.toContain("MARK env");
     }
-    for (const pattern of [".env.local", "see '.env.local'", "MARK .env.production"])
-      expect((await run("grep", { pattern, ...ALL }, sandbox))["matches"], pattern).toBe("");
-    for (const file of ["pkg/.env", ".env.local", "pkg/.env.production"]) {
-      await expect(sandbox.readFileBytes(file)).rejects.toThrow(`protected path: ${file}`);
-      await expect(sandbox.writeFile(file, "x")).rejects.toThrow(`protected path: ${file}`);
+    for (const file of ["pkg/.env", ".env.local"]) {
+      const text = await sandbox.readFileBytes(file);
+      expect(Buffer.from(text).toString(), file).toContain("MARK");
+      await sandbox.writeFile(file, Buffer.from(text).toString());
     }
+    await expect(sandbox.readFileBytes(".env")).rejects.toThrow("protected path: .env");
     await expect(shown("pkg/.ssh")).rejects.toThrow("protected path: pkg/.ssh");
-    const mention = await resolveFileMentions("read @pkg/.env and @pkg/.ssh/b.txt", sandbox);
+    const mention = await resolveFileMentions("read @.env and @pkg/.ssh/b.txt", sandbox);
     expect(mention.input).not.toContain("MARK");
     added.push("pkg/.ssh");
     // The other names are still skipped, not only filtered from the results.
-    expect((await sandbox.searchProtection("."))!.excludedNames).toEqual([
-      ".git",
-      ".env",
-      ".omega",
-      ".env.*",
-    ]);
+    expect((await sandbox.searchProtection("."))!.excludedNames).toEqual([".git"]);
     expect(Buffer.from(await sandbox.readFileBytes("pkg/.ssh/b.txt")).toString()).toBe("MARK b\n");
     expect(await shown("pkg/.ssh")).toEqual(["pkg/.ssh/b.txt:1:MARK b"]);
-    expect(await shown()).toEqual([
-      "./app.ts:1:MARK app",
-      "./pkg/.env.example:1:MARK example",
-      "./pkg/.ssh/b.txt:1:MARK b",
-      CODE,
-    ]);
+    expect(await shown()).toEqual(
+      [
+        "./.env.local:1:MARK local",
+        "./app.ts:1:MARK app",
+        ...ENV_FILES,
+        "./pkg/.ssh/b.txt:1:MARK b",
+        CODE,
+      ].sort(),
+    );
+  });
+
+  it("say how to read the .git of a nested repository, and that way works", async () => {
+    const root = workspace({ ...FILES, "sub/.git/HEAD": "ref: MARK\n", "sub/a.txt": "text\n" });
+    const added: string[] = [];
+    const sandbox = createReadRootSandbox({ primaryRoot: root, getExtraReadDirs: () => added });
+    const way = "protected path: sub/.git. To let the file tools read it, add the folder: `/sandbox-add-read-dir sub/.git`.";
+    const cat = { command: "bash", args: ["-c", "cat sub/.git/HEAD"] };
+    await expect(sandbox.readFile("sub/.git/HEAD")).rejects.toThrow(way);
+    await expect(sandbox.run(cat)).rejects.toThrow(way);
+    expect((await sandbox.inspectCommand(cat)).refusal).toContain(way);
+    // Nothing is said where that would not help: the workspace's own `.git`, and a write.
+    await expect(sandbox.readFile(".git/config")).rejects.not.toThrow("add-read-dir");
+    await expect(sandbox.writeFile("sub/.git/HEAD", "x")).rejects.not.toThrow("add-read-dir");
+    added.push("sub/.git");
+    expect(await sandbox.readFile("sub/.git/HEAD")).toBe("ref: MARK\n");
+    await expect(sandbox.writeFile("sub/.git/HEAD", "x")).rejects.toThrow("protected path: sub/.git");
   });
 
   it("follow the wider reads of an isolated container session", async () => {
     const root = workspace({
       ...FILES,
       ".omega/state.json": "MARK state\n",
-      "pkg/.omega/state.json": "MARK state\n",
+      "pkg/.omega/state.json": "MARK package\n",
       "pkg/.env": "MARK nested\n",
       "pkg/.env.local": "MARK local\n",
     });
@@ -186,6 +194,7 @@ describe("chat's search tools and protected paths", () => {
     expect(String(found["matches"])).toContain("./.env:1:MARK env");
     expect(String(found["matches"])).toContain("./pkg/.env:1:MARK nested");
     expect(String(found["matches"])).toContain("./pkg/.env.local:1:MARK local");
+    expect(String(found["matches"])).toContain("./pkg/.omega/state.json:1:MARK package");
     expect(String(found["matches"])).not.toContain("MARK state");
     expect(found["protectedPathsSkipped"]).toEqual([".omega"]);
   });

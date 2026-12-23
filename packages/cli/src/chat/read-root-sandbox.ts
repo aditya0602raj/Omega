@@ -76,9 +76,14 @@ export class ReadRootSandbox extends LocalSandbox {
       env: { ...selected, ...(command.env ?? {}) },
       ...(stdout !== undefined ? { onStdoutChunk: stdout.push } : {}),
       ...(stderr !== undefined ? { onStderrChunk: stderr.push } : {})
-    }));
+    })).catch(throwWithWayToReadGit);
     await Promise.all([stdout?.flush(), stderr?.flush()]);
     return { ...result, stdout: maskSecretValues(result.stdout, values), stderr: maskSecretValues(result.stderr, values) };
+  }
+
+  override async inspectCommand(command: Parameters<LocalSandbox["inspectCommand"]>[0]): ReturnType<LocalSandbox["inspectCommand"]> {
+    const inspection = await super.inspectCommand(command);
+    return inspection.refusal === undefined ? inspection : { ...inspection, refusal: withWayToReadGit(inspection.refusal) };
   }
 
   /** The chat can ask a person about a line that was not checked to its end; it starts only with the yes to it. */
@@ -330,7 +335,7 @@ export class ReadRootSandbox extends LocalSandbox {
         lastExtraError = error;
       }
     }
-    throw lastExtraError ?? primaryError;
+    return throwWithWayToReadGit(lastExtraError ?? primaryError);
   }
 
   protected extraReadRoots(): readonly string[] {
@@ -353,6 +358,17 @@ export class ReadRootSandbox extends LocalSandbox {
     }
     return roots;
   }
+}
+
+/** The refusal of a nested repository's `.git`, with the way to read it. A person has to type it, so nothing is opened by saying so. */
+function withWayToReadGit(refusal: string): string {
+  const folder = /^Sandbox anti-leak policy forbids (?:command referencing|(?:read|list|stat) of) protected path: (.+?[\\/]\.git)(?=$| \(|\. )/u.exec(refusal)?.[1];
+  return folder === undefined ? refusal : `${refusal.replace(/\.$/u, "")}. To let the file tools read it, add the folder: \`/sandbox-add-read-dir ${folder}\`.`;
+}
+
+function throwWithWayToReadGit(error: unknown): never {
+  if (error instanceof Error) error.message = withWayToReadGit(error.message);
+  throw error;
 }
 
 function maskSecretValues(text: string, values: readonly string[]): string {

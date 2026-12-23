@@ -103,7 +103,7 @@ export class ShellPathTracker {
   /** The literal words already checked from the directories the line may be in: a loop's repeated words cost one check. */
   private readonly checked = new Set<string>();
   /** The first protected path found, or {@link UNCHECKED} once the guard gave up on a line that has paths to protect. `inWord`: read out of a longer word ({@link namedPlaces}). */
-  hit: { readonly matched: string; readonly inWord?: boolean } | undefined;
+  hit: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean } | undefined;
   /**
    * The line's ONE budget of filesystem work: directory entries a glob lists, and every path resolved or checked. Past
    * it nothing more is looked at, and the guard gives up on the line ({@link giveUp}).
@@ -236,7 +236,7 @@ export class ShellPathTracker {
             this.report("unresolvable_path_shape", "a quoted pattern that matches this protected file, which the program it is given may expand", matched);
             continue;
           }
-          this.hit = candidates.includes(candidate) ? { matched } : { matched, inWord: true };
+          this.hit = candidates.includes(candidate) ? { matched } : { matched, inWord: true, ...(pattern && named.includes(candidate) ? { byPattern: true } : {}) };
           return;
         }
       }

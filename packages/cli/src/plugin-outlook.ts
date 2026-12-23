@@ -5,6 +5,7 @@
 import type { InstalledOmegaPlugin } from "@omega/core";
 import type { ChatMcpServerConfig } from "./chat/config.js";
 import {
+  computerCannotConfine,
   managedPluginConfinement,
   pluginServerOutlooks,
   type PluginServerOutlook,
@@ -19,12 +20,11 @@ export const runsAsBefore = (plugin: InstalledOmegaPlugin, env: NodeJS.ProcessEn
   !managedPluginConfinement(env) &&
   approvedBeforeSandbox(plugin, env);
 
-/** How each local server of the plugin would run now, by the name it has in a chat. */
-export async function pluginServersNow(
+const localServers = (
   plugin: InstalledOmegaPlugin,
   env: NodeJS.ProcessEnv,
-): Promise<ReadonlyMap<string, PluginServerOutlook>> {
-  const servers: ChatMcpServerConfig[] = plugin.manifest.contributes.mcpServers
+): readonly ChatMcpServerConfig[] =>
+  plugin.manifest.contributes.mcpServers
     .filter((server) => server.command !== undefined)
     .map((server) => ({
       name: `${plugin.id}.${server.name}`,
@@ -32,6 +32,24 @@ export async function pluginServersNow(
       pluginId: plugin.id,
       pluginSandbox: pluginSandboxOf(plugin, server, false, env),
     }));
+
+/** How a plugin that was approved earlier gets into the sandbox, or that this computer has none for it. */
+export async function sandboxAdvice(
+  plugin: InstalledOmegaPlugin,
+  env: NodeJS.ProcessEnv,
+): Promise<string> {
+  const problem = await computerCannotConfine(localServers(plugin, env), env);
+  return problem === undefined
+    ? `To put it in the sandbox: ${sandboxCommand(plugin)}`
+    : `This computer cannot make the sandbox${problem === "" ? "" : ` (${problem})`}.`;
+}
+
+/** How each local server of the plugin would run now, by the name it has in a chat. */
+export async function pluginServersNow(
+  plugin: InstalledOmegaPlugin,
+  env: NodeJS.ProcessEnv,
+): Promise<ReadonlyMap<string, PluginServerOutlook>> {
+  const servers = localServers(plugin, env);
   const outlooks = runsAsBefore(plugin, env)
     ? servers.map(
         () => ({ runs: "without-limits", managed: false, approvedEarlier: true }) as const,
@@ -65,14 +83,15 @@ export function sandboxNowLine(
 }
 
 /** What `omega plugins enable <id> --unconfined` changed, true for this computer as it is now. */
-export function allowedWithoutLimitsLine(
+export async function allowedWithoutLimitsLine(
   outlooks: ReadonlyMap<string, PluginServerOutlook>,
   plugin: InstalledOmegaPlugin,
-): string {
+  env: NodeJS.ProcessEnv,
+): Promise<string> {
   const all = [...outlooks];
   if (all.length === 0) return "It has no local server, so this changes nothing.";
   if (all[0]![1].approvedEarlier)
-    return `This changes nothing for now: an earlier version of Omega approved it, so it runs without the sandbox already. To put it in the sandbox: ${sandboxCommand(plugin)}`;
+    return `This changes nothing for now: an earlier version of Omega approved it, so it runs without the sandbox already. ${await sandboxAdvice(plugin, env)}`;
   if (all[0]![1].managed)
     return "This changes nothing: managed policy keeps plugin servers confined.";
   const without = all.filter(([, { runs }]) => runs === "without-limits");
