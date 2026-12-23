@@ -114,6 +114,7 @@ With `--member-copies` the run ends with a status line after the result:
 
 - `Merged N member copies. No conflicts.` The copies are applied to the directory and `.omega/society-copies/<run>` is removed.
 - `Merged N member copies; M files had conflicts, kept at <dir>.` Both versions of each conflicting file are saved in `<dir>`. Open that folder, compare the two versions, and copy the one you want into the directory. Remove `.omega/society-copies/<run>` when you are done.
+- `Not merged, and kept for you to look at: <paths>.` follows when a member or a team left work that could not be merged, for example because it was stopped while it was writing. Copy what you want from these paths, then remove `.omega/society-copies/<run>`.
 
 If you deny the approval card, nothing changes in the directory, the copies stay, and the status line names the staged copy. To run without copies, drop the flag: the members then read the directory and change nothing.
 
