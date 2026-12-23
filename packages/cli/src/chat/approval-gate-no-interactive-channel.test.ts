@@ -52,7 +52,7 @@ describe("G3: missing interactive approval channel", () => {
       root: "/work",
       inspectCommand: async () => ({ unresolved: [] }),
     } as unknown as LocalSandbox;
-    const approve = makeChatApproveTool({ env: {} }, false, sandbox, false, () => []);
+    const approve = makeChatApproveTool({ env: {} }, false, sandbox, false, () => [], undefined, undefined, undefined, undefined, () => true);
     const reason = async (command: string) => {
       const decision = await approve(
         asBuiltInCall({
@@ -63,7 +63,7 @@ describe("G3: missing interactive approval channel", () => {
           reason: "test approval",
         }),
       );
-      return decision === true || (typeof decision !== "boolean" && decision.approved) ? "runs" : typeof decision === "boolean" ? "" : decision.reason;
+      return decision.approved ? "runs" : decision.reason;
     };
     for (const line of ["DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"])
       expect(await reason(line), line).toContain("write the value out where it is used, for example `make -C $PWD/build`");
