@@ -28,7 +28,6 @@ import {
 } from "@omega/core";
 
 import { closeInteractivePrompt, PromptInterruptedError, readLine } from "./auth-command.js";
-import { printableName } from "./chat/directory-trust-preview.js";
 import { repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
 import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { pluginUnconfinedAnswer, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
@@ -693,7 +692,7 @@ async function promptPluginConfig(
   const env = io.env ?? process.env;
   const settings = resolvePluginSettings(plugin, env);
   const label = (entry: InstalledOmegaPlugin["manifest"]["config"][number]): string =>
-    `${entry.name}${entry.description.length > 0 ? ` (${printableName(entry.description)})` : ""}${entry.required ? "" : " [optional, press Enter to skip]"}: `;
+    `${entry.name}${entry.description.length > 0 ? ` (${visibleText(entry.description)})` : ""}${entry.required ? "" : " [optional, press Enter to skip]"}: `;
   for (const entry of plugin.manifest.config) {
     const current = settings.values[entry.name];
     if (typeof current === "string" && current.trim().length > 0) continue;

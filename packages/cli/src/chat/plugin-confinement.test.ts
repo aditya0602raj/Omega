@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -7,10 +8,11 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import {
   EchoModelProvider,
@@ -34,6 +36,7 @@ import {
   readUnconfinedAnswer,
   settlePluginConfinement,
   type AskPluginUnconfined,
+  pluginServerSandbox,
 } from "./plugin-confinement.js";
 import { pluginMcpServers } from "./plugin-mcp-servers.js";
 import { createProfile } from "./profiles.js";
@@ -622,6 +625,23 @@ describe("the folder of a plugin", () => {
       if (confine) expect(ask).not.toHaveBeenCalled();
     },
   );
+  it("reaches the sandbox with its inode, so no other folder is shown in its place", () => {
+    const folder = path.join(homedir(), ".omega", "a-plugin");
+    const identity = "1:2";
+    const sandbox = pluginServerSandbox({
+      root: path.join(box, "data"),
+      rootWithoutLimits: path.join(box, "other"),
+      pluginRoot: folder,
+      pluginFolder: { folder, identity },
+      receiptPath: path.join(box, "receipt.json"),
+      network: [],
+      confine: true,
+    }) as unknown as { policy: object };
+    expect(sandbox.policy).toMatchObject({
+      kernelReadableProtectedPaths: [folder],
+      kernelReadableProtectedIdentities: { [folder]: identity },
+    });
+  });
   it("starts a server without limits where no confined server could write", async () => {
     hostSandbox(true);
     await install({
@@ -683,6 +703,21 @@ describe("a plugin server whose folder cannot be used", () => {
       );
     },
   );
+  it("asks nothing when the server took the rights to its own data folder away", async () => {
+    hostSandbox(true);
+    await install();
+    const [server] = pluginMcpServers({ env }).servers;
+    const { root } = server!.pluginSandbox!;
+    mkdirSync(root, { recursive: true });
+    writeFileSync(path.join(root, "kept.txt"), "");
+    chmodSync(root, 0);
+    const ask = answering(true);
+    const { notes } = await load(ask);
+    expect(ask).not.toHaveBeenCalled();
+    expect(notes).not.toContain("was not started");
+    expect(statSync(root).mode & 0o777).toBe(0o700);
+    expect(existsSync(path.join(root, "kept.txt"))).toBe(true);
+  });
   it("still starts a server the user allowed without limits, with no folder and no receipt", async () => {
     hostSandbox(false);
     await install();

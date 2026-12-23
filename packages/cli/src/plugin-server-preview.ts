@@ -26,11 +26,12 @@ export function visibleText(text: string): string {
 const exactText = (text: string): string => regExpReplace(text, /[^\x20-\x7e]/gu, codePoint);
 
 /**
- * `text` with secret values masked: the values this process knows, and what has the shape of a key. A shape is judged
- * one run of letters, digits and `_+/=.~%:@-` at a time, so a command written after `TOKEN=` is never hidden as its value.
+ * `text` with secret values masked: the values this process knows, and what has the shape of a key. A shape is judged one
+ * run of letters, digits and `_+/.~%:@-` at a time and without the name before a `=`, so what follows `TOKEN=` is hidden
+ * only when it looks like a key itself, never because of the name: it can be a program that the line runs later.
  */
 function maskedValues(text: string): string {
-  return regExpReplace(maskKnownValues(text), /[A-Za-z0-9_+/=.~%:@-]+/gu, (run: string) =>
+  return regExpReplace(maskKnownValues(text), /[A-Za-z0-9_+/.~%:@-]+=*/gu, (run: string) =>
     maskSecretShapes(run),
   );
 }

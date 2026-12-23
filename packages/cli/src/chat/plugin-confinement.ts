@@ -11,6 +11,7 @@
  */
 import {
   accessSync,
+  chmodSync,
   constants,
   lstatSync,
   mkdirSync,
@@ -225,6 +226,8 @@ const NO_SANDBOX_HERE =
 function pluginStateFolderProblem(root: string): string | undefined {
   try {
     mkdirSync(root, { recursive: true, mode: 0o700 });
+    // The folder is Omega's own: a server that took the rights away does not get to keep itself out of the sandbox.
+    if (lstatSync(root).isDirectory()) chmodSync(root, 0o700);
     accessSync(root, constants.W_OK | constants.X_OK);
     return undefined;
   } catch (error) {
