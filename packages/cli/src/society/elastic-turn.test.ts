@@ -93,6 +93,10 @@ describe("runElasticSocietyChatTurn (Phase ELASTIC / EL1)", () => {
       memberTimeoutMs: 10,
       deadlineMs: 80,
       memberRunner: ({ signal }) => new Promise<string>((_resolve, reject) => {
+        if (signal === undefined) {
+          reject(new Error("missing member signal"));
+          return;
+        }
         if (signal.aborted) {
           reject(signal.reason);
           return;

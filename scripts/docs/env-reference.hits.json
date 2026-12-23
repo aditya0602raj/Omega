@@ -3,14 +3,14 @@
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
     "filesScanned": 5159,
-    "variables": 665,
+    "variables": 666,
     "documented": 529,
-    "undocumented": 136,
+    "undocumented": 137,
     "namedOnly": 294,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
-    "literalOnlyNotShown": 143,
-    "readSites": 692,
+    "literalOnlyNotShown": 142,
+    "readSites": 693,
     "namedSites": 866
   },
   "describedButNotFound": [
@@ -222,9 +222,6 @@
       "packages/memory/src/memory-hosted-live-conformance.ts:454",
       "packages/memory/src/memory-hosted-live-conformance.ts:463"
     ],
-    "OMEGA_LOCALE": [
-      "packages/cli/src/chat/locale.ts:547"
-    ],
     "OMEGA_MANAGED_ACCOUNT_BEARER": [
       "packages/studio/src/worker/spawn.ts:34"
     ],
@@ -238,7 +235,7 @@
       "packages/agent-harness/src/agents/mcp.ts:92"
     ],
     "OMEGA_MCP_HTTP_TRANSPORT": [
-      "packages/core/src/mcp.ts:2204"
+      "packages/core/src/mcp.ts:2210"
     ],
     "OMEGA_MEMORY_AUTO_EVENT_TIME_UNRECOGNISED": [
       "packages/cli/src/chat/memory-tools.ts:58",
@@ -2078,7 +2075,7 @@
       "named": [
         "packages/browser-tools-provider/src/egress-proxy-upstream.ts:198",
         "packages/core/src/env-proxy-fetch.ts:94",
-        "packages/core/src/mcp.ts:1047",
+        "packages/core/src/mcp.ts:1049",
         "packages/sandbox-hosted-provider/src/shell.ts:35"
       ],
       "literals": [
@@ -2086,7 +2083,7 @@
         "packages/agent-server/src/serve/auth/python-auth.ts:60",
         "packages/bench/src/official-campaign-harbor.ts:90",
         "packages/cli/src/model-network-error.ts:26",
-        "packages/core/src/mcp.ts:6824",
+        "packages/core/src/mcp.ts:6848",
         "packages/core/src/model-http-fetch.ts:197",
         "packages/core/src/sandbox-network-confinement.ts:316",
         "packages/studio-adapter-bridge/src/postgres-host.ts:56",
@@ -2108,7 +2105,7 @@
       "named": [
         "packages/browser-tools-provider/src/egress-proxy-upstream.ts:197",
         "packages/core/src/env-proxy-fetch.ts:95",
-        "packages/core/src/mcp.ts:1046",
+        "packages/core/src/mcp.ts:1048",
         "packages/sandbox-hosted-provider/src/shell.ts:34"
       ],
       "literals": [
@@ -2116,7 +2113,7 @@
         "packages/agent-server/src/serve/auth/python-auth.ts:60",
         "packages/bench/src/official-campaign-harbor.ts:89",
         "packages/cli/src/model-network-error.ts:26",
-        "packages/core/src/mcp.ts:6824",
+        "packages/core/src/mcp.ts:6848",
         "packages/core/src/model-http-fetch.ts:197",
         "packages/core/src/sandbox-network-confinement.ts:316",
         "packages/studio-adapter-bridge/src/postgres-host.ts:56",
@@ -2412,7 +2409,7 @@
       ],
       "named": [
         "packages/core/src/env-proxy-fetch.ts:46",
-        "packages/core/src/mcp.ts:1049",
+        "packages/core/src/mcp.ts:1051",
         "packages/sandbox-hosted-provider/src/shell.ts:37"
       ],
       "literals": [
@@ -5134,6 +5131,20 @@
       ],
       "literals": []
     },
+    "OMEGA_LOCALE": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/locale.ts:573"
+      ],
+      "named": [],
+      "literals": [
+        "packages/cli/src/chat/locale.ts:545"
+      ]
+    },
     "OMEGA_LOCAL_DEPLOY_KEY": {
       "group": "Undocumented",
       "documented": false,
@@ -7245,7 +7256,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:792",
+        "packages/cli/src/society-run-command.ts:794",
         "packages/core/src/fan-out-limits.ts:92"
       ],
       "named": [
@@ -7274,7 +7285,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:444"
+        "packages/cli/src/society-run-command.ts:446"
       ],
       "named": [],
       "literals": []
@@ -7300,11 +7311,11 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:443",
+        "packages/cli/src/society-run-command.ts:445",
         "packages/cli/src/society/execution-verifier-opt-in.ts:18"
       ],
       "named": [
-        "packages/cli/src/society-run-command.ts:519",
+        "packages/cli/src/society-run-command.ts:521",
         "packages/cli/src/society/execution-verifier-opt-in.ts:12"
       ],
       "literals": []
