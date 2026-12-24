@@ -585,7 +585,7 @@ for callers who want the other trade and can pay for it.
 sentences → hard cut. Heading breadcrumbs are promoted into tags. Chunk ids are
 `<documentId>#<index>`, so **re-ingest replaces rather than accumulates**. The
 previous generation is erased only after every new chunk is stored. An unwrapped
-`FileMemoryStore` writes all new chunks at once, so a refusal stores none; with
+`FileMemoryStore` writes all new chunks at once by default, so a refusal stores none; with
 any other store a `put` that throws erases the new chunks first. A failure mid-write leaves the previous
 generation as it was (`eraseReplacedChunks`, `putChunkOrBatch` and `putChunkOrRollBack`
 in `ingest/pipeline.ts`).
