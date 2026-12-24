@@ -303,8 +303,8 @@ On disk:
   .env unchanged: true
 
 What the model was sent:
-  for "Prepare the 1.4.0 release": 14 tools; the taught convention, recalled from project memory: true
-  for the researcher: 28 tools (plus the read-only browser tools when a browser is installed), none that writes, runs a command or saves memory: true
+  for "Prepare the 1.4.0 release": 16 tools; the taught convention, recalled from project memory: true
+  for the researcher: 30 tools (plus the read-only browser tools when a browser is installed), none that writes, runs a command or saves memory: true
 ```
 
 `auto-edit` let the changelog edit and the version bump through; the sandbox refused the `.env` read before any card. `git clean` is destructive local git, so the gate held it until `/approve git clean`. The convention from step 2 reached the model, and the researcher got only tools that do not write. The turn had read a file before it asked to `remember` a fact, so the gate held that too, and memory kept only the convention.

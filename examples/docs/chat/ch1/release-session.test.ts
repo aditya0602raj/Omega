@@ -2,7 +2,8 @@
 // through, the sandbox refuses a protected file, a high-risk command is held until the operator
 // approves its prefix, a fact to remember is held because the turn has read a file, the taught
 // convention reaches the model, the researcher gets read-only tools, and the files on disk agree with
-// the digest. The printed researcher count leaves the browser tools out, so the output is the same with and without a browser installed; their count is checked on its own.
+// the digest. The printed researcher count leaves the browser tools out, so the output is the same with
+// and without a browser installed; their count is checked on its own.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chatShellHost, mountNamespaceSkip } from "../../../../scripts/lib/chat-shell-host.mjs";
@@ -44,8 +45,8 @@ test("the page's output: modes, a held command, an approval, memory and a read-o
     "  .env unchanged: true",
     "",
     "What the model was sent:",
-    '  for "Prepare the 1.4.0 release": 14 tools; the taught convention, recalled from project memory: true',
-    "  for the researcher: 28 tools (plus the read-only browser tools when a browser is installed), none that writes, runs a command or saves memory: true"
+    '  for "Prepare the 1.4.0 release": 16 tools; the taught convention, recalled from project memory: true',
+    "  for the researcher: 30 tools (plus the read-only browser tools when a browser is installed), none that writes, runs a command or saves memory: true"
   ]);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), lines);
   // The browser tools: none without a browser; with one, the researcher gets its 11 read-only tools,
