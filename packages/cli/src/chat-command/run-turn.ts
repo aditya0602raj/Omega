@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { createChatScope } from "../chat/chat-scope.js";
 import {
   modelStreamEventToJson,
   type InMemoryTraceSink,
@@ -39,7 +39,7 @@ export interface ChatCommandTurnRuntimeHooks {
  * The original sink still owns storage and reads, and observer failures never fail execution.
  */
 export function createChatCommandTurnTrace(sink: Pick<InMemoryTraceSink, "record" | "list">, summariesOnly = false) {
-  const scope = new AsyncLocalStorage<{
+  const scope = createChatScope<{
     observe: (event: TraceEvent) => void;
     runId?: string;
     active: boolean;
