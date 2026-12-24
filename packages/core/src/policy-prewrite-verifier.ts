@@ -191,19 +191,19 @@ export const OMEGA_PRE_COMPLETION_GATE_PROMPT =
   "Once verified, issue the standalone completion call in the next turn.";
 
 const REFUSAL_OR_IMPOSSIBILITY_RE =
-  /\b(?:I\s+(?:can(?:no|')?t|cannot|won'?t|will\s+not|am\s+not\s+going\s+to|am\s+unable\s+to|am\s+not\s+able\s+to|must\s+decline|have\s+to\s+decline|'m\s+not\s+able\s+to|'m\s+unable\s+to|refuse|decline)|I'?m\s+sorry,?\s+but|unfortunately|not\s+eligible|ineligible|cannot\s+be\s+(?:modified|cancelled|canceled|exchanged|returned|refunded|changed|applied|completed|done|processed)|can'?t\s+(?:get|bring|keep|do|modify|change|upgrade|exchange|return|cancel|fit)|won'?t\s+(?:get|bring|keep|fit|cover)|exceeds?\s+(?:your\s+)?budget|no\s+(?:available|qualifying|eligible|matching)\s+(?:options?|variants?|flights?|items?)|out\s+of\s+stock|not\s+available|doesn'?t\s+have\s+enough\s+balance|insufficient\s+balance)\b/i;
+  /\b(?:I (?:can(?:no|')?t|cannot|won'?t|will not|am not going to|am unable to|am not able to|must decline|have to decline|'m not able to|'m unable to|refuse|decline)|I'?m sorry,? but|unfortunately|not eligible|ineligible|cannot be (?:modified|cancelled|canceled|exchanged|returned|refunded|changed|applied|completed|done|processed)|can'?t (?:get|bring|keep|do|modify|change|upgrade|exchange|return|cancel|fit)|won'?t (?:get|bring|keep|fit|cover)|exceeds? (?:your )?budget|no (?:available|qualifying|eligible|matching) (?:options?|variants?|flights?|items?)|out of stock|not available|doesn'?t have enough balance|insufficient balance)\b/i;
 
 const CLOSING_OFFER_RE =
-  /(?:^|[.!\n]\s*)(?:(?:is\s+there|do\s+you\s+have|do\s+you\s+need|can\s+I\s+help(?:\s+you)?\s+with|would\s+you\s+like\s+(?:help|assistance)\s+with)\s+anything\s+else|anything\s+else\s+I\s+can\s+(?:help|assist|do)|you'?re\s+all\s+set|all\s+set\b)[^.!?\n]*[?!.]?\s*$/i;
+  /(?:is there|do you have|do you need|can I help(?: you)? with|would you like (?:help|assistance) with) anything else|anything else I can (?:help|assist|do)|you'?re all set|\ball set\b/i;
 
 const CONCRETE_PROPOSAL_RE =
-  /(?:\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?|\b(?:item|order|reservation|flight|card|account|transaction)\s*(?:id|#|:)?\s*[#A-Za-z0-9_-]{4,})\b/i;
+  /(?:\$ ?\d+(?:,\d{3})*(?:\.\d{1,2})?|\b(?:item|order|reservation|flight|card|account|transaction) ?(?:id|#|:)? ?[#A-Za-z0-9_-]{4,})\b/i;
 
 const CONFIRMATION_ASK_RE =
-  /\b(?:please\s+confirm|would\s+you\s+like\s+me\s+to\s+(?:proceed|go\s+ahead|book|modify|update|cancel|exchange|return|process|submit)|shall\s+I\s+(?:proceed|go\s+ahead|book|modify|update|cancel|exchange|return)|confirm\s+(?:if|that)\s+you(?:'d|\s+would)?\s+like|ready\s+for\s+me\s+to\s+proceed|before\s+I\s+(?:proceed|make\s+this|cancel|modify|exchange|return|book|update))\b/i;
+  /\b(?:please confirm|would you like me to (?:proceed|go ahead|book|modify|update|cancel|exchange|return|process|submit)|shall I (?:proceed|go ahead|book|modify|update|cancel|exchange|return)|confirm (?:if|that) you(?:'d| would)? like|ready for me to proceed|before I (?:proceed|make this|cancel|modify|exchange|return|book|update))\b/i;
 
 const PENDING_EXECUTION_STATEMENT_RE =
-  /\b(?:no\s+(?:change|changes|modification|modifications|action|update|updates|cancellation|booking|refund|mutation)\s+(?:has|have)\s+been\s+(?:submitted|made|processed|applied|executed)|nothing\s+has\s+been\s+(?:submitted|changed|processed|modified|executed)|not\s+(?:yet\s+)?(?:submitted|processed|executed|applied|changed)|pending\s+(?:your\s+)?confirmation|until\s+you\s+confirm)\b/i;
+  /\b(?:no (?:change|changes|modification|modifications|action|update|updates|cancellation|booking|refund|mutation) (?:has|have) been (?:submitted|made|processed|applied|executed)|nothing has been (?:submitted|changed|processed|modified|executed)|not (?:yet )?(?:submitted|processed|executed|applied|changed)|pending (?:your )?confirmation|until you confirm)\b/i;
 
 const STATE_VERB =
   "(?:updated|changed|modified|cancell?ed|booked|rebooked|reserved|exchanged|upgraded|downgraded|" +
@@ -212,29 +212,44 @@ const STATE_VERB =
   "activated|deactivated|enabled|disabled|credited|charged|paid|waived|adjusted|resumed|suspended|" +
   "refueled|closed|opened|frozen|unfrozen|disputed|filed|ordered|replaced|reissued|approved|denied)";
 
-const STATE_ADV =
-  "(?:just\\s+|now\\s+|also\\s+|successfully\\s+|already\\s+|(?:gone|went)\\s+ahead\\s+and\\s+)*";
+const STATE_ADV = "(?:(?:just|now|also|successfully|already|gone ahead and|went ahead and) )?";
 
 const STATE_CLAIM_RE = new RegExp(
-  `\\bI(?:\\s+have|'ve)?\\s+${STATE_ADV}${STATE_VERB}\\b|` +
-    `\\b(?:has|have|had)\\s+${STATE_ADV}been\\s+${STATE_ADV}${STATE_VERB}\\b|` +
-    `\\b(?:was|were)\\s+${STATE_ADV}${STATE_VERB}\\b|` +
-    `\\b(?:is|are)\\s+now\\s+${STATE_VERB}\\b`,
+  `\\bI(?: have|'ve)? ${STATE_ADV}${STATE_VERB}\\b|` +
+    `\\b(?:has|have|had) ${STATE_ADV}been ${STATE_ADV}${STATE_VERB}\\b|` +
+    `\\b(?:was|were) ${STATE_ADV}${STATE_VERB}\\b|` +
+    `\\b(?:is|are) now ${STATE_VERB}\\b`,
   "i",
 );
 
 const NEGATED_STATE_RE = new RegExp(
-  `\\bI\\s+(?:have\\s+not|haven't|did\\s+not|didn't)\\s+(?:yet\\s+)?${STATE_VERB}\\b|` +
-    `\\b(?:has|have|had)(?:\\s+not|n't)\\s+(?:yet\\s+)?been\\s+${STATE_VERB}\\b|` +
-    `\\b(?:no\\s+[a-z]+(?:\\s+[a-z]+)?|nothing)\\s+(?:has|have)\\s+been\\s+${STATE_VERB}\\b|` +
-    `\\b(?:was|were|is|are)(?:\\s+not|n't)\\s+(?:yet\\s+)?${STATE_VERB}\\b`,
+  `\\bI (?:have not|haven't|did not|didn't) (?:yet )?${STATE_VERB}\\b|` +
+    `\\b(?:has|have|had)(?: not|n't) (?:yet )?been ${STATE_VERB}\\b|` +
+    `\\b(?:no [a-z]+(?: [a-z]+)?|nothing) (?:has|have) been ${STATE_VERB}\\b|` +
+    `\\b(?:was|were|is|are)(?: not|n't) (?:yet )?${STATE_VERB}\\b`,
   "gi",
 );
 
-const EVIDENCE_RE = /^[\s*-]*EVIDENCE\s*:\s*["\u201c']?(.+?)["\u201d']?\s*$/gim;
-const USER_TOOL_INSTRUCTION_RE = /`[a-z][a-z0-9_]+\([^)]*\)`|\bcall_discoverable_user_tool\b/;
+const USER_TOOL_INSTRUCTION_RE =
+  /`[a-z][a-z0-9_]{0,64}\([^`)\n]{0,200}\)`|\bcall_discoverable_user_tool\b/;
 
-export function normalizeForGrounding(text: string): string {
+function collapseSpaces(text: string): string {
+  return (text || "").replace(/\s+/g, " ").trim();
+}
+
+function trimEdgeChars(value: string, chars: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && chars.includes(value[start] ?? "")) {
+    start += 1;
+  }
+  while (end > start && chars.includes(value[end - 1] ?? "")) {
+    end -= 1;
+  }
+  return value.slice(start, end);
+}
+
+export function canonicalizeGroundingText(text: string): string {
   return (text || "")
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')
@@ -251,51 +266,75 @@ export function isEvidenceGrounded(
   evidenceCorpus: string,
   minLength = 18,
 ): EvidenceGroundingResult {
-  const corpusNorm = normalizeForGrounding(evidenceCorpus);
+  const corpusNorm = canonicalizeGroundingText(evidenceCorpus);
   if (!corpusNorm) {
     return { grounded: false, matchedQuotes: [] };
   }
   const matchedQuotes: string[] = [];
-  const regex = new RegExp(EVIDENCE_RE.source, EVIDENCE_RE.flags);
-  let match: RegExpExecArray | null = regex.exec(verdictText || "");
-  while (match !== null) {
-    const rawQuote = (match[1] ?? "")
-      .trim()
-      .replace(/^["']+|["']+$/g, "")
-      .trim();
-    const normQuote = normalizeForGrounding(rawQuote).replace(/^[ .'"-]+|[ .'"-]+$/g, "");
-    if (normQuote.length >= minLength) {
-      if (corpusNorm.includes(normQuote)) {
+  for (const rawLine of (verdictText || "").split(/\r?\n/)) {
+    const trimmedLine = trimEdgeChars(rawLine.trim(), "*-• ");
+    if (!/^evidence\s*:/i.test(trimmedLine)) {
+      continue;
+    }
+    const colonIdx = trimmedLine.indexOf(":");
+    const rawValue = colonIdx >= 0 ? trimmedLine.slice(colonIdx + 1).trim() : "";
+    const rawQuote = trimEdgeChars(rawValue, "\"'\u201c\u201d ");
+    const normQuote = trimEdgeChars(canonicalizeGroundingText(rawQuote), " .'\"-");
+    if (normQuote.length < minLength) {
+      continue;
+    }
+    if (corpusNorm.includes(normQuote)) {
+      matchedQuotes.push(rawQuote);
+    } else {
+      const fragments = normQuote
+        .split(/\.\.\.|\u2026/)
+        .map((frag) => trimEdgeChars(frag.trim(), " .'\"-"))
+        .filter((frag) => frag.length > 0);
+      if (
+        fragments.length > 1 &&
+        fragments.every((frag) => frag.length >= 12 && corpusNorm.includes(frag))
+      ) {
         matchedQuotes.push(rawQuote);
-      } else {
-        const fragments = normQuote
-          .split(/\.\.\.|\u2026/)
-          .map((frag) => frag.trim().replace(/^[ .'"-]+|[ .'"-]+$/g, ""))
-          .filter((frag) => frag.length > 0);
-        if (
-          fragments.length > 1 &&
-          fragments.every((frag) => frag.length >= 12 && corpusNorm.includes(frag))
-        ) {
-          matchedQuotes.push(rawQuote);
-        }
       }
     }
-    match = regex.exec(verdictText || "");
   }
   return { grounded: matchedQuotes.length > 0, matchedQuotes };
 }
 
 function cleanVerdictLines(text: string): string[] {
-  return (text || "")
-    .trim()
-    .split(/\r?\n/)
-    .map((line) =>
-      line
-        .replace(/^(?:[-*•`#\s]+|(?:final\s+)?verdict\s*:\s*)+/i, "")
-        .replace(/[`* ]+$/, "")
-        .trim(),
-    )
-    .filter((line) => line.length > 0);
+  const cleaned: string[] = [];
+  for (const rawLine of (text || "").trim().split(/\r?\n/)) {
+    let line = trimEdgeChars(rawLine.trim(), "-*•`# \t");
+    if (/^(?:final\s+)?verdict\s*:/i.test(line)) {
+      const colonIdx = line.indexOf(":");
+      line = colonIdx >= 0 ? line.slice(colonIdx + 1) : line;
+      line = trimEdgeChars(line.trim(), "-*•`# \t");
+    }
+    line = trimEdgeChars(line, "`* \t");
+    if (line.length > 0) {
+      cleaned.push(line);
+    }
+  }
+  return cleaned;
+}
+
+function parsePrefixedDirective(
+  line: string,
+  keyword: "BLOCK" | "REFUTE",
+): { matched: boolean; reason: string } {
+  const upper = line.toUpperCase();
+  if (!upper.startsWith(keyword)) {
+    return { matched: false, reason: "" };
+  }
+  const nextChar = line[keyword.length] ?? "";
+  if (nextChar !== "" && !/[\s:]/.test(nextChar)) {
+    return { matched: false, reason: "" };
+  }
+  let rest = line.slice(keyword.length).trim();
+  if (rest.startsWith(":")) {
+    rest = rest.slice(1).trim();
+  }
+  return { matched: true, reason: rest };
 }
 
 export function parsePreWriteVerdict(text: string): PreWriteVerdict {
@@ -306,18 +345,17 @@ export function parsePreWriteVerdict(text: string): PreWriteVerdict {
   const lines = cleanVerdictLines(trimmed);
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i] ?? "";
-    const blockWithReason = line.match(/^BLOCK\s*:\s*(.+)$/i);
-    if (blockWithReason?.[1]?.trim()) {
-      return { allowed: false, reason: blockWithReason[1].trim().slice(0, 700) };
-    }
-    if (/^BLOCK\b/i.test(line)) {
-      const rest = line.replace(/^BLOCK\s*:?\s*/i, "").trim();
+    const blocked = parsePrefixedDirective(line, "BLOCK");
+    if (blocked.matched) {
       return {
         allowed: false,
-        reason: (rest || "proposed action violates policy or parameter grounding").slice(0, 700),
+        reason: (blocked.reason || "proposed action violates policy or parameter grounding").slice(
+          0,
+          700,
+        ),
       };
     }
-    if (/^ALLOW\b/i.test(line)) {
+    if (/^ALLOW(?:\b|$)/i.test(line)) {
       return { allowed: true, reason: "allowed" };
     }
   }
@@ -332,18 +370,17 @@ export function parsePreReplyVerdict(text: string): PreReplyVerdict {
   const lines = cleanVerdictLines(trimmed);
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i] ?? "";
-    const refuteWithReason = line.match(/^REFUTE\s*:\s*(.+)$/i);
-    if (refuteWithReason?.[1]?.trim()) {
-      return { accepted: false, reason: refuteWithReason[1].trim().slice(0, 700) };
-    }
-    if (/^REFUTE\b/i.test(line)) {
-      const rest = line.replace(/^REFUTE\s*:?\s*/i, "").trim();
+    const refuted = parsePrefixedDirective(line, "REFUTE");
+    if (refuted.matched) {
       return {
         accepted: false,
-        reason: (rest || "draft reply violates policy or factual grounding").slice(0, 700),
+        reason: (refuted.reason || "draft reply violates policy or factual grounding").slice(
+          0,
+          700,
+        ),
       };
     }
-    if (/^ACCEPT\b/i.test(line)) {
+    if (/^ACCEPT(?:\b|$)/i.test(line)) {
       return { accepted: true, reason: "accepted" };
     }
   }
@@ -351,25 +388,23 @@ export function parsePreReplyVerdict(text: string): PreReplyVerdict {
 }
 
 export function isRefusalOrImpossibility(text: string): boolean {
-  return REFUSAL_OR_IMPOSSIBILITY_RE.test((text || "").slice(0, 1500));
+  return REFUSAL_OR_IMPOSSIBILITY_RE.test(collapseSpaces((text || "").slice(0, 1500)));
 }
 
 export function isConcreteConfirmationProposal(text: string): boolean {
-  const value = text || "";
-  return CONFIRMATION_ASK_RE.test(value) && CONCRETE_PROPOSAL_RE.test(value);
+  const normalized = collapseSpaces((text || "").slice(0, 4000));
+  return CONFIRMATION_ASK_RE.test(normalized) && CONCRETE_PROPOSAL_RE.test(normalized);
 }
 
 export function isClosingOffer(text: string): boolean {
-  return CLOSING_OFFER_RE.test((text || "").trim());
+  const tail = collapseSpaces((text || "").slice(-300));
+  return tail.length > 0 && CLOSING_OFFER_RE.test(tail);
 }
 
 export function claimsStateChange(text: string): boolean {
-  const stripped = (text || "")
-    .replace(/```[\s\S]*?```/g, "")
-    .replace(/\u2019/g, "'")
-    .replace(NEGATED_STATE_RE, " ")
-    .trim();
-  return stripped.length > 0 && STATE_CLAIM_RE.test(stripped);
+  const withoutCode = (text || "").replace(/```[^`]*```/g, " ").replace(/\u2019/g, "'");
+  const normalized = collapseSpaces(withoutCode).replace(NEGATED_STATE_RE, " ").trim();
+  return normalized.length > 0 && STATE_CLAIM_RE.test(normalized);
 }
 
 export function classifyReplyAuditTrigger(
@@ -403,7 +438,7 @@ export function ensurePendingExecutionFraming(proposalText: string): string {
   if (!trimmed) {
     return trimmed;
   }
-  if (PENDING_EXECUTION_STATEMENT_RE.test(trimmed)) {
+  if (PENDING_EXECUTION_STATEMENT_RE.test(collapseSpaces(trimmed))) {
     return trimmed;
   }
   return `${trimmed}\n\nNote: No change has been submitted yet. Please reply to confirm and wait for my execution confirmation once I process it.`;
@@ -528,9 +563,9 @@ export class PolicyPreMutationVerifier {
    * submitted yet and does not prematurely claim the mutation was already executed.
    */
   evaluatePendingConfirmationFraming(draftProposal: string): PendingConfirmationCheckResult {
-    const trimmed = (draftProposal || "").trim();
+    const trimmed = collapseSpaces(draftProposal || "");
     const hasPendingExecutionStatement = PENDING_EXECUTION_STATEMENT_RE.test(trimmed);
-    const claimsAlreadyCompleted = claimsStateChange(trimmed);
+    const claimsAlreadyCompleted = claimsStateChange(draftProposal || "");
     const violations: string[] = [];
 
     if (!hasPendingExecutionStatement) {

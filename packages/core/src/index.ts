@@ -1550,7 +1550,7 @@ export {
   isConcreteConfirmationProposal,
   isEvidenceGrounded,
   isRefusalOrImpossibility,
-  normalizeForGrounding,
+  canonicalizeGroundingText,
   parsePreReplyVerdict,
   parsePreWriteVerdict,
   type CompletionGateInput,
