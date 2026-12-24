@@ -113,21 +113,11 @@ export function connectConfiguredVendorAuthModes(
   env: NodeJS.ProcessEnv = process.env,
   read: (path: string) => string = (p) => readFileSync(p, "utf8")
 ): ReadonlyMap<ConnectVendor, "oauth" | "apiKey"> {
-  try {
-    const parsed = JSON.parse(read(connectStorePath(env))) as {
-      credentials?: Record<string, { authMode?: string }>;
-    };
-    const out = new Map<ConnectVendor, "oauth" | "apiKey">();
-    for (const [vendor, cred] of Object.entries(parsed.credentials ?? {})) {
-      if ((cred?.authMode === "oauth" || cred?.authMode === "apiKey") &&
-        !isUnusedClaudeToken(vendor, cred.authMode)) {
-        out.set(vendor as ConnectVendor, cred.authMode);
-      }
-    }
-    return out;
-  } catch {
-    return new Map();
+  const out = new Map<ConnectVendor, "oauth" | "apiKey">();
+  for (const [vendor, mode] of storedAuthModes(env, read)) {
+    if (mode === "oauth" || mode === "apiKey") out.set(vendor, mode);
   }
+  return out;
 }
 
 /** Vendors that have a stored Omega Connect credential. Injectable read for tests; fail-soft to none. */
@@ -135,20 +125,27 @@ export function connectConfiguredVendors(
   env: NodeJS.ProcessEnv = process.env,
   read: (path: string) => string = (p) => readFileSync(p, "utf8")
 ): ReadonlySet<ConnectVendor> {
-  try {
-    const parsed = JSON.parse(read(connectStorePath(env))) as {
-      credentials?: Record<string, { authMode?: string }>;
-    };
-    const usable: ConnectVendor[] = [];
-    for (const [vendor, cred] of Object.entries(parsed.credentials ?? {})) {
-      if (!isUnusedClaudeToken(vendor, cred?.authMode)) {
-        usable.push(vendor as ConnectVendor);
+  return new Set(storedAuthModes(env, read).keys());
+}
+
+/** What is stored for each vendor in the homes a chat can use: the saved profile's own home counts before the other one. */
+function storedAuthModes(
+  env: NodeJS.ProcessEnv,
+  read: (path: string) => string
+): ReadonlyMap<ConnectVendor, string | undefined> {
+  const out = new Map<ConnectVendor, string | undefined>();
+  const own = savedProfileHomeDir(env);
+  for (const file of [connectStorePath(env), ...(own === undefined ? [] : [path.join(own, "connect.json")])]) {
+    try {
+      const { credentials } = JSON.parse(read(file)) as { credentials?: Record<string, { authMode?: string }> };
+      for (const [vendor, credential] of Object.entries(credentials ?? {})) {
+        if (!isUnusedClaudeToken(vendor, credential?.authMode)) out.set(vendor as ConnectVendor, credential?.authMode);
       }
+    } catch {
+      // No file, or one that can not be read, adds nothing.
     }
-    return new Set(usable);
-  } catch {
-    return new Set();
   }
+  return out;
 }
 
 /**
@@ -247,7 +244,7 @@ export interface OnboardingWizardInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly workspaceRoot: string;
-  readonly currentModel: string;
+  readonly currentModel: string; /** The model somebody named for a provider, used before its default. */ readonly namedModel?: (backend: string) => string | undefined;
   readonly env?: NodeJS.ProcessEnv;
   /** Optional live model switch (best-effort); persistence to config is the real apply. */
   readonly switchModel?: (target: string) => void | Promise<void>;
@@ -407,7 +404,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
     : house ?? VENDOR_PROFILES[match as ConnectVendor];
   const profileLabel = profile.label;
   const profileKeyEnv = profile.apiKeyEnv;
-  const model = profile.defaultModel;
+  const named = input.namedModel?.(match), model = named ?? profile.defaultModel;
   // Checked before anything is saved or switched.
   const refusal = checkCurrentModelPolicy(input.env ?? process.env, model, match);
   if (!refusal.allowed) {
@@ -440,7 +437,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
     persistOnboardingProviderChoice({
       workspaceRoot,
       backend,
-      model: selectedModel,
+      model: selectedModel, modelNamed: named !== undefined,
       configured,
       ...(input.now !== undefined ? { now: input.now } : {})
     }));
@@ -648,3 +645,5 @@ export function createOnboardingSlashCommands<Ctx>(input: OnboardingWizardInput)
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { checkCurrentModelPolicy } from "./managed-settings.js";
+import path from "node:path";
+import { savedProfileHomeDir } from "../connect/store.js";

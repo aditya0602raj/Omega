@@ -704,7 +704,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2653-2657`, `packages/core/src/runtime.ts:4403-4498`, `packages/core/src/runtime.ts:5552-5568`, `packages/core/src/runtime.ts:6540-6592`.
+`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2653-2657`, `packages/core/src/runtime.ts:4404-4499`, `packages/core/src/runtime.ts:5553-5569`, `packages/core/src/runtime.ts:6541-6593`.
 
 </details>
 
@@ -712,7 +712,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4752-4757`, `packages/core/src/runtime.ts:9709-9711`.
+`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4753-4758`, `packages/core/src/runtime.ts:9710-9712`.
 
 </details>
 
@@ -1006,7 +1006,7 @@ In `verified` mode one `verifyCommand` checks the whole task at every node, so o
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4492-4510`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
+`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4495-4513`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
 
 </details>
 

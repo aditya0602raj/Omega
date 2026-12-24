@@ -340,7 +340,7 @@ function maskNotifyText(value: string): string {
       known = whole;
     }
   }
-  return redactApprovalTextWithCount(known).text;
+  return withoutLiveSecretValues(redactApprovalTextWithCount(known).text); // last: also the keys that the answer on the screen hides
 }
 
 function sanitizeNotifyText(value: string): string {
@@ -388,3 +388,4 @@ function sanitizeNotifyEvent(event: TuiNotifyEvent): TuiNotifyEvent {
 // Imported last (imports are hoisted) so the line numbers cited in docs above stay unchanged.
 import { maskKnownSecretValues } from "../environment-variable-name.js";
 import { regExpReplace, regExpTest } from "../own-fields.js";
+import { withoutLiveSecretValues } from "./tui/error-safety.js";

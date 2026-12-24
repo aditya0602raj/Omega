@@ -34,9 +34,9 @@
       "packages/cli/src/society/run-society.ts:475-485": [{ "text": "const treeOptions: RunSocietyTreeOptions = {", "sha": "3b4bc6712e47" }],
       "packages/cli/src/society/society-turn.ts:372-384": [{ "text": "const maxWallClockMs = input.maxWallClockMs ?? resolveSocietyTurnMaxWallClockMs() ?? DEFAULT_SOCIETY_WORKER_MAX_WALL_CLOCK_MS;", "sha": "c16511bf1a16" }],
       "packages/cli/src/society/society-turn.ts:82": [{ "text": "readonly maxWallClockMs?: number;", "sha": "1e021cc11137" }],
-      "packages/core/src/society-default-bidder.ts:163-222": [{ "text": "export function createModelBidderProvider(model: ModelProvider, roster: ModelBidderRoster): ModelProvider {", "sha": "75d6c59e56af" }],
-      "packages/core/src/society-default-bidder.ts:68-81": [{ "text": "export function scoreCapabilityFit(role: { name: string; description?: string }, candidate: { id: string; name: string; capabilities: string }): CapabilityScore {", "sha": "75b197965f4d" }],
-      "packages/core/src/society-emergence.ts:353-407": [{ "text": "const assignments: EmergenceRoleAssignment[] = [];", "sha": "21d0e15ebda9" }],
+      "packages/core/src/society-default-bidder.ts:163-226": [{ "text": "export function createModelBidderProvider(model: ModelProvider, roster: ModelBidderRoster): ModelProvider {", "sha": "ca1573a8936a" }],
+      "packages/core/src/society-default-bidder.ts:68-81": [{ "text": "export function scoreCapabilityFit(role: { name: string; description?: string }, candidate: { id: string; name: string; capabilities: string }): CapabilityScore {", "sha": "7b65f79c363c" }],
+      "packages/core/src/society-emergence.ts:357-412": [{ "text": "const assignments: EmergenceRoleAssignment[] = [];", "sha": "c3bd063e42ae" }],
       "packages/core/src/society-tree.ts:1157-1172": [{ "text": "function treeSpanLimit(options: RunSocietyTreeOptions): number {", "sha": "46f3a4ab2ee8" }],
       "packages/core/src/society-tree.ts:2484-2498": [{ "text": "// When neither is set: 30 minutes with a worker (a 60 s tree could never give one member its 180 s", "sha": "bff6d21b6abe" }],
       "packages/core/src/society-tree.ts:2499-2513": [{ "text": "const spanOfControl = treeSpanLimit(options);", "sha": "9aa0bfa31611" }]

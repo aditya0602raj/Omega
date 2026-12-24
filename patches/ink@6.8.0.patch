@@ -185,13 +185,23 @@ index daf29bdd536dfc7d4c4e4a1918d2eb955aa71dbc..97c7782b0aab459a4be8f9ded4ab960a
  StdoutContext.displayName = 'InternalStdoutContext';
  export default StdoutContext;
 diff --git a/build/cursor-helpers.js b/build/cursor-helpers.js
-index be493545f0a22d2972a36ad858d2e4bbc4c9326a..78c4f16d5ecb30a7d8e883de4d6eb66e486466c2 100644
+index be493545f0a22d2972a36ad858d2e4bbc4c9326a..58104ffb699e5641f58b93bdac1089fd574a75f1 100644
 --- a/build/cursor-helpers.js
 +++ b/build/cursor-helpers.js
-@@ -53,4 +53,11 @@ export const buildReturnToBottomPrefix = (cursorWasShown, previousLineCount, pre
+@@ -53,4 +53,21 @@ export const buildReturnToBottomPrefix = (cursorWasShown, previousLineCount, pre
      return (hideCursorEscape +
          buildReturnToBottom(previousLineCount, previousCursorPosition));
  };
++/**
++Omega patch: erases the last frame and leaves the cursor where the frame began. With the cursor in the input, the rows below it are not counted: a terminal that became narrower has wrapped them, so there are more than were written. The way up from the input is counted, at most the height of the frame, and all below it goes. The first row goes by itself: sent from the corner of the window, "erase down" makes tmux copy the window to its scrollback.
++*/
++export const buildEraseFrame = (previousLineCount, previousCursorPosition) => {
++    if (!previousCursorPosition) {
++        return ansiEscapes.eraseLines(previousLineCount);
++    }
++    const up = Math.min(previousCursorPosition.y, previousLineCount - 1);
++    return hideCursorEscape + (up > 0 ? ansiEscapes.cursorUp(up) : '') + ansiEscapes.cursorTo(1) + ansiEscapes.eraseDown + ansiEscapes.cursorTo(0) + ansiEscapes.eraseLine;
++};
 +/**
 +Omega patch: hands the terminal on to what writes next: the shell, an editor, the program's last words. The cursor goes from the input back to an empty line below the frame. A frame that fills the terminal has no such line, so it gets one. The "\r" ends the last sequence for a stream that holds back trailing letters.
 +*/
@@ -254,7 +264,7 @@ index 2324f29aa6b00acb66fb7f3a1364aac394d94898..952310c4f0de4699fadcbb69c5a652d4
  //# sourceMappingURL=index.js.map
 \ No newline at end of file
 diff --git a/build/ink.js b/build/ink.js
-index 30019a073d38ed05dca08f6221af187c429a536b..e9b33169274f188e3a4cd4cfd01dadb60d9252f1 100644
+index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8e639c1f1 100644
 --- a/build/ink.js
 +++ b/build/ink.js
 @@ -15,12 +15,17 @@ import reconciler from './reconciler.js';
@@ -314,7 +324,17 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e9b33169274f188e3a4cd4cfd01dadb6
          this.log = logUpdate.create(options.stdout, {
              incremental: options.incrementalRendering,
          });
-@@ -244,7 +251,7 @@ export default class Ink {
+@@ -210,6 +217,9 @@ export default class Ink {
+             this.lastOutputToRender = '';
+         }
+         this.calculateLayout();
++        // Omega patch: this frame comes before the app has drawn itself for the new size. It keeps the cursor in the
++        // input, so that another resize right after it finds the cursor where the app says it is.
++        this.log.setCursorPosition(this.cursorPosition);
+         this.onRender();
+         this.lastTerminalWidth = currentWidth;
+     };
+@@ -244,7 +254,7 @@ export default class Ink {
      };
      onRender = () => {
          this.hasPendingThrottledRender = false;
@@ -323,7 +343,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e9b33169274f188e3a4cd4cfd01dadb6
              return;
          }
          const startTime = performance.now();
-@@ -319,12 +326,26 @@ export default class Ink {
+@@ -319,12 +329,26 @@ export default class Ink {
          // Only apply when writing to a real TTY — piped output always gets trailing newlines.
          const isFullscreen = this.options.stdout.isTTY && outputHeight >= this.options.stdout.rows;
          const outputToRender = isFullscreen ? output : output + '\n';
@@ -351,7 +371,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e9b33169274f188e3a4cd4cfd01dadb6
              this.lastOutput = output;
              this.lastOutputToRender = outputToRender;
              this.lastOutputHeight = outputHeight;
-@@ -355,9 +376,85 @@ export default class Ink {
+@@ -355,9 +379,85 @@ export default class Ink {
          this.lastOutputToRender = outputToRender;
          this.lastOutputHeight = outputHeight;
      };
@@ -438,7 +458,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e9b33169274f188e3a4cd4cfd01dadb6
          if (this.options.concurrent) {
              // Concurrent mode: use updateContainer (async scheduling)
              reconciler.updateContainer(tree, this.container, null, noop);
-@@ -372,6 +469,15 @@ export default class Ink {
+@@ -372,6 +472,15 @@ export default class Ink {
          if (this.isUnmounted) {
              return;
          }
@@ -454,7 +474,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e9b33169274f188e3a4cd4cfd01dadb6
          if (this.options.debug) {
              this.options.stdout.write(data + this.fullStaticOutput + this.lastOutput);
              return;
-@@ -404,6 +510,16 @@ export default class Ink {
+@@ -404,6 +513,16 @@ export default class Ink {
              this.options.stderr.write(data);
              return;
          }
@@ -471,7 +491,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e9b33169274f188e3a4cd4cfd01dadb6
          const sync = shouldSynchronize(this.options.stdout);
          if (sync) {
              this.options.stdout.write(bsu);
-@@ -456,6 +572,7 @@ export default class Ink {
+@@ -456,6 +575,7 @@ export default class Ink {
          // that could re-enter exit() via synchronous write callbacks.
          this.isUnmounted = true;
          this.unsubscribeExit();
@@ -479,7 +499,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e9b33169274f188e3a4cd4cfd01dadb6
          if (typeof this.restoreConsole === 'function') {
              this.restoreConsole();
          }
-@@ -544,6 +661,9 @@ export default class Ink {
+@@ -544,6 +664,9 @@ export default class Ink {
      }
      clear() {
          if (!isInCi && !this.options.debug) {
@@ -490,14 +510,14 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e9b33169274f188e3a4cd4cfd01dadb6
              // Sync lastOutput so that unmount's final onRender
              // sees it as unchanged and log-update skips it
 diff --git a/build/log-update.js b/build/log-update.js
-index 73e297d0185fa4861c33eaa11761d1418588f0c9..166134411b0a1c1f215c1a54a1a9c97572e9d2be 100644
+index 73e297d0185fa4861c33eaa11761d1418588f0c9..80a65f06004d8e0db6faf89cb5cc087ed989663e 100644
 --- a/build/log-update.js
 +++ b/build/log-update.js
 @@ -1,6 +1,6 @@
  import ansiEscapes from 'ansi-escapes';
  import cliCursor from 'cli-cursor';
 -import { cursorPositionChanged, buildCursorSuffix, buildCursorOnlySequence, buildReturnToBottomPrefix, hideCursorEscape, } from './cursor-helpers.js';
-+import { cursorPositionChanged, buildCursorSuffix, buildCursorOnlySequence, buildReturnToBottomPrefix, buildRelease, hideCursorEscape, } from './cursor-helpers.js';
++import { cursorPositionChanged, buildCursorSuffix, buildCursorOnlySequence, buildReturnToBottomPrefix, buildEraseFrame, buildRelease, hideCursorEscape, } from './cursor-helpers.js';
  // Count visible lines in a string, ignoring the trailing empty element
  // that `split('\n')` produces when the string ends with '\n'.
  const visibleLineCount = (lines, str) => str.endsWith('\n') ? lines.length - 1 : lines.length;
@@ -511,7 +531,28 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..166134411b0a1c1f215c1a54a1a9c975
          const cursorSuffix = buildCursorSuffix(visibleCount, activeCursor);
          if (str === previousOutput && cursorChanged) {
              stream.write(buildCursorOnlySequence({
-@@ -63,15 +64,22 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+@@ -44,11 +45,7 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+         }
+         else {
+             previousOutput = str;
+-            const returnPrefix = buildReturnToBottomPrefix(cursorWasShown, previousLineCount, previousCursorPosition);
+-            stream.write(returnPrefix +
+-                ansiEscapes.eraseLines(previousLineCount) +
+-                str +
+-                cursorSuffix);
++            stream.write(buildEraseFrame(previousLineCount, previousCursorPosition) + str + cursorSuffix);
+             previousLineCount = lines.length;
+         }
+         previousCursorPosition = activeCursor ? { ...activeCursor } : undefined;
+@@ -56,22 +53,28 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+         return true;
+     };
+     render.clear = () => {
+-        const prefix = buildReturnToBottomPrefix(cursorWasShown, previousLineCount, previousCursorPosition);
+-        stream.write(prefix + ansiEscapes.eraseLines(previousLineCount));
++        stream.write(buildEraseFrame(previousLineCount, previousCursorPosition));
+         previousOutput = '';
+         previousLineCount = 0;
          previousCursorPosition = undefined;
          cursorWasShown = false;
      };
@@ -535,7 +576,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..166134411b0a1c1f215c1a54a1a9c975
      };
      render.sync = (str) => {
          const activeCursor = cursorDirty ? cursorPosition : undefined;
-@@ -83,7 +91,7 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+@@ -83,7 +86,7 @@ const createStandard = (stream, { showCursor = false } = {}) => {
              stream.write(hideCursorEscape);
          }
          if (activeCursor) {
@@ -544,7 +585,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..166134411b0a1c1f215c1a54a1a9c975
          }
          previousCursorPosition = activeCursor ? { ...activeCursor } : undefined;
          cursorWasShown = activeCursor !== undefined;
-@@ -198,15 +206,22 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+@@ -198,15 +201,22 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
          previousCursorPosition = undefined;
          cursorWasShown = false;
      };
@@ -568,7 +609,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..166134411b0a1c1f215c1a54a1a9c975
      };
      render.sync = (str) => {
          const activeCursor = cursorDirty ? cursorPosition : undefined;
-@@ -218,7 +233,7 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+@@ -218,7 +228,7 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
              stream.write(hideCursorEscape);
          }
          if (activeCursor) {

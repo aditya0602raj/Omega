@@ -100,15 +100,6 @@ export function lineModeTrustCardAsks(io: ChatCommandIo, input: { readonly json:
   return io.stdin === undefined && io.isTty !== false && process.stdin.isTTY === true && process.stdout.isTTY === true;
 }
 
-/**
- * A CI run (`CI` set to anything but empty, `0` or `false`) is not asked the trust question, terminal or not: it is a
- * headless run, so the directory stays undecided (reduced) unless `--trust-directory trusted` answered in advance.
- */
-export function ciEnvironment(env: NodeJS.ProcessEnv): boolean {
-  const value = env["CI"];
-  return value !== undefined && value !== "" && value !== "0" && value.toLowerCase() !== "false";
-}
-
 /** How long the terminal must stay quiet before a question is shown, and the longest wait for that. */
 const QUIET_INPUT_MS = 60;
 const QUIET_INPUT_LIMIT_MS = 1_000;
@@ -189,3 +180,7 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
   });
 }
 import { terminalColumns, wrapOutside } from "../consent-text.js";
+import { ciEnvironment } from "../cli-headless-exit.js";
+
+// Beside the other headless check, so a command that asks only this does not load the trust question.
+export { ciEnvironment };

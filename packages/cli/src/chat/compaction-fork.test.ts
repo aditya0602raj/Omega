@@ -420,6 +420,23 @@ describe("compaction cache fork: replies and routes", () => {
     expect(response?.usage).toEqual(CACHED);
   });
 
+  it.each([
+    ["its own field", { truncation: { kind: "max_tokens", providerReason: "max_tokens" } }],
+    ["a stream's stop reason", { raw: { stopReason: "max_tokens" } }],
+    ["a stream's finish reasons", { raw: { finishReasons: ["length"] } }],
+    ["a whole chat completion", { raw: { choices: [{ finish_reason: "length" }] } }],
+    ["a Responses reply", { raw: { incomplete_details: { reason: "max_output_tokens" } } }],
+  ] satisfies [string, Partial<ModelResponse>][])(
+    "does not take a summary that was cut short, reported in %s",
+    async (_label, cut) => {
+      const cutReply = await primed(CACHED, { content: SUMMARY, usage: CACHED, ...cut });
+      expect((await compactionCacheFork(cutReply.input)).kind).toBe("unusable");
+      const whole = { raw: { stopReason: "end_turn", finishReasons: ["stop"] } };
+      const wholeReply = await primed(CACHED, { content: SUMMARY, usage: CACHED, ...whole });
+      expect((await compactionCacheFork(wholeReply.input)).kind).toBe("summary");
+    },
+  );
+
   it("skips the fork on a route that reported no cache use, or when turned off", async () => {
     const uncached = await primed(UNCACHED, { content: SUMMARY, usage: UNCACHED });
     expect(planCompactionFork(uncached.input)).toEqual({ skipped: "no-cache-use" });

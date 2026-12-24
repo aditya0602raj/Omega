@@ -4372,6 +4372,7 @@ export class OmegaRuntime {
               verifier: runAdversarialVerify.verifier
             };
       let finalResponse: ModelResponse | undefined;
+      let toolChoiceNotMet: JsonValue | undefined;
       // Follow the canonical answer when produced, before awaited traces, checkpoints and memory writes.
       // Terminal exits that retain its content (halt/handoff/decline) retain its production time too.
       let finalResponseProducedAtMs: number | undefined = runStartedAtMs;
@@ -6144,7 +6145,7 @@ export class OmegaRuntime {
             });
           streamCollected = true;
           if (verifierDraftForTurn !== undefined) verifierDraftForTurn.snapshot(response); foldReportedUsage(response.usage);
-          contextOverflowGuard.observeUsage(response.usage?.inputTokens);
+          contextOverflowGuard.observeUsage(requestInputTokens(response)); toolChoiceNotMet ??= ownField(response.metadata ?? {}, "toolChoiceNotMet");
           lastTurnOutputTokens = (response.usage?.outputTokens ?? 0) + (response.usage?.reasoningTokens ?? 0);
           lastTurnReasoningTokens = response.usage?.reasoningTokens;
           // Usage is internal; the response hook can publish content or tool arguments externally.
@@ -9154,8 +9155,8 @@ export class OmegaRuntime {
           return (
             !toolCallConcurrencySafe(tool, call) || // the tool's own isConcurrencySafe answer for these arguments, else readOnly: true
             isOrUndetermined(toolAnnotation(tool, "repeatPolicy"), "reuse-until-mutation") ||
-            isOrUndetermined(toolMetadataField(tool, OMEGA_TOOL_EXECUTION_ORDER_METADATA_KEY),
-              OMEGA_TOOL_EXECUTION_ORDER_SERIAL) ||
+            [OMEGA_TOOL_EXECUTION_ORDER_SERIAL, TOOL_EXECUTION_ORDER_IN_TURN].some((order) =>
+              isOrUndetermined(toolMetadataField(tool, OMEGA_TOOL_EXECUTION_ORDER_METADATA_KEY), order)) ||
             toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) !== undefined ||
             (this.screenUntrustedToolResults && runInjectionEscalationOrdersSerially(tool)) || // a read-only call a flagged result would escalate by its declared risk, flags or URL-fetcher identity is serial, tainted or not, so it is checked after every earlier call of its turn
             approvalRequiredOnce(this.approvalRequired, tool, call) !== undefined // last, so it is read only for a call that would otherwise fan out; the call's approval check reuses this answer
@@ -10322,6 +10323,8 @@ export class OmegaRuntime {
           ...(selectorUsageUnknown > 0 ? { memorySelectionUsage: { unknownCalls: selectorUsageUnknown } } : {}), ...memorySelectionSkippedMetadata(memorySelectionSkipped),
           ...(selectorCalls > 0 ? { usageItems: { selector: { calls: selectorCalls, ...selectorUsage } } } : {}),
           ...(outputTruncation !== undefined ? { outputTruncated: true, outputTruncation } : {}),
+          // The run asked for a tool that the model can not be made to call, and the reply called none.
+          ...(toolChoiceNotMet !== undefined ? { toolChoiceNotMet } : {}),
           // The agent's version and prompt version (agentPromptIdentity): a run traces back to its prompt.
           ...agentPromptIdentity(agent),
           contextPack: summarizeContextPack(initial.contextPack),
@@ -11776,21 +11779,18 @@ function warnMcpCallDeniedWithoutApprover(context: RuntimeContext, server: strin
   process.emitWarning(`Remote MCP call ${server}/${tool} was denied: no approveTool is configured.`, { code: "OMEGA_MCP_CALL_DENIED" });
 }
 
-/**
- * A copy of the request (every own property, the same prototype) whose `mcpApprover` is the runtime's own, or that has
- * none when `approver` is `undefined`. A field of that name the request already holds is replaced or removed, not forwarded.
- */
-function withMcpApprover(request: ModelRequest, approver: NonNullable<ModelRequest["mcpApprover"]> | undefined): ModelRequest {
-  if (approver === undefined && !Object.hasOwn(request, "mcpApprover")) return request;
-  // Null-prototype descriptors: a polluted Object.prototype.get/set/value/writable cannot reshape or throw on the copy.
-  const descriptors: PropertyDescriptorMap = modelRequestOwnDescriptors(request);
-  delete descriptors.mcpApprover;
-  // Not enumerable: the request still clones, compares and serializes as the caller built it; internal copies carry it.
-  if (approver !== undefined) {
-    descriptors.mcpApprover = { __proto__: null, value: approver, enumerable: false, configurable: true, writable: false } as PropertyDescriptor;
-  }
-  // The provider secret-mask snapshot is keyed on the request object, so the copy carries it.
-  return carryProviderRequestMask(request, Object.create(Object.getPrototypeOf(request) as object | null, descriptors) as ModelRequest);
+function memoryRecordTraceData(record: MemoryRecord): JsonObject {
+  return {
+    memoryId: record.id,
+    scope: record.scope,
+    kind: record.kind ?? "",
+    tags: [...record.tags],
+    importance: record.importance,
+    ...(ownField(record, "ownerId") !== undefined ? { ownerId: ownField(record, "ownerId")! } : {}), // own ids only (P-POLL PP-48)
+    ...(ownField(record, "workspaceId") !== undefined ? { workspaceId: ownField(record, "workspaceId")! } : {}),
+    ...(ownField(record, "agentId") !== undefined ? { agentId: ownField(record, "agentId")! } : {}),
+    ...(ownField(record, "sessionId") !== undefined ? { sessionId: ownField(record, "sessionId")! } : {})
+  };
 }
 
 function toolApprovalReason(
@@ -11828,6 +11828,23 @@ function toolApprovalReason(
   return undefined;
 }
 
+/**
+ * A copy of the request (every own property, the same prototype) whose `mcpApprover` is the runtime's own, or that has
+ * none when `approver` is `undefined`. A field of that name the request already holds is replaced or removed, not forwarded.
+ */
+function withMcpApprover(request: ModelRequest, approver: NonNullable<ModelRequest["mcpApprover"]> | undefined): ModelRequest {
+  if (approver === undefined && !Object.hasOwn(request, "mcpApprover")) return request;
+  // Null-prototype descriptors: a polluted Object.prototype.get/set/value/writable cannot reshape or throw on the copy.
+  const descriptors: PropertyDescriptorMap = modelRequestOwnDescriptors(request);
+  delete descriptors.mcpApprover;
+  // Not enumerable: the request still clones, compares and serializes as the caller built it; internal copies carry it.
+  if (approver !== undefined) {
+    descriptors.mcpApprover = { __proto__: null, value: approver, enumerable: false, configurable: true, writable: false } as PropertyDescriptor;
+  }
+  // The provider secret-mask snapshot is keyed on the request object, so the copy carries it.
+  return carryProviderRequestMask(request, Object.create(Object.getPrototypeOf(request) as object | null, descriptors) as ModelRequest);
+}
+
 function isRiskAtLeast(risk: ToolRiskLevel | undefined, threshold: ToolRiskLevel): boolean {
   if (!risk) {
     return false;
@@ -11857,20 +11874,6 @@ function approvalRequestToJson(request: ToolApprovalRequest) {
     reason: request.reason,
     ...(ownField(request, "risk") !== undefined ? { risk: ownField(request, "risk")! } : {}),
     ...(ownField(request, "annotations") !== undefined ? { annotations: cachedAnnotationsToJson(ownField(request, "annotations")!) } : {})
-  };
-}
-
-function memoryRecordTraceData(record: MemoryRecord): JsonObject {
-  return {
-    memoryId: record.id,
-    scope: record.scope,
-    kind: record.kind ?? "",
-    tags: [...record.tags],
-    importance: record.importance,
-    ...(ownField(record, "ownerId") !== undefined ? { ownerId: ownField(record, "ownerId")! } : {}), // own ids only (P-POLL PP-48)
-    ...(ownField(record, "workspaceId") !== undefined ? { workspaceId: ownField(record, "workspaceId")! } : {}),
-    ...(ownField(record, "agentId") !== undefined ? { agentId: ownField(record, "agentId")! } : {}),
-    ...(ownField(record, "sessionId") !== undefined ? { sessionId: ownField(record, "sessionId")! } : {})
   };
 }
 
@@ -12328,7 +12331,7 @@ export type { OmegaRunModelSettings } from "./run-model-settings.js";
 // a Proxy answers, never an Object.prototype's (this realm's or a vm context's). When a Proxy could answer a field from an
 // Object.prototype, the field is undetermined and each decision takes its restrictive value. At the end so that no line
 // above it moves.
-import { handedOn, heldMetadataField, isOrUndetermined, mediaWindowAnnotations, metadataField, resultMediaRequiredBy, syscallAnnotations, toolAnnotation, toolAnnotationsRead, toolMetadataField } from "./tool-annotation-reads.js";
+import { TOOL_EXECUTION_ORDER_IN_TURN, handedOn, heldMetadataField, isOrUndetermined, mediaWindowAnnotations, metadataField, resultMediaRequiredBy, syscallAnnotations, toolAnnotation, toolAnnotationsRead, toolMetadataField } from "./tool-annotation-reads.js";
 
 // A tool-call turn the provider declined or stopped at its output limit runs none of its calls. Imported
 // last (imports are hoisted) so the lines above keep the numbers the docs cite.
@@ -13677,6 +13680,7 @@ function adversarialVerifyPriorHistoryToolCalls(
 }
 import { middlewareModelCallRoom } from "./model-call-room.js";
 import { middlewareToolCallRoomsFit } from "./tool-call-room.js";
+import { requestInputTokens } from "./anthropic-schema-failure.js";
 import type { OmegaPreActionAuthorizationInput } from "./pre-action-authorization.js";
 
 /** Opt-in run option: keep string tool results raw instead of double-JSON-encoding them. */

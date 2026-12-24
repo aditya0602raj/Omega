@@ -97,3 +97,20 @@ export function ownMemoryKeysCanBeNoted(env: NodeJS.ProcessEnv): boolean {
     return false; // also for a home whose folder this user may not look into
   }
 }
+
+/**
+ * Whether the folder a chat's memory is kept in is no folder, or one this user may not look into: there is no memory then, and none can be made. For a
+ * project's own memory it is the project folder, so anything wrong with `.omega/` in a good one is no such case; for another file, the folder that holds
+ * it. Neither is a folder that is not there yet.
+ */
+export function projectCannotBeOpened(filePath: string): boolean {
+  const holder = path.dirname(path.resolve(filePath));
+  try {
+    const folder = path.basename(holder) === ".omega" ? path.dirname(holder) : holder;
+    if (!statSync(folder).isDirectory()) return true;
+    accessSync(folder, constants.X_OK);
+    return false;
+  } catch (error) {
+    return ["ENOTDIR", "EACCES", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "");
+  }
+}

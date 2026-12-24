@@ -50,7 +50,8 @@ const cli = (file: string) => `packages/cli/src/${file}`;
 
 /** Every source that resolves the Omega home or a per-user directory, and what it writes there. Reviewed against the code. */
 export const WRITERS: Readonly<Record<string, Writer>> = {
-  [cli("connect/store.ts")]: { writes: ["connect.json", "connect.lock", "profiles"] },
+  // Reads profiles.json for the name of the saved profile; chat/profiles.ts writes it.
+  [cli("connect/store.ts")]: { writes: ["connect.json", "connect.lock", "profiles"], other: ["profiles.json"] },
   [cli("account/session-store.ts")]: { writes: ["account.json"] },
   [cli("providers/provider-store.ts")]: { writes: ["providers.json", "providers.lock"] },
   [cli("chat/custom-providers/path.ts")]: { writes: ["providers.json"] },
@@ -72,6 +73,10 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json", "oauth_creds.json", "apps.json"] },
   // Checks only whether another tool's login file exists; it never opens one and writes nothing.
   [cli("chat/reusable-login.ts")]: { writes: [], other: ["auth.json", "apps.json"] },
+  // Says which home a key is read from, saved in and deleted from; it only reads the two files there.
+  [cli("chat/key-homes.ts")]: { writes: [], other: ["connect.json", "providers.json"] },
+  // Opens the stores in those homes; connect/store.ts and providers/provider-store.ts write the files.
+  [cli("chat/key-stores.ts")]: { writes: [] },
   // Reads providers.json to list the added providers; providers/provider-store.ts writes it.
   [cli("connect/providers.ts")]: { writes: [], other: ["providers.json"] },
   [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
@@ -81,7 +86,10 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   // LaunchServices is read only; studio-open.html is written in the project, not the home.
   [cli("dev/dev-open.ts")]: { writes: [], other: ["com.apple.launchservices.secure.plist"] },
   // The fast answers of `omega auth status` and others: it reads which sign-ins and settings are there and writes nothing.
-  [cli("startup-fast-path.ts")]: { writes: [], other: ["connect.json", "providers.json", "auth.json", "apps.json"] },
+  [cli("startup-fast-path.ts")]: {
+    writes: [],
+    other: ["connect.json", "providers.json", "profiles.json", "auth.json", "apps.json"]
+  },
   [cli("update/release-source.ts")]: { writes: [], other: ["config.json"] },
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
   [cli("update/auto-update.ts")]: { writes: ["auto-update.lock", "owner.json"] },

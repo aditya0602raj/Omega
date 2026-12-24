@@ -43,8 +43,8 @@ describe("checkNodeVersion (floor 22.18.0, matching the installer)", () => {
 describe("checkWindowsPrerequisites", () => {
   const bash = { executable: "bash" };
   const noBash = { error: "bash was not found", fixHint: "install Git for Windows" };
-  it("is not applicable away from Windows", () => {
-    expect(checkWindowsPrerequisites("linux", () => false, noBash).status).toBe("ok");
+  it("has no row away from Windows", () => {
+    for (const platform of ["linux", "darwin", undefined] as const) expect(checkWindowsPrerequisites(platform, () => false, noBash)).toBeUndefined();
   });
   it("passes when git is on PATH and chat finds a bash, on PATH or not", () => {
     const row = checkWindowsPrerequisites("win32", (command) => command === "git", bash);
@@ -57,8 +57,8 @@ describe("checkWindowsPrerequisites", () => {
   it("warns when git, or both, are missing", () => {
     expect(checkWindowsPrerequisites("win32", () => false, bash)).toMatchObject({ status: "warn", measured: "Git is not on PATH" });
     const none = checkWindowsPrerequisites("win32", () => false, noBash);
-    expect(none.status).toBe("warn");
-    expect(none.measured).toContain("Git is not on PATH either");
+    expect(none?.status).toBe("warn");
+    expect(none?.measured).toContain("Git is not on PATH either");
   });
   it("reports the shell that OMEGA_SHELL names instead of bash", () => {
     const executable = "D:\\tools\\bash.exe";
@@ -254,7 +254,10 @@ describe("runDoctorChecks (the registry)", () => {
     now: 0
   };
   it("emits exactly DOCTOR_CHECK_IDS, in order — the contract both doctors share", () => {
-    expect(runDoctorChecks(ctx).map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS]);
+    expect(runDoctorChecks({ ...ctx, platform: "win32" }).map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS]);
+    for (const platform of ["linux", "darwin"] as const) {
+      expect(runDoctorChecks({ ...ctx, platform }).map((r) => r.id)).toEqual(DOCTOR_CHECK_IDS.filter((id) => id !== "windows-prerequisites"));
+    }
   });
   it("every result belongs to a known group, ordered core→model→mcp→project", () => {
     const groups = runDoctorChecks(ctx).map((r) => r.group);

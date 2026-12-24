@@ -152,7 +152,7 @@ import {
 } from "./keymap.js";
 import type { TuiSlashCommandInfo } from "./slash.js";
 import type { TuiManagedControlAction } from "./types.js";
-import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
+import { allSlashCommandEntries, unlistedSlashTokens, withOwnSlashCommands } from "./slash.js"; import { ownSlashCommands, setOwnSlashCommands } from "./slash-newer-commands.js"; import { readOwnSlashCommands } from "../own-slash-commands.js";
 import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from "./state.js";
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
 import { formatBackgroundExitNotice } from "../background-tasks.js";
@@ -694,6 +694,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [termRows, setTermRows] = useState(() => rowsProp ?? stdout?.rows ?? 24);
   const prevLiveColsRef = useRef(columns ?? stdout?.columns ?? 80);
   const firstRunCardActiveRef = useRef(false);
+  const cursorInInputRef = useRef(false);
   useEffect(() => {
     if ((columns !== undefined && rowsProp !== undefined) || stdout === undefined) return; // fixed size (tests) → no live tracking
     const onPreResize = (): void => {
@@ -703,8 +704,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // When the terminal narrows in scrollback mode, the 3 full-width composer border/body lines wrap into
       // extra physical rows that Ink's `log.clear()` (using pre-reflow lineCount) cannot reach, leaving ghost
       // composer fragments behind. Erase only those extra reflow rows before Ink runs `log.clear()`, never
-      // emitting ESC[3J so scrollback stays completely intact.
-      if (!fullscreen && stdout.isTTY && nextCols > 0 && prevCols > nextCols) {
+      // emitting ESC[3J so scrollback stays completely intact. They are counted from the line below the frame. With
+      // the cursor in the input, Ink clears all that wrapped below it, and going up from there would erase the answer
+      // above.
+      if (!fullscreen && stdout.isTTY && !cursorInInputRef.current && nextCols > 0 && prevCols > nextCols) {
         const activeRows = firstRunCardActiveRef.current ? 20 : 3;
         const extraRows = Math.min(
           (Math.ceil(prevCols / nextCols) - 1) * activeRows,
@@ -1031,7 +1034,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         readonly currentGateway: StoredGatewayAuth | undefined;
         readonly vendorsToRemove: readonly string[];
         readonly summaryLabels: readonly string[];
-        readonly requestedAll: boolean;
+        readonly requestedAll: boolean; readonly homes: readonly string[];
       }
     | undefined
   >(undefined);
@@ -1127,7 +1130,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const foundLoginRows = useFoundLoginRows({ found: foundLogins.now, controller, env, say: (text) => dispatch({ type: "system", text }), onStarted: () => { setOnboardingNotice(undefined); dispatch({ type: "onboarding", show: false }); }, onFailed: openLoginMenuUnasked }); // the start screen's rows for these logins
   // Phase MCP 3b — when set, the masked secret overlay is open for this env var.
   const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined);
-  const [chatSecretOverlay, setChatSecretOverlay] = useState(false);
+  const [chatSecretOverlay, setChatSecretOverlay] = useState(false); const [chatKeyHomes] = useState(() => keyHomes(env ?? process.env)); /* the profile of the start, as in the controller */ const withKeyHome = (what: "deletes" | "deleted", from: readonly string[], removed: readonly string[] = []): string => { const notes = [keyHomeNote(what, chatKeyHomes, from), keyLeftNote(removed, chatKeyHomes, from)].filter((note) => note !== undefined); return notes.map((note) => ` ${note}`).join(""); }; const sayKeyHome = (what: "start" | "stores" | "stored"): void => { const text = keyHomeNote(what, chatKeyHomes); if (text !== undefined) dispatch({ type: "system", text }); }; useEffect(() => { if (fullscreen) sayKeyHome("start"); }, []); // an ignored OMEGA_PROFILE name (key-homes.ts)
   // W4-02 — the open live-preview configurator (`/theme`, `/skin`, or the busy-spinner picker), or
   // undefined when none is open. Set by `openConfigurator` (snapshots the current appearance for the
   // Esc-restore), cleared on commit/cancel.
@@ -1699,7 +1702,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
 
   const openResourceManager = (): void => {
-    const schedules = (controller.listScheduledTasks?.() ?? [])
+    const schedules = schedulesForPanel(controller)
       .filter((task) => task.status === "pending" || task.status === "recurring" || task.status === "monitoring" || task.status === "waiting")
       .map((task) => ({ id: task.id, label: task.id, detail: describeScheduledTask(task), status: task.status }));
     const forged = controller.listForgedSkills?.() ?? [];
@@ -1837,6 +1840,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     dispatch({ type: "system", text: `${tab} · ${item.label}${item.detail !== undefined ? ` — ${item.detail}` : ""}` });
   };
 
+  // The session puts what it has loaded in this place when it has started, which can be after the trust question.
+  // Until then a line typed early goes to the right command.
+  useState(() => setOwnSlashCommands(remoteIdentity === undefined && workspaceRoot !== undefined ? readOwnSlashCommands(workspaceRoot, env ?? process.env) : undefined));
+  const toldRefused = useRef(new Set<string>());
+
   // Load native/backend commands plus trusted project commands. Project metadata is re-read so edits and
   // trust decisions are reflected in both the composer picker and Ctrl-P without restarting the chat.
   useEffect(() => {
@@ -1847,10 +1855,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const projectEntries = remoteIdentity === undefined
         ? projectSlashCommandEntries(workspaceRoot, env ?? process.env, new Set(baseEntries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])])))
         : [];
-      const projectSignature = JSON.stringify(projectEntries.map((entry) => [entry.name, entry.summary, entry.usage]));
+      const { read, refused } = ownSlashCommands();
+      const own = read();
+      for (const text of refused) if (!toldRefused.current.has(text)) { toldRefused.current.add(text); dispatch({ type: "system", text }); }
+      const projectSignature = JSON.stringify([...projectEntries.map((entry) => [entry.name, entry.summary, entry.usage]), ...own.map((entry) => [entry.name, entry.summary])]);
       if (projectSignature === lastProjectSignature) return;
       lastProjectSignature = projectSignature;
-      const entries = [...baseEntries, ...projectEntries];
+      const entries = [...withOwnSlashCommands(baseEntries, own), ...projectEntries];
       const names = entries.map((entry) => entry.name).sort();
       setCommandNames(remoteIdentity === undefined
         ? names
@@ -2239,7 +2250,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const runningBackgroundTasks = (controller.listProcesses?.() ?? [])
       .filter((process) => process.kind === "background-task" && process.status === "running")
       .map((process) => ({ id: process.id, target: "background", task: process.label, status: "running" as const }));
-    const backgroundExitNotice = formatBackgroundExitNotice(runningBackgroundTasks, false);
+    const backgroundExitNotice = formatBackgroundExitNotice(runningBackgroundTasks, false, false); // its lanes are cancelled at the end
     if (backgroundExitNotice.length > 0) {
       parts.push(backgroundExitNotice);
     }
@@ -3388,7 +3399,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       readonly dropGateway: boolean;
       readonly currentGateway: StoredGatewayAuth | undefined;
       readonly vendorsToRemove: readonly string[];
-      readonly requestedAll: boolean;
+      readonly requestedAll: boolean; readonly homes: readonly string[];
     }): void => {
       void (async () => {
         const removedNotes: string[] = [];
@@ -3398,22 +3409,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const authPath = resolveGatewayAuthPath(env);
 
         const [
-          { OmegaConnectStore, connectHomeDir, isUnusedClaudeToken, scrubConnectStoreBackup },
-          { OmegaProviderStore },
+          { connectHomeDir, isUnusedClaudeToken, scrubConnectStoreBackup },
+          { keyStores },
           { repairDefaultUserChatBackendOnLogout, repairProjectChatBackendOnLogout },
           { CONNECT_VENDORS, DEFAULT_MODELS },
           { scrubConnectBackups }
         ] = await Promise.all([
           import("../../connect/store.js"),
-          import("../../providers/provider-store.js"),
+          import("../key-stores.js"),
           import("../config.js"),
           import("../../connect/backend.js"),
           import("../../user-data-migration.js")
         ]);
-        const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
-        const providerStore = env?.["OMEGA_PROVIDERS_FILE"]?.trim()
-          ? new OmegaProviderStore({ env })
-          : new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
+        // The keys are in the homes that the chat reads (key-homes.ts), the default backend is in the config of the base home.
+        const stores = keyStores(plan.homes, env ?? process.env);
+        const configHome = connectHomeDir(env);
+
 
         if (plan.dropGateway && plan.currentGateway !== undefined) {
           const revokedRemote = await loadGatewayClient()
@@ -3434,7 +3445,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setGatewayAuth(undefined);
             setCreditsOverlay(undefined);
             setInsufficientCredits(undefined);
-            repairDefaultUserChatBackendOnLogout(connectStore.dir, "gateway", undefined);
+            repairDefaultUserChatBackendOnLogout(configHome, "gateway", undefined);
             if (workspaceRoot !== undefined) {
               repairProjectChatBackendOnLogout(workspaceRoot, "gateway");
             }
@@ -3449,7 +3460,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Remove stored provider API key / OAuth credentials from connect.json, providers.json, and auth.json
         // and clear any stale user/project default backend pointing at a removed provider.
         const shouldInspectProviderStores = plan.requestedAll || plan.vendorsToRemove.length > 0;
-        if (shouldInspectProviderStores) {
+        for (const { connectStore, providerStore } of shouldInspectProviderStores ? stores : []) {
           let loadedCredentials: Record<string, unknown> | undefined;
           try {
             const loaded = await connectStore.load();
@@ -3525,7 +3536,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   storeErrors.push(formatLogoutStoreError("update", "auth store backup", `${authPath}.bak`, error));
                 }
               }
-              if (scrubConnectBackups(connectHomeDir(env), lowerVendor) > 0 && !removedAny) {
+              if (scrubConnectBackups(connectStore.dir, lowerVendor) > 0 && !removedAny) {
                 removedNotes.push(`${vendorKey} upgrade backup`);
                 removedVendors.push(lowerVendor);
               }
@@ -3556,15 +3567,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   }
                 }
               }
-              repairDefaultUserChatBackendOnLogout(
-                connectStore.dir,
+              const keyLeft = connectStore.dir !== configHome && keyHomeOf(lowerVendor, chatKeyHomes) === configHome; /* the base home still has a key for its default */ if (!keyLeft) repairDefaultUserChatBackendOnLogout(
+                configHome,
                 lowerVendor,
-                fallbackVendor !== undefined ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
+                fallbackVendor !== undefined && chatKeyHomes.own === configHome /* a key of only one profile is no default for all */ ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
               );
-              if (workspaceRoot !== undefined) {
+              if (!keyLeft && workspaceRoot !== undefined) {
                 repairProjectChatBackendOnLogout(workspaceRoot, lowerVendor);
               }
-              removedNotes.push(`${vendorKey} credential`);
+              if (!removedVendors.includes(lowerVendor)) removedNotes.push(`${vendorKey} credential`);
               removedVendors.push(lowerVendor);
             }
           }
@@ -3585,7 +3596,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             } catch (error) {
               storeErrors.push(formatLogoutStoreError("update", "auth store backup", `${authPath}.bak`, error));
             }
-            if (scrubConnectBackups(connectHomeDir(env)) > 0 && removedNotes.length === 0) {
+            if (scrubConnectBackups(connectStore.dir) > 0 && removedNotes.length === 0) {
               removedNotes.push("upgrade backup credentials");
             }
           }
@@ -3603,13 +3614,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               .invalidateCredentials?.(plan.requestedAll ? ["all", ...removedVendors] : removedVendors)
               .catch(() => undefined)
           : undefined;
-        const sessionSuffix = invalidation?.invalidatedActive && invalidation.note !== undefined ? ` ${invalidation.note}` : "";
+        const sessionSuffix = invalidation?.note !== undefined ? ` ${invalidation.note}` : "";
         const remoteWarningSuffix = gatewayRemoteWarning
           ? " Warning: local gateway credential removed, but remote session revocation failed; the session may still be active on the server."
           : "";
         if (storeErrors.length > 0) {
           const header = removedNotes.length > 0
-            ? `⚠ Partial sign-out — removed ${removedNotes.join(" and ")} from disk, but some credential stores could not be read or updated.${sessionSuffix}${remoteWarningSuffix}`
+            ? `⚠ Partial sign-out — removed ${removedNotes.join(" and ")} from disk, but some credential stores could not be read or updated.${withKeyHome("deleted", plan.homes, removedVendors)}${sessionSuffix}${remoteWarningSuffix}`
             : "⚠ Sign-out could not complete — some credential stores could not be read or updated.";
           dispatch({
             type: "system",
@@ -3619,7 +3630,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         dispatch({
           type: "system",
-          text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.${sessionSuffix}${remoteWarningSuffix}`
+          text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.${withKeyHome("deleted", plan.homes, removedVendors)}${sessionSuffix}${remoteWarningSuffix}`
         });
       })();
     },
@@ -3678,8 +3689,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const killSelectedProcess = (proc: RunningProcess | undefined): void => {
     if (proc === undefined) { return; }
     if (proc.kind === "scheduled" && controller.cancelScheduledTask !== undefined) {
-      controller.cancelScheduledTask(proc.id);
-      dispatch({ type: "system", text: `cancelled scheduled ${proc.id}.` });
+      sayWhatFailed((text) => dispatch({ type: "system", text }), () => { controller.cancelScheduledTask?.(proc.id);
+      dispatch({ type: "system", text: `cancelled scheduled ${proc.id}.` }); });
     } else if (proc.kind === "background-task" && controller.cancelBackgroundTask !== undefined) {
       controller.cancelBackgroundTask(proc.id);
       dispatch({ type: "system", text: `cancelled background task ${proc.id}.` });
@@ -4845,7 +4856,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       login: (requested) => { if (isLoginCancelRequest(requested)) { dispatch({ type: "localEcho", text: line }); if (!pendingLogin.cancel()) dispatch({ type: "system", text: NO_PENDING_LOGIN_LINE }); return; }
         const trimmedLine = line.trim().toLowerCase();
         if (trimmedLine === "/auth" || trimmedLine.startsWith("/auth ") || (requested !== undefined && requested.includes("--provider"))) {
-          dispatch({ type: "localEcho", text: line });
+          dispatch({ type: "localEcho", text: line }); sayKeyHome("stores");
           setAuthProvidersOverlay({});
           return;
         }
@@ -4868,7 +4879,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         } else {
           setApiKeyPick(undefined);
         }
-        setAuthOverlayOpen(true);
+        sayKeyHome("stores"); setAuthOverlayOpen(true);
       },
       logout: (requested) => {
         dispatch({ type: "localEcho", text: line });
@@ -4913,30 +4924,28 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
         void (async () => {
           const candidateVendors = new Map<string, string>();
-          const [{ OmegaConnectStore }, { OmegaProviderStore }] = await Promise.all([
-            import("../../connect/store.js"),
-            import("../../providers/provider-store.js")
-          ]);
-          const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
-          const providerStore = env?.["OMEGA_PROVIDERS_FILE"]?.trim()
-            ? new OmegaProviderStore({ env })
-            : new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
-
-          let loadedCredentials: Record<string, unknown> = {};
+          const { keyStores } = await import("../key-stores.js");
+          const signsOutOf = resolvedVendor ?? activeVendor, homes = signOutHomes(requestedAll ? undefined : signsOutOf, chatKeyHomes, controller.keyHomeInUse?.(signsOutOf));
+          const loadedCredentials: Record<string, unknown> = {};
+          const nativeAccounts: Awaited<ReturnType<ReturnType<typeof keyStores>[number]["providerStore"]["list"]>>["accounts"][number][] = [];
+          for (const { connectStore, providerStore } of keyStores(homes, env ?? process.env)) {
           try {
-            loadedCredentials = (await connectStore.load()).credentials as Record<string, unknown>;
+            Object.assign(loadedCredentials, (await connectStore.load()).credentials);
           } catch (error) {
             preErrors.push(formatLogoutStoreError("read", "connect store", connectStore.file, error));
           }
 
-          let nativeAccounts: Awaited<ReturnType<typeof providerStore.list>>["accounts"] = [];
           try {
-            nativeAccounts = (await providerStore.list()).accounts.filter(
+            nativeAccounts.push(...(await providerStore.list()).accounts.filter(
               (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
-            );
+            ));
           } catch (error) {
             preErrors.push(formatLogoutStoreError("read", "providers store", providerStore.file, error));
           }
+          }
+
+
+
 
           let keyring: MultiProviderKeyring | undefined;
           try {
@@ -4987,10 +4996,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               });
               return;
             }
+            const left = resolvedVendor === undefined ? undefined : keyLeftNote([resolvedVendor], chatKeyHomes, homes);
+            const inUse = resolvedVendor !== undefined ? await controller.invalidateCredentials?.([resolvedVendor]).catch(() => undefined) : undefined;
             dispatch({
               type: "system",
               text: resolvedVendor !== undefined
-                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".`
+                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".${inUse?.note !== undefined ? ` ${inUse.note}` : ""}${left !== undefined ? ` ${left}` : ""}`
                 : "Not logged in to any stored provider or Future AGI AI Gateway. Use /login to sign in."
             });
             return;
@@ -5001,7 +5012,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             currentGateway,
             vendorsToRemove,
             summaryLabels,
-            requestedAll
+            requestedAll, homes
           };
           if (skipConfirm) {
             executeLogoutPlan(plan);
@@ -5010,7 +5021,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setPendingLogoutConfirm(plan);
           dispatch({
             type: "system",
-            text: `Confirm sign-out: delete ${summaryLabels.join(" and ")} from disk? Press y to confirm, or n / Esc / Enter to cancel.`
+            text: `Confirm sign-out: delete ${summaryLabels.join(" and ")} from disk?${withKeyHome("deletes", homes)} Press y to confirm, or n / Esc / Enter to cancel.`
           });
         })();
       },
@@ -5314,7 +5325,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         setChatSecretOverlay(true);
         setMcpSecretEnvVar(envVar);
       },
-      schedule: (argv) => {
+      schedule: (argv) => sayWhatFailed((text) => dispatch({ type: "system", text }), () => {
         // Phase V — `/schedule …`: parse, then create/list/cancel via the controller. Firing is wired separately
         // (controller.onScheduledFire → the queue). Human-initiated only (slash dispatch is keystroke-only).
         dispatch({ type: "localEcho", text: `/schedule ${argv.join(" ")}` });
@@ -5349,7 +5360,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         void controller.scheduleTask({ prompt: cmd.prompt, ...(cmd.workflow !== undefined ? { workflow: cmd.workflow } : {}), trigger: cmd.trigger })
           .then((created) => { dispatch({ type: "system", text: `⏰ scheduled ${created.id}: ${describeScheduledTask(created)}` }); })
           .catch((error: unknown) => { dispatch({ type: "system", text: `⚠ ${error instanceof Error ? error.message : String(error)}` }); });
-      },
+      }),
       importConfig: (tool) => {
         // W3-07 — `/import <tool>` runs WORLD import: preview then land foreign chats as resumable
         // sessions, instruction files as governed project memory, and MCP servers via the consent/probe
@@ -6212,8 +6223,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onRefresh={() => runModelListRefresh(dispatch, () => controller.refreshModelOptions?.())}
           // F31 / F26 — Enter on the model the list opened on, or Esc out of it, changes nothing: no
           // rebind, no "saved for this project" write — and says so in one line, like /theme does.
-          onKeep={(_vendor, modelId) => {
+          onKeep={(vendor, modelId) => {
             dispatch({ type: "showModelPicker", show: false });
+            // After a sign-out it is the choice of the key or account that is left, so it does bind.
+            if (controller.awaitsModelChoice?.() === true) { pickModelOrAskForKey(vendor, modelId); return; }
             dispatch({ type: "system", text: modelKeptLine(state.status, modelId) });
           }}
           onCancel={() => {
@@ -6276,7 +6289,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         />
       ) : authOverlayOpen ? (
         <AuthOverlay
-          theme={theme}
+          theme={theme} {...(chatKeyHomes.own !== chatKeyHomes.base ? { keyHome: chatKeyHomes.own } : {})}
           columns={cols}
           {...(reusableLoginOfferLine !== undefined ? { reusableOffer: reusableLoginOfferLine } : {})}
           {...(loginMenuUnaskedRef.current ? { openedItself: true, typedBefore: composerDraft.hasNonWhitespace() } : {})}
@@ -6629,7 +6642,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (state.onboarding) openLoginMenuUnasked(); // keep wizard progress — back to the method menu
                 return;
               }
-              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding); const notInUse = r.notInUse === undefined ? "" : ` ${r.notInUse}`;
+              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding); const notInUse = r.notInUse === undefined ? "" : ` ${r.notInUse}`; if (r.ok) sayKeyHome("stored");
               if (completed?.ok) {
                 dispatch({ type: "onboarding", show: false });
                 dispatch({ type: "system", text: `✓ setup complete — saved your ${completed.vendor} API key.${notInUse}` });
@@ -6769,7 +6782,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : pendingLogoutConfirm !== undefined ? (
         <Box flexDirection="column" borderStyle="round" borderColor={theme.warn} paddingX={1}>
           <Text color={theme.warn} bold>Confirm sign-out</Text>
-          <Text>Delete {pendingLogoutConfirm.summaryLabels.join(" and ")} from disk?</Text>
+          <Text>Delete {pendingLogoutConfirm.summaryLabels.join(" and ")} from disk?{withKeyHome("deletes", pendingLogoutConfirm.homes)}</Text>
           <Text color={theme.muted}>Press y to confirm, or n / Esc / Enter to cancel.</Text>
         </Box>
       ) : societyWatchOpen ? (
@@ -6837,6 +6850,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           submitBinding={resolvedKeymap.get("submit")}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
+          cursorInInputRef={cursorInInputRef}
           busy={composerBusy}
           columns={cols}
           placeholder={
@@ -6969,3 +6983,22 @@ import { useFoundLoginRows } from "./start-with-found-login.js";
 import { foundLoginRefusal } from "./found-login-rows.js";
 import { useFoundLogins } from "./use-found-logins.js";
 import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
+import { keyHomeNote, keyHomeOf, keyHomes, keyLeftNote, signOutHomes } from "../key-homes.js";
+
+/** A command that throws, such as `/schedule` on a file that cannot be read, answers with the reason instead of ending the chat. */
+function sayWhatFailed(say: (text: string) => void, run: () => void): void {
+  try {
+    run();
+  } catch (error) {
+    say(`⚠ ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** The panel lists other things too: schedules that cannot be read are left out, and the chat has said why. */
+function schedulesForPanel(controller: ChatTuiController): readonly ScheduledTask[] {
+  try {
+    return controller.listScheduledTasks?.() ?? [];
+  } catch {
+    return [];
+  }
+}

@@ -34,6 +34,8 @@ export interface RunTurnWithRetryOptions<T> {
    * consume this same budget.
    */
   readonly maxRetries: number;
+  /** Whether the attempt that just failed is not counted: a vendor refused the key, see typed-retry-count.ts. */
+  readonly isFree?: () => boolean;
   /** The turn's abort signal — aborting kills the retry wait instantly and stops further attempts. */
   readonly signal: AbortSignal;
   /**
@@ -124,7 +126,7 @@ export async function runTurnWithRetry<T>(options: RunTurnWithRetryOptions<T>): 
     try {
       return await options.run();
     } catch (error) {
-      attemptSlotsUsed += retryAttemptCost(error);
+      attemptSlotsUsed += options.isFree?.() === true ? 0 : retryAttemptCost(error);
       const retry = attemptSlotsUsed;
       // Abort and replay safety stay with the loop so no recovery hook can replay an accepted
       // provider request or fight an Esc. The post-budget window is admitted below only for a

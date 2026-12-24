@@ -10129,10 +10129,16 @@ describe("live TUI controller (real runtime turn)", () => {
     });
     await controller.start(c.handlers);
     controller.setWorkflowMode?.("direct");
+    const answers = (): number => c.deltas.join("").split("original provider recovered after failed alternate").length - 1;
+    const failures = (): number => c.messages.filter((message) => message.text.includes("Message failed")).length;
     controller.submit("first turn reaches a rejected alternate");
 
+    // The refused key does not count as one of the two requests, so the original route gets the second one and answers.
     await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
-    expect(c.messages.some((message) => message.text.includes("Message failed"))).toBe(true);
+    expect(answers()).toBe(1);
+    expect(failures()).toBe(0);
+    expect(alternateRequests).toBe(1);
+    expect(provider.mainStreamAttempts).toBe(2);
     expect(c.messages.filter((message) =>
       message.text.includes("automatic failover")
       && message.text.includes("restored fixture")
@@ -10140,10 +10146,11 @@ describe("live TUI controller (real runtime turn)", () => {
 
     controller.submit("second turn must use the restored original route");
     await vi.waitFor(() => {
-      expect(c.deltas.join("")).toContain("original provider recovered after failed alternate");
+      expect(answers()).toBe(2);
       expect(settledTurnCount(c.status)).toBe(2);
     }, { timeout: 15_000 });
     expect(alternateRequests).toBe(1);
+    expect(provider.mainStreamAttempts).toBe(3);
     expect(provider.recoveredToolNames).toContain("view_image");
     expect(c.status.filter((status) => status.model === "fixture" && status.providerId === "fixture").length)
       .toBeGreaterThanOrEqual(2);
@@ -10154,6 +10161,9 @@ describe("live TUI controller (real runtime turn)", () => {
     controller.submit("third turn must not retry the rejected alternate credential");
     await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(3), { timeout: 15_000 });
     expect(alternateRequests).toBe(1);
+    expect(provider.mainStreamAttempts).toBe(5);
+    expect(answers()).toBe(2);
+    expect(failures()).toBe(1);
   }, 30000);
 
   it("rolls back an applied automatic failover before a direct-submit successor takes ownership", async () => {

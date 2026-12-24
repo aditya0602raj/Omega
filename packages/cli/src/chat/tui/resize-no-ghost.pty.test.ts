@@ -54,7 +54,16 @@ class KeyStdin extends EventEmitter {
   unref(): void {}
   resume(): void {}
   pause(): void {}
-  read(): string | null { return null; }
+  private pending: string | null = null;
+  read(): string | null {
+    const chunk = this.pending;
+    this.pending = null;
+    return chunk;
+  }
+  type(chunk: string): void {
+    this.pending = chunk;
+    this.emit("readable");
+  }
 }
 
 const STATUS: TuiStatus = {
@@ -92,6 +101,13 @@ describe("live terminal resize (120x36 -> 80x24 -> 120x36)", () => {
 
     try {
       await vi.waitFor(() => expect(viewportText(terminal)).toContain("type a task, or /help"), { timeout: 5_000 });
+      // With the terminal's cursor in the input, xterm.js keeps an old input row above the new box, and the chat does not
+      // go up for it (see narrow-window.test.tsx). So this one runs with the cursor below the frame.
+      for (const keys of ["/ime off", "\r"]) {
+        stdin.type(keys);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      expect(viewportText(terminal)).toMatch(/IME cursor off/i);
       handlers?.onMessage({ id: "u1", role: "user", text: "hello resize check" });
       handlers?.onMessage({ id: "a1", role: "assistant", text: "Echo: hello resize check" });
       await vi.waitFor(() => expect(viewportText(terminal)).toContain("Echo: hello resize check"), { timeout: 5_000 });

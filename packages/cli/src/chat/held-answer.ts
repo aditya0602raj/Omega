@@ -14,6 +14,8 @@ export interface HeldAnswer {
   pass(): void;
   /** An answer that broke off and is asked for again. Returns true when none of it was printed. */
   withdraw(): boolean;
+  /** The latest reply may not be used at all: it is not printed later either. Returns true when none of it was printed. */
+  drop(): boolean;
   /** The held answer was rejected and a second one is asked for. */
   askAgain(): void;
   /** The last answer counts. */
@@ -57,6 +59,11 @@ export function holdAnswer(io: ChatCommandIo): HeldAnswer {
     withdraw() {
       if (!holding) return false;
       if (held.length > broken.length) broken = held;
+      held = "";
+      return true;
+    },
+    drop() {
+      if (!holding) return false;
       held = "";
       return true;
     },

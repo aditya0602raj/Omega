@@ -52,7 +52,7 @@ import {
 import { ollamaHostBaseUrl } from "./ollama-host.js";
 import {
   OmegaConnectStore,
-  connectHomeDir,
+  connectHomeDir, savedProfileHomeDir,
   type ConnectConfig,
   type ConnectVendor,
 } from "./store.js";
@@ -406,6 +406,8 @@ async function planProviderListings(
   let config: ConnectConfig | undefined;
   try {
     config = await new OmegaConnectStore({ env, dir }).load();
+    const own = dir === connectHomeDir(env) ? savedProfileHomeDir(env) : undefined; // a chat reads the keys there first
+    if (own !== undefined) config = { ...config, credentials: { ...config.credentials, ...(await new OmegaConnectStore({ dir: own }).load()).credentials } };
   } catch {
     // An unreadable store (loose permissions, malformed) lists nothing from it; env keys and key files still count.
   }

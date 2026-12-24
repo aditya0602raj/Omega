@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
 import { resolveSavedWorkflowTarget } from "./saved-workflows.js";
-import { workspaceScheduledTaskStore } from "./scheduler-store.js";
+import { ScheduledTasksUnreadableError, workspaceScheduledTaskStore } from "./scheduler-store.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
@@ -164,4 +164,15 @@ export function formatScheduleAvailabilityReceipt(json: boolean, lineModeAvailab
     "    Details: /schedule --json",
     ""
   ].join("\n");
+}
+
+/**
+ * Answers a `/schedule` that failed because the scheduled-task file cannot be read, so that it does not end the chat.
+ * False when the caller has to throw the error on; after true a script still ends with exit status 1.
+ */
+export function answeredScheduleProblem(error: unknown, line: string, output: { readonly io: ChatCommandIo; readonly json: boolean }): boolean {
+  if (!(error instanceof ScheduledTasksUnreadableError)) return false;
+  const json = output.json || line.split(/\s+/u).includes("--json");
+  writeOut(output.io, json ? `${JSON.stringify({ schedule: { error: error.message } })}\n` : `${error.message}\n`);
+  return true;
 }

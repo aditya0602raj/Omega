@@ -87,7 +87,7 @@ export interface MemoryTransparencySlashCommandInput {
   readonly io: ChatCommandIo;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /** Optional live Living Memory telemetry (recall, episodes, dreams, TrajectDB count). */
-  readonly getLivingMemoryTelemetry?: () => LivingMemoryTelemetry | undefined;
+  readonly getLivingMemoryTelemetry?: () => LivingMemoryTelemetry | undefined; /** For a script, see {@link answerWithoutMemory}. */ readonly sayMemoryUnusable?: (error: unknown, line: string) => boolean;
 }
 
 export interface ChatMemoryTransparencyStatusInput {
@@ -173,7 +173,7 @@ export function createMemoryTransparencySlashCommand<Ctx>(
     source: "builtin",
     match: (line) => isTransparencyCommand(line),
     run: async (line) => {
-      await handleTransparencyCommand(line, input, forgetState);
+      await handleTransparencyCommand(line, input, forgetState).catch((error: unknown) => answerWithoutMemory(error, line, input));
     }
   };
 }
@@ -439,7 +439,7 @@ async function handleRemember(fact: string, input: string, ctx: TransparencyCont
     await handleMemoryInspect(input, ctx);
     return;
   }
-  const result = await rememberVerifiedUserFact(ctx.memory, fact, transparencyScope(ctx), "slash-remember");
+  const result = await rememberVerifiedUserFact(ctx.memory, fact, transparencyScope(ctx), "slash-remember"); if (result.failure === "rejected" && ctx.sayMemoryUnusable !== undefined) throw result.error;
   writeOut(ctx.io, formatRememberReceipt({
     input,
     ctx,
@@ -588,7 +588,7 @@ async function handleMemorySearch(query: string, input: string, ctx: Transparenc
       sessionId: ctx.sessionId,
       limit: MEMORY_SEARCH_LIMIT
     });
-  } catch (error) { if (memoryFileProblem(error) !== undefined) throw error;
+  } catch (error) { if (ctx.sayMemoryUnusable !== undefined || memoryFileProblem(error) !== undefined) throw error;
     writeOut(ctx.io, formatMemorySearchGuidanceReceipt(query, input, ctx, "memory search failed for the current chat store"));
     return;
   }
@@ -2100,4 +2100,33 @@ export function chatScopeMemoryBlockReader(
     const blocks = await connector.listBlocks.call(memory);
     return blocks.filter((block) => memoryBlockBelongsToChatScope(block, ctx));
   };
+}
+
+/**
+ * A memory command of a script (piped input, or the prompt as an argument) that could not use the memory. The ones that went on in 1.9.0 print what
+ * they printed then, and `sayMemoryUnusable` says on stderr that nothing was saved or read; the others fail as they did.
+ */
+function answerWithoutMemory(error: unknown, line: string, input: TransparencyContext): void {
+  const { token, subcommand, arg, inlineJson, input: typed } = parseTransparencyCommand(line);
+  const ctx = inlineJson && !input.json ? { ...input, json: true } : input;
+  let answer: string;
+  if (token === "/remember" && arg.length > 0) {
+    answer = formatRememberReceipt({ input: typed, ctx, ok: false, content: arg.trim(), reason: rememberFailureReason("rejected") });
+  } else if (arg.length > 0 && (subcommand === "search" || token === "/recall")) {
+    answer = formatMemorySearchGuidanceReceipt(arg, typed, ctx, "memory search failed for the current chat store");
+  } else if (subcommand === "search") {
+    answer = formatMemorySubcommandMissingArgumentError("search", typed, "missing memory search query", ctx);
+  } else if (token === "/audit" && arg.length === 0) {
+    answer = formatTransparencyMissingArgumentError("/audit", typed, "missing memory record id", ctx);
+  } else if (token === "/audit" && memoryFileProblem(error)?.reason === "memory-held") {
+    answer = ctx.json ? formatTransparencyCommandError("/audit", typed, arg, "not-found", `No memory record with id '${arg}' in project ${ctx.projectId}.`, ctx) : auditNotFound(arg, ctx);
+  } else if (token === "/rollback" && arg.length === 0) {
+    answer = formatTransparencyMissingArgumentError("/rollback", typed, "missing stored-convention id", ctx);
+  } else if (token === "/forget" && arg.length === 0) {
+    answer = formatForgetMissingArgumentError(typed, ctx);
+  } else {
+    throw error;
+  }
+  if (input.sayMemoryUnusable?.(error, line) !== true) throw error;
+  writeOut(input.io, answer);
 }
