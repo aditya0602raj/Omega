@@ -298,4 +298,22 @@ describe("credential values in a command", () => {
     expect(shown).not.toContain(VALUE);
     expect(shown.endsWith(REST)).toBe(true);
   });
+
+  it("takes eight times as long, not sixty-four, for a word of eight times the parts", () => {
+    const shortest = (text: string): number =>
+      Math.min(
+        ...[1, 2, 3, 4, 5].map(() => {
+          const started = performance.now();
+          hideCredentialValues(text, "linux");
+          return performance.now() - started;
+        }),
+      );
+    for (const part of ["ab-", "a.b", "token-", "http."]) {
+      const command = (parts: number): string => `echo ${part.repeat(parts)} --password hunter2`;
+      expect(hideCredentialValues(command(2_000), "linux")).toBe(
+        `echo ${part.repeat(2_000)} --password [redacted]`,
+      );
+      expect(shortest(command(16_000)) / shortest(command(2_000)), part).toBeLessThan(30);
+    }
+  }, 60_000);
 });
