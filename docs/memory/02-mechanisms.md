@@ -11,11 +11,11 @@ if one has moved, the symbol name is the stable handle.
 ```
 caller
   → put(record)                                  packages/memory/src/stores/memory.ts:2406-2442 (in-memory) / packages/memory/src/stores/memory.ts:3174-3213 (file)
-  → createMemoryRecord                           (`packages/memory/src/stores/memory.ts:10194`)      id + createdAt + updatedAt
+  → createMemoryRecord                           (`packages/memory/src/stores/memory.ts:10197`)      id + createdAt + updatedAt
   → assertPersistableMemoryRecord                (`packages/memory/src/stores/memory.ts:10235`)      the write/read symmetry gate
   → records.set(id, saved)
   → recordOperation("record.put", …)                                 the audit entry
-  → flush()                                      packages/memory/src/stores/memory.ts:4030-4048      (file store only)
+  → flush()                                      packages/memory/src/stores/memory.ts:4069-4087      (file store only)
       → writeFileExclusively                     memory-file-lock.ts:…
           → mergeExternalWrites                  packages/memory/src/stores/memory.ts:4196
           → serialize + rename over the target

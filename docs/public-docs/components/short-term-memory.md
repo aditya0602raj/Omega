@@ -205,7 +205,7 @@ The inherited session options and per-call forwarding (`packages/core/src/framew
 
 <details><summary>Source</summary>
 
-Declaration and forwarding: `packages/core/src/framework.ts:612-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:631-649`; session storage and per-call options: `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`. Refusal detection before response handling: `packages/core/src/runtime.ts:5688-5693`, `packages/core/src/runtime.ts:5728-5734`, `packages/core/src/runtime.ts:6013-6014`; structured validation and error propagation: `packages/core/src/framework.ts:2321-2335`, `packages/core/src/framework.ts:7836-7867`.
+Declaration and forwarding: `packages/core/src/framework.ts:612-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:631-649`; session storage and per-call options: `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`. Refusal detection before response handling: `packages/core/src/runtime.ts:5871-5876`, `packages/core/src/runtime.ts:5984-5989`; structured validation and error propagation: `packages/core/src/framework.ts:2321-2335`, `packages/core/src/framework.ts:7836-7867`.
 
 </details>
 

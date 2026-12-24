@@ -1594,7 +1594,7 @@ export interface OmegaRuntimeRunOptions {
     readonly workspaceRoot?: string;
     readonly graderPaths?: readonly string[];
     readonly allowShellProbes?: boolean;
-    readonly maxRepairCycles?: number; /** Check the last repair too, when it called tools. It is never sent back again. @default true */ readonly checkLastRepair?: boolean;
+    readonly maxRepairCycles?: number; readonly checkLastRepair?: boolean; // the last repair is checked too, when it called tools, and is never sent back again; default true
     readonly maxTurns?: number;
     readonly maxOutputTokens?: number;
     readonly timeoutMs?: number;
