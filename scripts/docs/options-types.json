@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1726,
-    "fields": 13964
+    "types": 1727,
+    "fields": 13980
   },
   "types": [
     {
@@ -8335,6 +8335,7 @@
         "decidedBy",
         "reason",
         "obligations",
+        "candidateVerdict",
         "metadata",
         {
           "name": "subject",
@@ -12621,6 +12622,11 @@
         },
         {
           "name": "keepsTurnHints",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         },
@@ -17115,7 +17121,8 @@
         "onListChanged",
         "onResourceUpdated",
         "onLog",
-        "logLevel"
+        "logLevel",
+        "beforeStart"
       ]
     },
     {
@@ -20230,7 +20237,8 @@
       "reachedFrom": "ModelRetryOptions.connectionBackoff",
       "fields": [
         "floorMs",
-        "maxResends"
+        "maxResends",
+        "includeCallerRule"
       ]
     },
     {
@@ -20336,6 +20344,7 @@
         "cacheWriteTtl",
         "billingSource",
         "keepsTurnHints",
+        "holdsConversation",
         "smokeContract",
         "generate",
         "stream",
@@ -26747,6 +26756,11 @@
           "name": "billing",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
         }
       ]
     },
@@ -33122,6 +33136,23 @@
       ]
     },
     {
+      "id": "PromotionCandidateVerdictInput",
+      "name": "PromotionCandidateVerdictInput",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/contracts.ts",
+      "reachedFrom": "DecidePromotionInput.candidateVerdict",
+      "fields": [
+        "candidateId",
+        "score",
+        "bar",
+        "barLabel",
+        "baseline",
+        "delta",
+        "won",
+        "summary"
+      ]
+    },
+    {
       "id": "PromotionDecisionInput",
       "name": "PromotionDecisionInput",
       "module": "@omega/memory",
@@ -33139,6 +33170,7 @@
         "proofReceiptRefs",
         "rollbackRef",
         "obligations",
+        "candidateVerdict",
         "metadata"
       ]
     },
@@ -37279,6 +37311,11 @@
         },
         {
           "name": "keepsTurnHints",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         },

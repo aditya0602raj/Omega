@@ -74,7 +74,7 @@ export async function envKeyToAsk(
   return key;
 }
 
-/** `Found OPENAI_API_KEY. Use OpenAI (gpt-4o)? Enter yes, Esc no`, and the host when a base URL sends the key elsewhere. */
+/** `Found OPENAI_API_KEY. Use OpenAI (gpt-6.2-sol)? Enter yes, Esc no`, and the host when a base URL sends the key elsewhere. */
 export function envKeyQuestion(key: EnvKey, env: NodeJS.ProcessEnv): string {
   const host = customHost(key.vendor, env);
   return `Found ${key.envVar}. Use ${chatVendorName(key.vendor)}${host === undefined ? "" : ` at ${host}`} (${envKeyModel(key.vendor, env)})? Enter yes, Esc no `;

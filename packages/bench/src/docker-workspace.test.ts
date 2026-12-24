@@ -35,7 +35,7 @@ import {
 } from "./docker-workspace.js";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const testTempBase = path.join(repositoryRoot, ".omega", "experiments", "terminal-bench", "temp", "docker-workspace-tests");
+const testTempBase = path.join(repositoryRoot, ".omega", "experiments", "terminal-bench", "temp", `docker-workspace-tests-${process.pid}`);
 const imageId = `sha256:${"a".repeat(64)}`;
 const containerId = "b".repeat(64);
 const lateContainerId = "c".repeat(64);

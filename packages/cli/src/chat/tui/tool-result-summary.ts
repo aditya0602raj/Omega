@@ -107,6 +107,17 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     return `refused · ${content.reason.replace(/_/gu, " ")}`;
   }
 
+  // The call returned, but its own receipt says the work failed: never "done" or "wrote <path>" on a failed card.
+  // The summary names the reason and nothing else, because an edit can fail after its bytes were written.
+  if (isObj(content) && content.ok === false) {
+    const reason = contentFailureReason(content)
+      ?? ["message", "reason", "summary", "status"].map((key) => (Object.hasOwn(content, key) ? content[key] : undefined))
+        .find((value): value is string => typeof value === "string" && value.trim().length > 0);
+    // `Not written: ...` is a write that Omega refused before it touched the file; the card shows why. Only its own tool has this name.
+    if (name === "file_write" && reason?.startsWith("Not written") === true) return "refused, nothing written";
+    return reason === undefined ? "failed" : `failed · ${firstLine(safeTuiText(reason), 60)}`;
+  }
+
   if (n === "browser_dom_query" && isObj(content)) {
     const returned = numField(content, ["returnedRows"]) ?? arrayLen(content, ["rows"]);
     const matched = numField(content, ["matchedRows"]);
@@ -172,7 +183,6 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   // Write / edit: the path written (a diff summary is handled separately by the card).
   if (/(?:^|_)(?:file_write|write_file|write|edit|apply_patch|create_file)$/.test(n)) {
     if (isObj(content)) {
-      if (content.ok === false) return "refused, nothing written";
       const path = typeof content.path === "string" ? content.path : typeof content.file === "string" ? content.file : undefined;
       if (path !== undefined) return `wrote ${firstLine(path, 48)}`;
       if (content.ok === true || content.written === true) return "written";
@@ -213,3 +223,7 @@ export function shellTerminationLabel(result: {
   if (result.timedOut === true) return "timed out";
   return typeof result.signal === "string" ? `killed by ${result.signal}` : undefined;
 }
+
+// Imported last (imports are hoisted) so the lines above keep their numbers.
+import { contentFailureReason } from "./tool-card-body.js";
+import { safeTuiText } from "./error-safety.js";

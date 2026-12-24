@@ -1,8 +1,5 @@
 import path from "node:path";
 import { listMigrationBackups } from "./apply.js";
-import { migrateIntoChat, undoMigration } from "./chat-takeover.js";
-import { detectMigrationSources } from "./detect.js";
-import { buildMigrationPlan, formatMigrationPreview } from "./plan.js";
 import { ALL_MIGRATION_SOURCES, type MigrationSourceId } from "./types.js";
 
 export interface MigrateCliIo {
@@ -155,6 +152,7 @@ export async function migrateCommand(args: readonly string[], io: MigrateCliIo):
 
   if (subcommand === "rollback") {
     const backupId = valueAfter(args, "--backup-id");
+    const { undoMigration } = await import("./chat-takeover.js");
     const { rolled: result, notes } = await undoMigration(workspaceRoot, backupId, env);
     if (json) {
       writeOut(io, `${JSON.stringify({ ...result, ...(notes.length > 0 ? { notes } : {}) }, null, 2)}\n`);
@@ -176,6 +174,7 @@ export async function migrateCommand(args: readonly string[], io: MigrateCliIo):
   }
 
   try {
+    const [{ detectMigrationSources }, { buildMigrationPlan, formatMigrationPreview }] = await Promise.all([import("./detect.js"), import("./plan.js")]);
     const report = detectMigrationSources({
       workspaceRoot,
       env,
@@ -198,6 +197,7 @@ export async function migrateCommand(args: readonly string[], io: MigrateCliIo):
     }
 
     // subcommand === "apply"
+    const { migrateIntoChat } = await import("./chat-takeover.js");
     const { applied, notes } = await migrateIntoChat(plan, { env, dryRun });
     if (json) {
       writeOut(io, `${JSON.stringify({ ...applied, notes }, null, 2)}\n`);

@@ -27,7 +27,7 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 
 <details><summary>Source</summary>
 
-The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:21-25`, `packages/core/src/plugin-manifest.ts:433-510`); the registry path and file mode (`packages/cli/src/plugin-store.ts:97-100`, `packages/cli/src/plugin-store.ts:574-588`, `packages/cli/src/connect/store.ts:198-228`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:247-359`, `packages/core/src/mcp.ts:1718-1741`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:197-206`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
+The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:21-25`, `packages/core/src/plugin-manifest.ts:433-510`); the registry path and file mode (`packages/cli/src/plugin-store.ts:97-100`, `packages/cli/src/plugin-store.ts:574-588`, `packages/cli/src/connect/store.ts:198-228`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:247-359`, `packages/core/src/mcp.ts:1733-1757`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:197-206`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
 
 </details>
 
@@ -124,7 +124,7 @@ disable: exit 0; remove: exit 0
 
 <details><summary>Source</summary>
 
-`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:311-1146`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:719-739`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:121-144`); the fingerprint (`packages/core/src/plugin-manifest.ts:621-642`, `packages/cli/src/plugin-store.ts:115-356`).
+`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:313-1152`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:725-745`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:121-144`); the fingerprint (`packages/core/src/plugin-manifest.ts:621-642`, `packages/cli/src/plugin-store.ts:115-356`).
 
 </details>
 
@@ -489,7 +489,7 @@ The options and the resolution (`packages/core/src/plugin-registry.ts:96-144`, `
 
 | Command | What it does |
 | --- | --- |
-| `add <dir> [--yes] [--confine \| --unconfined] [--disabled] [--json]` | Validates the manifest, fingerprints the directory, prints what will run and asks. `--yes` skips the question and is required with `--json`; `--disabled` installs it switched off. With `--yes` in a script (no terminal, or `CI` is set in its environment), the servers run without limits, in the folder where you start `omega`, as in 1.9.0, and one line on stderr says so; `--confine` turns the limits on. A server whose manifest has `network` or `"confine": true` keeps those limits, so on a computer without the sandbox it does not start before `--unconfined`. The limits also stay when a model's tool call runs the command, and after a No for the same files. A job that has a terminal and no `CI` counts as a person: set `CI=true`, or add `--unconfined` where there is no sandbox. `--unconfined` allows the servers to run without limits where the plugin asks for that or this computer cannot limit them, as with `enable`. Adding the same id again replaces the record, which is how you approve a change. |
+| `add <dir> [--yes] [--confine \| --unconfined] [--disabled] [--json]` | Validates the manifest, fingerprints the directory, prints what will run and asks. `--yes` skips the question and is required with `--json`; `--disabled` installs it switched off. With `--yes` in a script (no terminal, or `CI` is set in its environment), the servers run without limits, in the folder where you start `omega`, as in 1.9.0, and one line on stderr says so; `--confine` turns the limits on. A server whose manifest has `network` or `"confine": true` keeps those limits, so on a computer without the sandbox it does not start before `--unconfined`. The limits also stay when a model's tool call runs the command, and after a No for the same files. A job that has a terminal and no `CI` counts as a person: set `CI=true`, or add `--unconfined` where there is no sandbox. `--unconfined` allows the servers to run without limits where the plugin asks for that or this computer cannot limit them, as with `enable`. Adding the same id again replaces the record, which is how you approve a change; `add` names the installed version and folder it replaces, and `--json` has them in `replaced`. |
 | `list [--json]` | Every installed plugin and whether it can currently start, with the same checks as startup. |
 | `inspect <id> [--json]` | The servers that would start, with resolved commands and the names of their variables, and why any would not. |
 | `verify [<id>] [--json]` | Re-digests the plugins on disk; exits 1 when any has changed or cannot be read. |
@@ -516,7 +516,7 @@ Every command takes `--json`, and `--store` and `--journal` to move the two file
 
 <details><summary>Source</summary>
 
-The plugin commands and their flags (`packages/cli/src/plugin-command.ts:86-334`); the walk and its caps (`packages/cli/src/plugin-store.ts:41-51`, `packages/cli/src/plugin-store.ts:115-158`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
+The plugin commands and their flags (`packages/cli/src/plugin-command.ts:88-336`); the walk and its caps (`packages/cli/src/plugin-store.ts:41-51`, `packages/cli/src/plugin-store.ts:115-158`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
 
 </details>
 
@@ -536,7 +536,7 @@ The plugin commands and their flags (`packages/cli/src/plugin-command.ts:86-334`
 
 <details><summary>Source</summary>
 
-Plugin failures (`packages/cli/src/plugin-command.ts:502-637`, `packages/core/src/plugin-registry.ts:255-281`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
+Plugin failures (`packages/cli/src/plugin-command.ts:492-640`, `packages/core/src/plugin-registry.ts:255-281`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
 
 </details>
 

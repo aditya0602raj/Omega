@@ -43,14 +43,14 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   AnthropicMessagesProvider,
-  OpenAIResponsesAdaptiveProvider,
+  OpenAIResponsesAdaptiveProvider, OPENAI_DEFAULT_MODELS,
   createRetryingModelProvider,
   gatewayModel,
   globalModelFetch,
   modelRetryEnabled, namedModelRetries,
   resolveOpenAIApiMode,
   withRefusedRetry,
-  type ModelProvider
+  type ModelProvider, type ModelRequest
 } from "@omega/core";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
 import { FUTURE_AGI_TOPUP_URL } from "../auth/plans.js";
@@ -459,6 +459,15 @@ export function gatewayTurnCost(usage: object): { readonly usd: number } | { rea
 /** The model id the gateway backend sends when nothing names one. */
 export const GATEWAY_DEFAULT_MODEL = "omega-default";
 
+/** The model for a Future AGI gateway sign-in or key, by the name the gateway lists it under, when nothing names one. */
+export const GATEWAY_FALLBACK_MODEL = `openai/${OPENAI_DEFAULT_MODELS.small}`;
+
+/**
+ * The most output tokens {@link GATEWAY_FALLBACK_MODEL} writes in one answer. The gateway passes a higher `max_tokens`
+ * on, and OpenAI refuses it, so Omega's own limits stop here. Change it together with the model.
+ */
+export const GATEWAY_FALLBACK_MAX_OUTPUT_TOKENS = 16_384;
+
 /**
  * The one resolver for the `model` a `--backend gateway` request names: the `--model` value when given, else
  * OMEGA_MODEL, else {@link GATEWAY_DEFAULT_MODEL}, each trimmed and used as typed (no prefix, alias or catalog id is
@@ -542,7 +551,14 @@ export function createGatewayChatProvider(
 ): ModelProvider {
   const modelId = resolveGatewayModelId(env, requestedModel);
   const replayReasoningRecentTurns = resolveGatewayReplayReasoningRecentTurns(env);
-  const defaultMaxOutputTokens = resolveGatewayDefaultMaxOutputTokens(env);
+  // A limit the person set (`--max-output-tokens`, OMEGA_MAX_OUTPUT_TOKENS) is sent as it is.
+  const modelOutputLimit =
+    modelId === GATEWAY_FALLBACK_MODEL && !env.OMEGA_MAX_OUTPUT_TOKENS?.trim() ? GATEWAY_FALLBACK_MAX_OUTPUT_TOKENS : undefined;
+  const withinModelOutput = (request: ModelRequest): ModelRequest =>
+    modelOutputLimit !== undefined && (request.maxOutputTokens ?? 0) > modelOutputLimit
+      ? { ...request, maxOutputTokens: modelOutputLimit }
+      : request;
+  const defaultMaxOutputTokens = modelOutputLimit ?? resolveGatewayDefaultMaxOutputTokens(env);
   const anthropicNative = resolveGatewayAnthropicNative(env);
   const recordingFetch = gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch());
   let inner: ModelProvider;
@@ -620,11 +636,11 @@ export function createGatewayChatProvider(
     ...(inner.billing !== undefined ? { billing: inner.billing } : {}),
     ...(inner.cacheWriteTtl !== undefined ? { cacheWriteTtl: inner.cacheWriteTtl } : {}),
     route,
-    generate: (request) => inner.generate(request)
+    generate: (request) => inner.generate(withinModelOutput(request))
   };
   if (inner.stream !== undefined) {
     const stream = inner.stream.bind(inner);
-    (provider as { stream?: ModelProvider["stream"] }).stream = (request) => stream(request);
+    (provider as { stream?: ModelProvider["stream"] }).stream = (request) => stream(withinModelOutput(request));
   }
   const explicitMaxRetries = options?.maxRetries;
   if (explicitMaxRetries === 0 || !modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) {

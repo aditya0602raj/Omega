@@ -11,6 +11,7 @@ import {
   type ChatConfig,
 } from "./config.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
+import { takeLeftOutModel } from "./saved-model-other-vendor.js";
 
 /** Per provider, the default Omega last used or announced; under `refused`, the default the provider refused. */
 const noticeFile = (env: NodeJS.ProcessEnv): string =>
@@ -82,6 +83,7 @@ function lastDefaultModel(key: string, env: NodeJS.ProcessEnv): string | undefin
  * What to tell a person who never chose a model, or whose saved model is an earlier Omega default. `requested` is the
  * model this start named (with a flag or from the settings), `used` the one it runs on, `standard` the default now.
  * - Omega saved it and the provider ended it: the start already uses the default, so take it out of the settings.
+ * - The project names a provider that cannot serve the saved model: say which model is used instead, scripts included.
  * - The person named it and the provider ended it: say so, change nothing.
  * - Omega saved it and it still works: keep it, and offer the new default once in an interactive chat, if it costs no more.
  * - No model is named or saved: say in an interactive chat when the default is not the one of the last time.
@@ -102,6 +104,9 @@ export function defaultModelNotice(input: {
   const chatGpt = vendor === "openai-chatgpt" || standard !== VENDOR_PROFILES[vendor].defaultModel;
   const key = chatGpt ? "openai-chatgpt" : vendor;
   if (requested === undefined) {
+    const leftOut = takeLeftOutModel(config, vendor);
+    if (leftOut !== undefined)
+      return `${label} does not serve your saved model ${leftOut}; using ${input.used}. To choose another: ${input.interactive ? "/model" : "--model <name>"}`;
     if (saved?.ended === true) {
       removeSavedOldDefault(saved);
       rememberDefaultModel(key, standard, input.env); // the line below names it

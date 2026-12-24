@@ -37,9 +37,9 @@
       "packages/core/src/vertex-credentials.ts:3-18": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "8084985d4df3" }],
       "packages/gateway/src/adapters/telegram.ts:384": [{ "text": "export function createTelegramPoller(options: TelegramPollerOptions): TelegramPoller {", "sha": "8d88fe72cfa0" }],
       "packages/gateway/src/adapters/telegram.ts:387": [{ "text": "const backoffMs = Math.max(0, options.errorBackoffMs ?? 1000);", "sha": "c2826911dc21" }],
-      "packages/gateway/src/adapters/telegram.ts:433-454": [{ "text": "const loop = async (): Promise<void> => {", "sha": "308cec47b106" }],
-      "packages/gateway/src/adapters/telegram.ts:535-536": [{ "text": "const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${offset}&timeout=${inFlight.size + elsewhere.size > 0 ? 0 : deps.timeoutSec}&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;", "sha": "5b01e9062566" }],
-      "packages/gateway/src/adapters/telegram.ts:538-540": [{ "text": "if (json.ok !== true) {", "sha": "03a18fd1ed4e" }],
+      "packages/gateway/src/adapters/telegram.ts:433-457": [{ "text": "const loop = async (): Promise<void> => {", "sha": "3fcd6534b930" }],
+      "packages/gateway/src/adapters/telegram.ts:539-540": [{ "text": "const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${offset}&timeout=${inFlight.size + elsewhere.size > 0 ? 0 : deps.timeoutSec}&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;", "sha": "5b01e9062566" }],
+      "packages/gateway/src/adapters/telegram.ts:542-544": [{ "text": "if (json.ok !== true) {", "sha": "03a18fd1ed4e" }],
       "packages/gateway/src/runner.ts:24": [{ "text": "const DEFAULT_DEDUPE_CAP = 4096;", "sha": "dc4bc446cf36" }]
     }
   }

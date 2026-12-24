@@ -73,7 +73,7 @@ import { createForgeSlashCommands, forgeToolInventoryRows } from "./forge-surfac
 import { createTourSlashCommands } from "./tour-surface.js";
 import {
   createOnboardingSlashCommands,
-  onboardingWizardActiveStep,
+  onboardingWizardLine,
   type OnboardingWizardInput
 } from "./onboarding-wizard.js";
 import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
@@ -94,7 +94,7 @@ import { rewindCheckpointStoreForApp, type RewindCheckpointStore } from "./rewin
 import { createHistoryCharCount, type HistoryCharCount } from "./tui/history-char-count.js";
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
-import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
+import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js"; import type { ChatSessionRoute } from "./session-route.js";
 import { createFreshStartSlashCommand } from "./fresh-start-surface.js";
 import { createEditHistorySlashCommands, noteFileLeft } from "./edit-history-surface.js";
 import path from "node:path";
@@ -107,7 +107,7 @@ import {
   createTrajectDbBridge,
   createTrajectDbSlashCommand,
   type TrajectDbBridge
-} from "./trajectdb-bridge.js";
+} from "./trajectdb-bridge.js"; import { eraseTurnRecords } from "./trajectory-erasure.js";
 import type { VerifyTreeController } from "./verify-tree.js";
 import { createTeamSlashCommands } from "./team-surface.js";
 import { createBackgroundLaneSlashCommands } from "./background-lane-surface.js";
@@ -129,7 +129,8 @@ import {
   nthLatestAssistantMessageText,
   resolveMemoryStorePath
 } from "./agent-runtime.js";
-import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import { withCaveatsForModel } from "./answer-caveat.js";
+import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistTranscriptForRestart, persistSessionTitle } from "./session-controls.js";
 import { resolveChatStateDirectory } from "./state-directory.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
@@ -187,6 +188,7 @@ import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
 import { createCdSlashCommand } from "./cd-surface.js";
+import { createRestartSlashCommand } from "./restart-surface.js";
 import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
@@ -276,7 +278,7 @@ export interface ChatSlashCompositionInput {
   readonly historyCharCount?: HistoryCharCount;
   readonly restoredInputHistoryEntries: number;
   readonly sessionCost: import("./turn-cost.js").ChatSessionCost;
-  readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
+  readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined; /** The hard spend cap of this chat (--max-budget-usd). */ readonly getHardBudget?: () => ChatHardBudgetController | undefined;
   readonly resetChatUsageAccounting?: (() => void) | undefined;
   readonly restoreChatUsageAccounting?: ((usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void) | undefined;
   readonly sentinel: ChatSentinel;
@@ -326,7 +328,7 @@ export interface ChatSlashCompositionInput {
    * `/config effort=|fast=`. Absent: built from the model, the provider id, the live route's provider and the
    * process environment, with the auth mode unknown.
    */
-  readonly getEffortRoute?: () => ChatEffortRoute | undefined;
+  readonly getEffortRoute?: () => ChatEffortRoute | undefined; readonly getSessionRoute?: () => ChatSessionRoute; // session-route.ts trackSessionRoute
   readonly requestedModel?: ChatRequestedModelSlot;
   readonly autoModel?: {
     readonly get: () => boolean;
@@ -672,6 +674,19 @@ export function createChatSlashComposition(
     ...(io.env !== undefined ? { env: io.env } : {}),
     ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {})
   });
+  const restartSlashCommand = createRestartSlashCommand<ChatSlashContext>({
+    io,
+    json: input.json,
+    isTty: input.isTty,
+    workspaceRoot: input.workspaceRoot,
+    getSessionId: liveSessionId,
+    getMode: () => input.operatorState.permissionMode,
+    getProfile: () => input.operatorState.permissionProfile,
+    getRoute: () => { const route = input.getActiveRoute?.(); return route === undefined ? undefined : { backend: route.backend, model: input.getModel() }; },
+    runningTasks: () => input.backgroundRuntime.tasks.filter((task) => task.status === "running").length,
+    spentUsd: () => hardBudgetSpentUsd(input.getHardBudget?.()), persistCurrent: () => persistTranscriptForRestart(input.sessionStore, input.sessionRecord.id, input.history, input.getChatUsageAccounting?.()),
+    ...(io.env !== undefined ? { env: io.env } : {})
+  });
   const shareSlashCommand = createShareSlashCommand<ChatSlashContext>({
     io,
     json: input.json,
@@ -856,14 +871,15 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   // Held by reference (not inlined) so the composition can report whether the /getstarted wizard
-  // is mid-flight — the chat input loop turns a bare Enter into "/getstarted next" while it is.
+  // is mid-flight — the chat input loop reads a bare Enter, `next`, `back` or `skip` as its keys while it is.
   const onboardingWizardInput: OnboardingWizardInput = {
     io: io,
     json: input.json,
     workspaceRoot: input.workspaceRoot,
-    currentModel: input.getModel(),
+    get currentModel() { return input.getModel(); },
     ...(io.env !== undefined ? { env: io.env } : {}),
-    switchModel: (target) => { void input.setModel(target); }, namedModel: (backend) => modelNamedFor(backend, input.args, input.workspaceRoot, input.io.env ?? process.env),
+    // `use` saves a choice for the next launch: the running chat's model label and saved route stay where its requests go.
+    namedModel: (backend) => modelNamedFor(backend, input.args, input.workspaceRoot, input.io.env ?? process.env),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   };
   const onboardingSlashCommands = createOnboardingSlashCommands<ChatSlashContext>(onboardingWizardInput);
@@ -1159,7 +1175,7 @@ export function createChatSlashComposition(
         if (message !== undefined && opensTranscriptTurn(message)) return false;
       }
       const removedMessages = input.history.length - userIndex - 1;
-      if (removedMessages <= 0) return false;
+      // A turn stopped before any text left its prompt with no row under it: there is nothing to take away, only a turn to run again.
       input.history.splice(userIndex + 1, removedMessages);
       historyCharCount.removeLast(removedMessages);
       input.editUndoStack.length = 0;
@@ -1173,13 +1189,14 @@ export function createChatSlashComposition(
       input.setTurn(remainingTurns);
       input.invalidateContextLedger?.();
       input.onRewind?.({ remainingTurns, removedTurns: 1, filesRestored: false });
-      await pruneRewoundSessionMemory(1, input.history.length === 0);
+      if (removedMessages > 0) await pruneRewoundSessionMemory(1, input.history.length === 0);
       await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
       return true;
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const sessionLifecycleSlashCommands = createSessionLifecycleSlashCommands<ChatSlashContext>({
+    ...(input.getSessionRoute !== undefined ? { getRoute: input.getSessionRoute } : {}), routeNeedsRelaunch: input.switchModel === undefined,
     recordFileUndo,
     io: io,
     json: input.json,
@@ -1214,6 +1231,7 @@ export function createChatSlashComposition(
       input.setLastCognitionClass(undefined);
       input.setLastWorkflowReceipt(undefined);
       input.setTurn(0);
+      return eraseTurnRecords([liveSessionId()], { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env });
     },
     afterResume: async (turns) => {
       refreshPlanContext();
@@ -1319,7 +1337,7 @@ export function createChatSlashComposition(
     ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
   });
   const memoryDreamSlashCommand = createDreamSlashCommand<ChatSlashContext>({
-    memory: input.memory,
+    memory: input.memory, userId: ownField(input, "userId"),
     json: input.json,
     io: io,
     stateDir: path.join(input.workspaceRoot, ".omega"),
@@ -1608,7 +1626,7 @@ export function createChatSlashComposition(
       getLastWorkflowReceipt: input.getLastWorkflowReceipt,
       ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
-    scheduleWorkspaceRoot: input.workspaceRoot,
+    scheduleWorkspaceRoot: input.workspaceRoot, ...(ownField(input, "userId") !== undefined ? { scheduleUserId: ownField(input, "userId")! } : {}),
     isReservedWorkflowCommand: (command) => {
       if (runtime === undefined) return false;
       return savedWorkflowTokenReserved(runtime.registry, command);
@@ -1952,15 +1970,14 @@ export function createChatSlashComposition(
         // A long transcript can make the summarizer's own prompt overflow before the model has a
         // chance to compact it. Keep whole conversation turns in bounded chunks, then reduce the
         // partial summaries until one final summary fits. This is also used by automatic compaction.
-        type SummaryRun = Pick<RunOutput, "id" | "traceId" | "content">;
+        type SummaryRun = Pick<RunOutput, "id" | "traceId" | "content">; let summaryFailed: string | undefined; // why a typed /compact got no summary
         const makeSummaryRequest = (source: readonly Message[], prompt: string): { readonly messages: Message[]; readonly transcript: Message } => {
-          const transcript: Message = { role: "user", content: `${COMPACT_TRANSCRIPT_HEADER}\n${foldedTurnsLine(source)}${renderCompactionTranscript(source)}`,
+          const transcript: Message = { role: "user", content: `${COMPACT_TRANSCRIPT_HEADER}\n${foldedTurnsLine(source)}${renderCompactionTranscript(withCaveatsForModel(source))}`,
             metadata: { [ORGANIZED_COMPACTION_PINNED_METADATA_KEY]: true } };
           return { messages: [{ role: "system", content: instructions }, transcript, { role: "user", content: prompt }], transcript };
         };
         const fitsSummary = (source: readonly Message[], prompt: string, room: SummaryRoom): boolean =>
           estimateContextTokens(makeSummaryRequest(source, prompt).messages) + room.maxOutputTokens <= room.window;
-        let summaryFailure: string | undefined; // why the last request for a typed /compact failed, in fixed words
         const usageTotal = (left: ModelUsage | undefined, right: ModelUsage | undefined): ModelUsage | undefined => {
           if (left === undefined) return right;
           if (right === undefined) return left;
@@ -1978,7 +1995,7 @@ export function createChatSlashComposition(
           // The helper call is session spend: /cost and the session token and cost budgets count it.
           const response = await runAsSessionSpend(input.getSessionSpend?.(), "compaction", { id: "compaction", model }, () => generateViaStream(route, {
             agent: { id: "chat-compaction", name: "Chat compaction", model, instructions },
-            messages, tools: [], toolChoice: "none", modalities: ["text"], ...(route.honorsMaxOutputTokens === false ? {} : { maxOutputTokens }), // Omega's own cap: a route that takes none (a ChatGPT sign-in) runs without it
+            messages, tools: [], toolChoice: "none", modalities: ["text"], ...summaryOutputCap(route, maxOutputTokens),
             ...(signal !== undefined ? { signal } : {})
           }, { stream: spendBudgetLedgerForProvider(route) === undefined }), reportedUsageForSpendResponse);
           summaryUsage = usageTotal(summaryUsage, reportedUsageForSpendResponse(response));
@@ -2018,11 +2035,7 @@ export function createChatSlashComposition(
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [request.transcript],
             ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
             ...(signal !== undefined ? { signal } : {})
-          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: provider.honorsMaxOutputTokens === false ? {} : { maxOutputTokens: room.maxOutputTokens }, failOnOutputTruncation: true }), (run) => run.usage).catch((error: unknown) => {
-            if (isCompactionStop(error, signal)) throw error;
-            return compactSummaryFailure(error, signal);
-          });
-          if ("failed" in run) { summaryFailure = run.failed; return undefined; }
+          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: summaryOutputCap(provider, room.maxOutputTokens), failOnOutputTruncation: true }), (run) => run.usage).catch((error: unknown) => compactSummaryFailure(error, signal)); if ("failed" in run) { summaryFailed = run.failed; return undefined; }
           summaryUsage = usageTotal(summaryUsage, run.usage);
           return run;
         };
@@ -2057,7 +2070,7 @@ export function createChatSlashComposition(
                 }
               } catch (error) {
                 if (isCompactionStop(error, signal)) throw error;
-                skipFast(`its call failed (${redactSensitiveText(error instanceof Error ? error.message : String(error)).split("\n", 1)[0]!.slice(0, 200)}).`);
+                skipFast(`its call failed (${cleanExternalText(error instanceof Error ? error.message : String(error)).split("\n", 1)[0]!.slice(0, 200)}).`);
               }
             }
           }
@@ -2082,7 +2095,7 @@ export function createChatSlashComposition(
             let partials: string[] = [];
             for (const chunk of chunks) {
               const partial = await runSummary(chunk, promptFor(chunk), room);
-              if (partial === undefined || contentToText(partial.content).trim().length === 0) return foldedNothing("refused", summaryFailure ?? "the helper did not return a complete text summary");
+              if (partial === undefined || contentToText(partial.content).trim().length === 0) return foldedNothing("refused", summaryFailed ?? "the helper did not return a complete text summary");
               partials.push(contentToText(partial.content));
               summaryRun = partial;
             }
@@ -2104,7 +2117,7 @@ export function createChatSlashComposition(
               for (const entries of groups) {
                 const source: Message[] = [{ role: "user", content: entries.join("\n\n--- Partial summary ---\n\n") }];
                 const merged = await runSummary(source, promptFor(source, true), room);
-                if (merged === undefined || contentToText(merged.content).trim().length === 0) return foldedNothing("refused", summaryFailure ?? "the helper did not return a complete merged summary");
+                if (merged === undefined || contentToText(merged.content).trim().length === 0) return foldedNothing("refused", summaryFailed ?? "the helper did not return a complete merged summary");
                 next.push(contentToText(merged.content));
                 summaryRun = merged;
               }
@@ -2118,7 +2131,7 @@ export function createChatSlashComposition(
         if (signal?.aborted === true) {
           return foldedNothing("cancelled", "stopped before anything was folded");
         }
-        if (summaryRun === undefined) return foldedNothing("refused", summaryFailure ?? "the helper did not return a complete text summary");
+        if (summaryRun === undefined) return foldedNothing("refused", summaryFailed ?? "the helper did not return a complete text summary");
         const summary = contentToText(summaryRun.content);
         if (summary.trim().length === 0) {
           // Folding in an empty summary would silently erase the conversation it was meant to keep.
@@ -2353,6 +2366,7 @@ export function createChatSlashComposition(
       createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState),
       createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }),
       cdSlashCommand,
+      restartSlashCommand,
       shareSlashCommand,
       {
         name: "/features",
@@ -2425,15 +2439,15 @@ export function createChatSlashComposition(
   });
   return {
     ...runtime,
-    emptyLineWizardCommand: () =>
-      onboardingWizardActiveStep(onboardingWizardInput) !== undefined ? "/getstarted next" : undefined
+    wizardLineCommand: (line) =>
+      onboardingWizardLine(onboardingWizardInput, line)
   };
 }
 
 /** The composed slash runtime plus loop affordances the plain registry cannot express. */
 export interface ChatSlashCompositionRuntime extends ChatSlashRuntime<ChatSlashContext> {
-  /** The command a bare Enter should dispatch (a /getstarted wizard is mid-flight), or undefined to ignore it. */
-  readonly emptyLineWizardCommand: () => string | undefined;
+  /** The command a typed line means to a /getstarted wizard that is mid-flight, or undefined when it is not for it. */
+  readonly wizardLineCommand: (line: string) => string | undefined;
 }
 
 export type ChatSlashComposition = ReturnType<typeof createChatSlashComposition>;
@@ -2890,13 +2904,13 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
-import { modelRegistryConfigView } from "./model-registry-config.js"; import { compactSummaryFailure } from "./compact-summary-failure.js";
+import { modelRegistryConfigView } from "./model-registry-config.js"; import { compactSummaryFailure } from "./compact-summary-failure.js"; import { summaryOutputCap } from "./summary-output-cap.js";
 import { OmegaSpendBudgetExceededError } from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
-import { findChatHardBudgetExceededError } from "./hard-budget.js";
-import { redactSensitiveText } from "./local-diagnostics.js";
+import { findChatHardBudgetExceededError, hardBudgetSpentUsd, type ChatHardBudgetController } from "./hard-budget.js";
 import { permittedBackend } from "./managed-settings.js";
 import { pluginDirectoriesFromChatArgs } from "../chat-command/launch-args.js";
+import { cleanExternalText } from "./external-text.js";
 
 /** The user's stop, a spent budget and a refused held secret end a fold; no second model is asked after one. */
 function isCompactionStop(error: unknown, signal: AbortSignal | undefined): boolean {

@@ -192,6 +192,7 @@ describe("onboarding wizard", () => {
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("how do you want to start"));
     stdin.write("2"); // guided → welcome
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("step 1/"));
     for (const next of ["step 2/", "step 3/", "step 4/", "step 5/"]) {
       stdin.write("S");
@@ -217,7 +218,7 @@ describe("typed /model and the model switch", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model anthropic claude-next-preview");
     await vi.waitFor(() => expect(switchModel).toHaveBeenCalledWith("anthropic", "claude-next-preview"));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ model → claude-next-preview"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ model → anthropic/claude-next-preview"));
     expect(lastFrame() ?? "").not.toContain("pick a model"); // no picker round-trip
   });
 

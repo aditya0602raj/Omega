@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/set-model-parameters.md": {
-      "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "5093a2255bf3" }],
+      "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "5bef531d2f9c" }],
       "packages/core/src/model-provider-http-error.ts:148-153": [{ "text": "let bodyCut = false; const body = maskSentBearerTokens(await response.text().catch(() => { bodyCut = true; return \"\"; })); // a reply that quotes a Vertex bearer token shows it masked (vertex-token-guard.ts)", "sha": "0820035d4c8b" }],
-      "packages/core/src/models.ts:1654-1722": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "6aab5f228799" }],
-      "packages/core/src/models.ts:1706-1719": [{ "text": "...(reasoningEffort && openRouter.reasoning === undefined && this.options.reasoningField !== \"none\"", "sha": "700351eb01c1" }],
-      "packages/core/src/models.ts:1714-1719": [{ "text": "...(() => {", "sha": "e52e0d58a60e" }],
+      "packages/core/src/models.ts:1654-1722": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "c2973a3f0d96" }],
+      "packages/core/src/models.ts:1706-1719": [{ "text": "...(reasoningEffort && openRouter.reasoning === undefined && this.options.reasoningField !== \"none\"", "sha": "57cf15532dce" }],
+      "packages/core/src/models.ts:1714-1719": [{ "text": "...(() => {", "sha": "6c9ed38183bd" }],
       "packages/core/src/models.ts:1741-1748": [{ "text": "", "sha": "0eb5729c0243" }],
       "packages/core/src/models.ts:1800-1811": [{ "text": "readonly honorsMaxOutputTokens?: boolean;", "sha": "72b0ba87fc4a" }],
       "packages/core/src/models.ts:295-303": [{ "text": "/**", "sha": "81d986e1921c" }],
@@ -26,8 +26,8 @@
       "packages/core/src/runtime.ts:5450-5457": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
       "packages/core/src/runtime.ts:5451-5456": [{ "text": "const baseAllowance = modelSettings?.maxOutputTokens !== undefined && pidCap !== undefined", "sha": "482e5064407c" }],
       "packages/core/src/runtime.ts:5474-5476": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }, { "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
-      "packages/core/src/runtime.ts:5487-5495": [{ "text": "...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),", "sha": "732a5837c01b" }],
-      "packages/core/src/runtime.ts:5493-5495": [{ "text": "const allowedRequest: ModelRequest = runOutputAllowance === undefined", "sha": "c39e5af836cc" }],
+      "packages/core/src/runtime.ts:5487-5495": [{ "text": "...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),", "sha": "56102a31aa90" }],
+      "packages/core/src/runtime.ts:5493-5495": [{ "text": "const allowedRequest: ModelRequest = runOutputAllowance === undefined", "sha": "519cf2814358" }],
       "packages/core/src/vertex-auth.ts:182-194": [{ "text": "/**", "sha": "c75b73f09a44" }],
       "packages/core/src/vertex-auth.ts:264-272": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],
       "schemas/agent-spec.schema.json:7": [{ "text": "\"additionalProperties\": false,", "sha": "caf6261bd512" }]

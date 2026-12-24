@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:46-55`
-- `packages/cli/src/society-run-command.ts:242-377`
+- `packages/cli/src/society-run-command.ts:47-56`
+- `packages/cli/src/society-run-command.ts:243-386`
 
 </details>
 
@@ -283,7 +283,7 @@ Source:
 Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
-- `packages/cli/src/serve-token-command.ts:110-144`
+- `packages/cli/src/serve-token-command.ts:110-139`
 - `packages/cli/src/cli-main.ts:1507`
 
 </details>
@@ -354,10 +354,10 @@ MCP stdio and HTTP clients accept `cacheToolsList: true`, so callers that share 
 Source:
 
 - `packages/core/src/mcp.ts:73-77`
-- `packages/core/src/mcp.ts:769-782`
-- `packages/core/src/mcp.ts:1440-1452`
-- `packages/core/src/mcp.ts:2511`
-- `packages/core/src/mcp.ts:2560-2566`
+- `packages/core/src/mcp.ts:775-788`
+- `packages/core/src/mcp.ts:1448-1460`
+- `packages/core/src/mcp.ts:2536`
+- `packages/core/src/mcp.ts:2585-2591`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3633-3637`
-- `packages/core/src/mcp.ts:4397-4413`
+- `packages/core/src/mcp.ts:3668-3672`
+- `packages/core/src/mcp.ts:4432-4448`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`

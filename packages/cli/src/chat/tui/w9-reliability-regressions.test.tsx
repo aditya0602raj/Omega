@@ -129,7 +129,7 @@ describe("1b. the end of an answer that can be the start of a known value", () =
         expect(longest(out), `${length}`).toBeLessThan(4);
       }
       out += stream.push(" ok") + stream.flush();
-      expect(out.endsWith("[redacted-key] ok"), out).toBe(true);
+      expect(out.endsWith("[redacted] ok"), out).toBe(true);
       expect(longest(out), `${length}`).toBeLessThan(4);
     }
   });

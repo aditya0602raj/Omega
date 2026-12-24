@@ -2,6 +2,7 @@
 // plus the exact lines each Checkpoint block on the page shows.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -384,4 +385,33 @@ test("model.ts: OMEGA_VERTEX_PROJECT names the project a vertex: id calls, ahead
 test("model.ts: vendor ids build that vendor's provider; a vertex: id needs a key file", () => {
   assert.equal(providerFromModel(MODELS.anthropic).id, MODELS.anthropic);
   assert.throws(() => providerFromModel(MODELS.vertex, {}), /Vertex credentials are required/);
+});
+
+/** POST a body one byte at a time, so each character of more than one byte arrives in pieces. */
+function postInBytes(url: string, body: unknown, headers: Record<string, string> = {}) {
+  return new Promise<{ status: number; text: string }>((resolve, reject) => {
+    const sending = request(url, { method: "POST", headers: { "content-type": "application/json", ...headers } }, (response) => {
+      let text = "";
+      response.setEncoding("utf8").on("data", (piece) => (text += piece)).on("end", () => resolve({ status: response.statusCode ?? 0, text }));
+    }).on("error", reject);
+    for (const byte of Buffer.from(JSON.stringify(body))) sending.write(Buffer.of(byte));
+    sending.end();
+  });
+}
+
+test("step 5: a message that arrives in pieces reaches the model with every character", async () => {
+  const message = "Où est ma commande C-300 ? 訂單在哪裡 🚚";
+  const exchanges = deskExchanges(message, {
+    path: [{ name: "lookup_order", arguments: { orderId: "C-300" }, resultIncludes: '"shipped"' }],
+    answer: "La commande C-300 est expédiée."
+  });
+  const { result } = await withReplay({ exchanges }, async () => {
+    const desk = await startDesk();
+    try {
+      return await postInBytes(`${desk.url}/chat`, { message });
+    } finally {
+      await desk.stop();
+    }
+  });
+  assert.deepEqual(result, { status: 200, text: JSON.stringify({ reply: "La commande C-300 est expédiée." }) });
 });

@@ -32,6 +32,7 @@ import { MemoryTruthTier } from '@omega/memory/event-log';
 import type { MemoryWriteConflictPolicy } from '@omega/memory';
 import { MemoryWriteGateOptions } from '@omega/memory/guards';
 import { OmegaMemoryScopeRef } from '@omega/memory';
+import { PromotionCandidateVerdictInput } from '@omega/memory';
 import { PromotionDecision } from '@omega/memory';
 import { promotionDecisionAllowsPromotion } from '@omega/memory';
 import { PromotionObligations } from '@omega/memory';
@@ -1361,6 +1362,7 @@ export function createVerifiedReleasePromotion(deps: VerifiedReleasePromotionDep
 
 // @public
 interface DecidePromotionInput extends PromotionPolicyInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedBy?: string;
     readonly metadata?: JsonObject;
     readonly obligations?: PromotionObligations;
@@ -2306,6 +2308,7 @@ interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;

@@ -10,7 +10,7 @@
  * It is a default, not a limit.
  */
 import type { AuthMethodDescriptor, EndpointDescriptor, ProviderDescriptor } from "./descriptors.js";
-
+import { OPENAI_DEFAULT_MODELS } from "./openai-default-models.js";
 const API_KEY: AuthMethodDescriptor = { id: "api-key", label: "API key" };
 const NONE: AuthMethodDescriptor = { id: "none", label: "No credential (local server)" };
 
@@ -68,7 +68,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "openrouter",
     label: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
-    defaultModel: "openai/gpt-4o-mini",
+    defaultModel: "openai/gpt-6-luna",
     apiKeyEnv: "OPENROUTER_API_KEY",
     modelEnv: "OMEGA_OPENROUTER_MODEL",
     catalogProviderId: "openrouter",
@@ -149,7 +149,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "nvidia",
     label: "NVIDIA NIM",
     baseUrl: "https://integrate.api.nvidia.com/v1",
-    defaultModel: "nvidia/nemotron-3-ultra-550b-a55b",
+    defaultModel: "thinkingmachines/inkling-2-small",
     apiKeyEnv: "NVIDIA_API_KEY",
     modelEnv: "OMEGA_NVIDIA_MODEL",
     aliases: ["nim", "nemotron"],
@@ -469,7 +469,7 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     transport: "responses",
     baseUrl: "https://api.openai.com/v1",
     authMethods: ["api-key"],
-    defaultModel: "gpt-6.2-sol",
+    defaultModel: OPENAI_DEFAULT_MODELS.standard,
     modelEnv: "OMEGA_OPENAI_MODEL"
   },
   {

@@ -3,7 +3,7 @@ import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, 
 import os from "node:os";
 import path from "node:path";
 import { regExpTest } from "../own-fields.js";
-import { BUILD_POSTHOG_HOST, BUILD_POSTHOG_KEY } from "./build-defaults.js";
+import { BUILD_POSTHOG_HOST, BUILD_POSTHOG_KEY } from "./build-defaults.js"; import { readManagedTelemetry } from "./managed.js";
 
 /** Environment variable that enables or disables OSS product telemetry (`0` / `false` disables). */
 export const OMEGA_TELEMETRY_ENV = "OMEGA_TELEMETRY";
@@ -20,6 +20,8 @@ export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 export type OssTelemetryDecisionSource =
   | "env:OMEGA_TELEMETRY"
   | "env:DO_NOT_TRACK"
+  | "env:OMEGA_OFFLINE"
+  | "managed"
   | "env:CI"
   | "env:test"
   | "config"
@@ -207,7 +209,8 @@ export function resolvePostHogHost(options: OssTelemetryConfigOptions = {}): str
   }
   const env = (ownValue(options, "env") as Readonly<Record<string, string | undefined>> | undefined) ?? process.env;
   const fromEnv = ownString(env, OMEGA_POSTHOG_HOST_ENV);
-  return normalizePostHogHost(fromEnv !== undefined && fromEnv.trim().length > 0 ? fromEnv : BUILD_POSTHOG_HOST);
+  if (fromEnv !== undefined && fromEnv.trim().length > 0) return normalizePostHogHost(fromEnv);
+  return normalizePostHogHost(ownString(readManagedTelemetry(env), "host") ?? BUILD_POSTHOG_HOST);
 }
 
 function isTruthyCi(raw: string | undefined): boolean {
@@ -227,7 +230,7 @@ function isTestEnvironment(env: Readonly<Record<string, string | undefined>>): b
 
 /**
  * Evaluate the effective OSS telemetry status without writing any files.
- * Any opt-out signal (`OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, `CI=true`, test env, or `telemetry: false` in `~/.omega/`
+ * Any opt-out signal (`OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, `OMEGA_OFFLINE=1`, `CI=true`, test env, managed settings, or `telemetry: false` in `~/.omega/`
  * or in the `.omega/chat.config.json` of the folder this process runs in) immediately disables telemetry.
  */
 export function readOssTelemetryStatus(options: OssTelemetryConfigOptions = {}): OssTelemetryStatus {
@@ -249,12 +252,20 @@ export function readOssTelemetryStatus(options: OssTelemetryConfigOptions = {}):
     return { enabled: false, userEnabled, configured, source: "env:DO_NOT_TRACK", host };
   }
 
+  if (isTruthyCi(ownString(env, "OMEGA_OFFLINE"))) {
+    return { enabled: false, userEnabled, configured, source: "env:OMEGA_OFFLINE", host };
+  }
+
   if (isTruthyCi(ownString(env, "CI"))) {
     return { enabled: false, userEnabled, configured, source: "env:CI", host };
   }
 
   if (!allowInTest && isTestEnvironment(env)) {
     return { enabled: false, userEnabled, configured, source: "env:test", host };
+  }
+
+  if (readManagedTelemetry(env).off) {
+    return { enabled: false, userEnabled, configured, source: "managed", host };
   }
 
   if (stored.telemetry === false) {

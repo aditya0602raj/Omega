@@ -48,6 +48,9 @@ function pickLauncher(host: SandboxNetworkNoneHostInput, pick?: LauncherPick): v
 }
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 // Cross-area contract: "When the host cannot confine the local sandbox (no unprivileged user namespaces /
 // apparmor restriction) AND what the user turned on needs it, print exactly ONE line: `Sandbox: restricted on this host

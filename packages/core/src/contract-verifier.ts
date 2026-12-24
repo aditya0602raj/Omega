@@ -66,7 +66,7 @@ export interface ContractVerificationRequest {
   readonly approveShellProbe?: (call: ToolCall) => Promise<ToolApprovalDecision>;
   /** Maximum tool-use turns allowed for the clean-context verifier. Default 4. */
   readonly maxTurns?: number;
-  /** Per-call maxOutputTokens cap for the verifier. Default 16,384. */
+  /** Per-call maxOutputTokens cap for the verifier. Default 16,384; none on a route that refuses output caps. */
   readonly maxOutputTokens?: number;
   /** Overall wall-clock timeout in ms for one verification pass. Default 45,000. */
   readonly timeoutMs?: number;
@@ -458,7 +458,7 @@ export async function runExecutableContractVerification(
   const systemPrompt = allowShellProbes ? VERIFIER_SYSTEM_PROMPT : RO_VERIFIER_SYSTEM_PROMPT;
   const activeTools = allowShellProbes ? VERIFIER_TOOLS : RO_VERIFIER_TOOLS;
   const maxTurns = Math.max(1, Math.min(10, Math.floor(request.maxTurns ?? DEFAULT_MAX_TURNS)));
-  const maxOutputTokens = Math.max(1_024, Math.floor(request.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS));
+  const maxOutputTokens = request.maxOutputTokens === undefined && mayRefuseOutputCap(request.provider) ? undefined : Math.max(1_024, Math.floor(request.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS));
   const timeoutMs = Math.max(5_000, Math.floor(request.timeoutMs ?? DEFAULT_TIMEOUT_MS));
 
   const controller = new AbortController();
@@ -534,7 +534,7 @@ export async function runExecutableContractVerification(
         tools: forceTextOnlySynthesis ? [] : [...activeTools],
         modalities: ["text"],
         promptCache: { key: verifierCacheKey },
-        maxOutputTokens,
+        ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
         signal: controller.signal
       }));
 
@@ -684,3 +684,4 @@ export const VERIFIER_SHELL_APPROVAL_TOOL: ToolDefinition = {
     throw new Error("Verifier shell approval tool is an approval descriptor, not a direct executable.");
   }
 };
+import { mayRefuseOutputCap } from "./model-chain-output-cap.js";

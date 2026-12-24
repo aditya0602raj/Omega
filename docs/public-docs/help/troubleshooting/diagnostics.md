@@ -49,6 +49,8 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 | Windows shell prerequisites | ▲ on Windows, `git` is not on `PATH`, or chat finds no `bash`: it runs command lines with the `bash` on `PATH` or the one of Git for Windows, or with the shell in `OMEGA_SHELL`; only Windows has this row | [the installation guide](../../get-started/installation.md#before-you-start) |
 | update cache | ▲ `~/.omega/update-check.json` is unreadable, its last check is in the future, or its count of updates behind is not a number of 0 or more | `omega update --check` |
 | shell sandbox | ▲ this host cannot give chat's shell its Linux mount namespace, so the home folder's credential stores stay readable, or cannot hold a local sandbox with `network: "none"`; the row appears only then | the host-wide `sysctl` where a kernel setting is the cause; [`omega doctor sandbox`](../../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
+| update server | ▲ a release address or channel that `omega update` cannot use, or a `~/.omega/config.json` that is not valid JSON, stops the updates of an install that uses a release server; the row appears only then | correct it, then `omega update --check` |
+| start cache | ▲ a chat start does not use `~/.omega/compile-cache`, because it is a link, belongs to someone else or other users can open or change it; the chat works and opens slower. The row appears only then. With a home folder that is reached through a link it reads ✓ | delete the folder the row names; the next chat makes it again |
 | AI connection | ▲ no stored vendor or recognized non-empty API-key environment variable is found; an environment-only key counts and is shown as not stored | `omega login` |
 | chat default model | ▲ project chat is pinned to the offline `echo` model | `omega doctor --fix` or `omega login` |
 | backend vendor | ▲ the project chat backend is not a vendor the CLI knows | `omega login` |
@@ -74,6 +76,7 @@ The checks and their order: `packages/cli/src/doctor/checks.ts:54-66`, `packages
 ```text
 $ omega mcp add search no-such-mcp-server
 Added MCP server 'search' (user scope, gated). Run 'omega chat' to use its tools.
+note: command "no-such-mcp-server" was not found on PATH. Install it, or correct the entry; omega mcp test search checks it.
 
 $ omega mcp add files node "<path to server.mjs>"
 Added MCP server 'files' (user scope, gated). Run 'omega chat' to use its tools.
@@ -89,7 +92,7 @@ $ omega doctor
 (exit status 1)
 ```
 
-**Why.** `omega mcp add` saves an entry even when its command does not exist, so the mistake shows up only when the server is started. The doctor checks every saved entry.
+**Why.** `omega mcp add` saves an entry even when its command does not exist, with a note that it was not found, so you can install the command later. The doctor checks every saved entry.
 
 **Fix.** Install the command, or correct the entry: `omega mcp get <name>` shows it, and `omega mcp remove <name>` deletes it. Then probe it with [`omega mcp test`](#omega-mcp-test-probes-one-server).
 
@@ -254,6 +257,7 @@ MCP probe "notes" (user scope)
 
 $ omega mcp add search no-such-mcp-server
 Added MCP server 'search' (user scope, gated). Run 'omega chat' to use its tools.
+note: command "no-such-mcp-server" was not found on PATH. Install it, or correct the entry; omega mcp test search checks it.
 
 $ omega mcp test search
 MCP probe "search" (user scope)
@@ -273,7 +277,7 @@ It connects to the server and lists its tools; it reads the configuration and wr
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:567-570`.
+`packages/cli/src/mcp-command.ts:600-603`.
 
 </details>
 
@@ -357,7 +361,7 @@ A local record does not prove that a remote collector accepted a trace:
 
 <details><summary>Source</summary>
 
-Local sink selection: `packages/core/src/default-trace-sink.ts:281-309`; web trace listing: `packages/cli/src/web-command.ts:570-574`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:203-204`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:150-158`.
+Local sink selection: `packages/core/src/default-trace-sink.ts:281-309`; web trace listing: `packages/cli/src/web-command.ts:596-600`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:204-205`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:150-158`.
 
 </details>
 
@@ -458,9 +462,9 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 <details><summary>Source</summary>
 
-[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:172-207`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1814-1871`; request origin checks: `packages/cli/src/web-command.ts:358-397`.
+[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:175-210`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1853-1910`; request origin checks: `packages/cli/src/web-command.ts:375-414`.
 
-Connect's vendor list: `packages/cli/src/connect/store.ts:53-91`; login vendor validation: `packages/cli/src/auth-command.ts:623-630`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:47-61`, `packages/cli/src/run-spec-file.ts:141-162`.
+Connect's vendor list: `packages/cli/src/connect/store.ts:53-91`; login vendor validation: `packages/cli/src/auth-command.ts:619-626`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:47-61`, `packages/cli/src/run-spec-file.ts:141-162`.
 
 </details>
 

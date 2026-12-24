@@ -743,7 +743,7 @@ The approval rule in the runtime and the MCP tool server reads `annotations`, `r
 
 <details><summary>Source</summary>
 
-A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9147-9164`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9169-9172`, `packages/core/src/runtime.ts:9224`). A tool's `isConcurrencySafe` is declared at `packages/core/src/types.ts:2995-3015` and read once per call in place of `readOnly` at `packages/core/src/runtime.ts:14382-14408`; while results are screened, a tool that is not `readOnly` stays serial (`packages/core/src/run-injection-taint.ts:269-286`); a serial-marked read's result counts against earlier completion evidence (`packages/core/src/runtime.ts:9252-9257`); `shell`'s is at `packages/core/src/baseline-bash-tools.ts:914-921` and `file_read`'s at `packages/core/src/personal-tools.ts:2100-2107`.
+A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9147-9164`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9169-9172`, `packages/core/src/runtime.ts:9224`). A tool's `isConcurrencySafe` is declared at `packages/core/src/types.ts:2995-3015` and read once per call in place of `readOnly` at `packages/core/src/runtime.ts:14394-14420`; while results are screened, a tool that is not `readOnly` stays serial (`packages/core/src/run-injection-taint.ts:269-286`); a serial-marked read's result counts against earlier completion evidence (`packages/core/src/runtime.ts:9252-9257`); `shell`'s is at `packages/core/src/baseline-bash-tools.ts:914-921` and `file_read`'s at `packages/core/src/personal-tools.ts:2100-2107`.
 
 </details>
 
@@ -796,7 +796,7 @@ The tool loop does not act on these six. The run option `contractPolicy` reads t
 
 <details><summary>Source</summary>
 
-The contract takes `risk`, `approval`, `auth`, `evidence.required` and `dataClasses` from each tool's annotations (`packages/core/src/agent-contract.ts:1085-1096`), and the policy checks them (`packages/core/src/agent-contract.ts:571-610`). The runtime evaluates the policy before the first model call (`packages/core/src/runtime.ts:3119-3129`). The importers set `title`, `openWorld` and `provenance` (`packages/core/src/openapi.ts:386-400`, `packages/core/src/mcp.ts:4586-4611`).
+The contract takes `risk`, `approval`, `auth`, `evidence.required` and `dataClasses` from each tool's annotations (`packages/core/src/agent-contract.ts:1085-1096`), and the policy checks them (`packages/core/src/agent-contract.ts:571-610`). The runtime evaluates the policy before the first model call (`packages/core/src/runtime.ts:3119-3129`). The importers set `title`, `openWorld` and `provenance` (`packages/core/src/openapi.ts:386-400`, `packages/core/src/mcp.ts:4621-4646`).
 
 </details>
 
@@ -840,7 +840,7 @@ One entry of `annotations.auth`:
 
 <details><summary>Source</summary>
 
-The OpenAPI importer builds `auth` from the security schemes (`packages/core/src/openapi.ts:1089-1116`) and `provenance` from the document (`packages/core/src/openapi.ts:396-403`, `packages/core/src/openapi.ts:310`). The MCP importer's provenance is at `packages/core/src/mcp.ts:4607-4611`, and `connectAndRegisterMcpServer` passes the server's id as `source` (`packages/core/src/mcp-registry.ts:262-267`).
+The OpenAPI importer builds `auth` from the security schemes (`packages/core/src/openapi.ts:1089-1116`) and `provenance` from the document (`packages/core/src/openapi.ts:396-403`, `packages/core/src/openapi.ts:310`). The MCP importer's provenance is at `packages/core/src/mcp.ts:4642-4646`, and `connectAndRegisterMcpServer` passes the server's id as `source` (`packages/core/src/mcp-registry.ts:262-267`).
 
 </details>
 

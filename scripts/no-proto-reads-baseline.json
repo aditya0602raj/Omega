@@ -4017,24 +4017,6 @@
       "reason": "approval gate file: an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (HIGH under ruling 51(4) where it crosses a tenant); open"
     },
     {
-      "file": "packages/cli/src/chat/evolve-slash-command.ts",
-      "fn": "createEvolveSlashCommand.run",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/evolve-slash-command.ts",
-      "fn": "createEvolveSlashCommand.run",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
       "file": "packages/cli/src/chat/external-platform-surface.ts",
       "fn": "buildExternalPlatformReceipt",
       "category": "proto-read",
@@ -4616,24 +4598,6 @@
       "category": "proto-read",
       "field": "url",
       "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/mcp-probe.ts",
-      "fn": "formatMcpTestReport",
-      "category": "proto-read",
-      "field": "url",
-      "site": "shown.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/mcp-probe.ts",
-      "fn": "formatMcpTestReport",
-      "category": "proto-read",
-      "field": "url",
-      "site": "shown.url",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
@@ -7734,15 +7698,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
-      "file": "packages/cli/src/chat/tui/live-controller.ts",
-      "fn": "createLiveTuiController.addMcpServer",
-      "category": "proto-read",
-      "field": "url",
-      "site": "gated.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
       "file": "packages/cli/src/chat/tui/managed-controller.ts",
       "fn": "errorStatus",
       "category": "proto-read",
@@ -10753,22 +10708,6 @@
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
-      "inventory": null
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "runMcpCommand",
-      "category": "proto-read",
-      "field": "url",
-      "site": "shown.url",
-      "inventory": null
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "runMcpCommand",
-      "category": "proto-read",
-      "field": "url",
-      "site": "shown.url",
       "inventory": null
     },
     {
@@ -29029,15 +28968,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
-      "file": "packages/core/src/shell-line-guard.ts",
-      "fn": "ShellLineWalk.eventOnce",
-      "category": "regexp-decision",
-      "field": "identifier",
-      "site": "/\\bCDPATH\\b/.test(this.rawAll)",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
       "file": "packages/core/src/shown-name.ts",
       "fn": "isShownName",
       "category": "regexp-decision",
@@ -35532,60 +35462,6 @@
       "category": "proto-read",
       "field": "dryRun",
       "site": "initial.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.loadConfig",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "parsed.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.loadConfig",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "parsed.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "patch.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "patch.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "this.config.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "this.config.dryRun",
       "inventory": null,
       "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
     },

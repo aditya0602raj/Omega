@@ -313,7 +313,7 @@ export async function executeClthFusionPhase2(
       }
     );
   } catch (error) {
-    phase2Error = `${error instanceof Error ? error.message : String(error)}${missingFusionKeyHint(config, error)}`;
+    phase2Error = `${redactVisibleCredentialAndPathText(error instanceof Error ? error.message : String(error))}${missingFusionKeyHint(config, error)}`;
   }
 
   const afterFiles = snapshotWorkspaceFingerprints(input.workspaceRoot);
@@ -361,3 +361,4 @@ function missingFusionKeyHint(config: ClthFusionConfig, error: unknown): string 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelErrorHttpStatus } from "@omega/core";
 import { checkCurrentModelPolicy } from "./managed-settings.js";
+import { redactVisibleCredentialAndPathText } from "./sensitive-text-redaction.js";

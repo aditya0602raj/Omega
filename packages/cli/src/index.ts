@@ -19,11 +19,13 @@
  */
 import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
-import { installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+import { endsAsHangup, installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
 import { paintStartupProgress } from "./startup-progress.js";
+import { markSession } from "./session-marker.js";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+if (isMainModule()) markSession(realpathSync(process.argv[1]!)); // before the title hides the path
 if (isMainModule() && !process.title.startsWith("omega /")) process.title = "omega"; // ps and terminal tabs read omega, not node (a host importing this keeps its name; so does a launcher that named its folder)
 /**
  * `omega --version` and `omega -v`, answered here, before the CLI's module graph loads (#12848, startup slice 1).
@@ -227,6 +229,7 @@ if (isMainModule()) {
   // the command still finishes and exits with its own code; Node crashed on the unhandled `write EPIPE` instead and
   // exited 1. Later writes to the closed stream report nothing. Any other stream error still throws.
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
+    if (endsAsHangup(error)) return;
     if (!isReaderGone(error)) {
       throw error;
     }

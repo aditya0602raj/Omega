@@ -14,7 +14,7 @@
       "packages/core/src/runtime.ts:7229-7269": [{ "text": "completionAuditActive,", "sha": "a7fa2b4289d9" }],
       "packages/core/src/runtime.ts:7289-7332": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
       "packages/core/src/runtime.ts:7333-7381": [{ "text": "content: JSON.stringify(result.content)", "sha": "5b84643955bb" }],
-      "packages/core/src/runtime.ts:7382-7719": [{ "text": "const text = deferral ? COMPLETION_AUDIT_ONE_ACTION_NOTE : COMPLETION_AUDIT_PLAN_RESULT;", "sha": "f5b68337af94" }],
+      "packages/core/src/runtime.ts:7382-7719": [{ "text": "const text = deferral ? COMPLETION_AUDIT_ONE_ACTION_NOTE : COMPLETION_AUDIT_PLAN_RESULT;", "sha": "383d2a93e5f8" }],
       "packages/core/src/runtime.ts:7720-7763": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "3d5a3283db12" }],
       "packages/core/src/runtime.ts:7805-7819": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
       "packages/core/src/runtime.ts:7855-7912": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],
@@ -24,7 +24,7 @@
       "packages/core/src/tool-approval-rejection.ts:10-15": [{ "text": "export const APPROVAL_REJECTION_CONTINUATION_INSTRUCTION =", "sha": "8e84454673c7" }],
       "packages/core/src/tools.ts:623-665": [{ "text": "/**", "sha": "725e918e0c09" }],
       "packages/core/src/tools.ts:674-682": [{ "text": "async execute(", "sha": "3b28d06b9acf" }],
-      "packages/core/src/tools.ts:912-972": [{ "text": "} catch (error) {", "sha": "295dee58a457" }],
+      "packages/core/src/tools.ts:912-972": [{ "text": "} catch (error) {", "sha": "ab78d2164d17" }],
       "packages/core/src/workflow.ts:2743-2894": [{ "text": "if (node.kind === \"tool\") {", "sha": "1d7895243977" }]
     }
   }

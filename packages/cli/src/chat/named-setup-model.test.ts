@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { projectChatConfigPath } from "./config.js";
 import { modelNamedFor } from "./named-setup-model.js";
 import { persistOnboardingProviderChoice } from "./onboarding-persistence.js";
@@ -120,22 +120,44 @@ describe("setup inside a chat", () => {
     });
   });
 
-  it("line mode: /getstarted goes on with the typed model and does not save it", async () => {
-    const switchModel = vi.fn();
+  it("line mode: /getstarted saves the model that is named in the command itself", async () => {
     await runOnboarding(
       {
         io: { env, stdout: { write: () => true } },
         json: false,
         workspaceRoot: root,
+        currentModel: "gpt-4.1",
+        env,
+        namedModel: () => "gpt-4.1",
+      } as unknown as Parameters<typeof runOnboarding>[0],
+      "/getstarted use openai gpt-4o",
+    );
+    expect(project()).toMatchObject({ backend: "openai", model: "gpt-4o" });
+  });
+  it("line mode: /getstarted goes on with the typed model and does not save it", async () => {
+    let out = "";
+    await runOnboarding(
+      {
+        io: {
+          env,
+          stdout: {
+            write: (text: string) => {
+              out += text;
+              return true;
+            },
+          },
+        },
+        json: false,
+        workspaceRoot: root,
         currentModel: "gpt-4o",
         env,
-        switchModel,
         namedModel: (backend: string) =>
           modelNamedFor(backend, ["--model", "openai/gpt-4o"], root, env),
       } as unknown as Parameters<typeof runOnboarding>[0],
       "/getstarted use openai",
     );
-    expect(switchModel).toHaveBeenCalledWith("gpt-4o");
+    expect(out).toContain("gpt-4o");
+    expect(out).not.toContain("gpt-6");
     expect(project()).toMatchObject({ backend: "openai" });
     expect(project()).not.toHaveProperty("model");
   });

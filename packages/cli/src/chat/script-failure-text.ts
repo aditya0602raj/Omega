@@ -8,7 +8,7 @@
  */
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { ownField } from "../own-fields.js";
-import { isAuthError } from "./auth-error-hint.js";
+import { isAuthError, isReplyFormatError } from "./auth-error-hint.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT } from "./cut-answer.js";
 import { buildOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
@@ -20,6 +20,9 @@ import { oneLine, truncateText, writeOut } from "./utils.js";
 
 /** A retry can not help a refused or expired credential, so that failure names the sign-in instead of /retry. */
 export const TURN_CREDENTIAL_REFUSED = "The provider refused your sign-in or key.";
+/** Claude's reply missed the format it was asked for, also after the one resend. */
+export const TURN_REPLY_FORMAT =
+  "Claude's reply did not match the required format, so nothing in it was used.";
 export const TURN_SIGN_IN_AGAIN =
   "/login shows how to sign in again. Then `omega chat --continue` picks this session up.";
 
@@ -185,6 +188,7 @@ export function writeTurnFailureBesideOutput(
       io,
       `  This chat is longer than the model can read at once.\n  ${CONTEXT_WINDOW_FULL_FIX}\n`,
     );
+  else if (isReplyFormatError(input.message)) writeBesideAnswer(io, `  ${TURN_REPLY_FORMAT}\n`);
   else if (isAuthError(input.message))
     writeBesideAnswer(io, `  ${TURN_CREDENTIAL_REFUSED}\n  ${TURN_SIGN_IN_AGAIN}\n`);
 }

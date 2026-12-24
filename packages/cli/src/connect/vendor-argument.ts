@@ -146,7 +146,7 @@ export function unknownVendorMessage(token: string, command: string, flag = "ven
     `Unsupported vendor${shown !== undefined ? ` '${shown}'` : `: ${providerNameNotShown(flag)}`}. Nothing was written; your stored credentials are unchanged.\n` +
     (subcommandHint !== undefined ? `Did you mean \`${subcommandHint}\`?\n` : "") +
     (closest.length > 0 ? `Closest: ${closest.join(", ")}.\n` : "") +
-    (closest.length === 0 && command === "login" ? loginNameHint(token) : "") +
+    (closest.length === 0 && subcommandHint === undefined && command === "login" ? loginNameHint(token) : "") +
     `Supported vendors: ${ids.join(" · ")}\n` +
     exampleLine
   );

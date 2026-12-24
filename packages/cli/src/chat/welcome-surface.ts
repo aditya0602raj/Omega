@@ -33,6 +33,8 @@ export interface ChatWelcomeOptions {
    * One turn given as an argument (ChatCommandIo.oneShot): only the brand line, since nothing can be typed after it.
    */
   readonly oneShot?: boolean;
+  /** The session has no saved record (its folder cannot be written), so the welcome does not promise a resume. */
+  readonly unsaved?: boolean;
   /** Stdout is not a terminal: every folder gets the text 1.9.0 printed, because a script may read it. */
   readonly script?: boolean;
 }
@@ -105,7 +107,7 @@ export function chatWelcome(
     "",
     ...actions,
     "",
-    `  ${s.dim(`session ${sessionId} · resume later with /resume`)}`,
+    `  ${s.dim(options.unsaved === true ? `session ${sessionId} · not saved` : `session ${sessionId} · resume later with /resume`)}`,
     `  ${s.muted("⏎ send   ⇧⏎ newline   ⌃C stop   ⇥ complete")}`,
     ""
   ];

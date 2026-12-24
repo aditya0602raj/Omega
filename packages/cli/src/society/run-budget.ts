@@ -38,7 +38,7 @@
 import {
   EchoModelProvider,
   estimateRequestTokens, keepInternalCallsOnGenerate,
-  modelProviderDeclaration, modelRequestServiceTier,
+  modelProviderDeclaration, modelRequestServiceTier, modelResponseServiceTier,
   OMEGA_MODEL_PROVIDER_SPEND_BINDING,
   type ContentPart,
   type ModelProvider,
@@ -175,9 +175,7 @@ function callTokens(provider: ModelProvider, request: ModelRequest, response: Mo
 
 /** The service tier the answer names, else the one the request asked for: what the call is billed at. */
 function callTerms(provider: ModelProvider, request: ModelRequest, response: ModelResponse): ModelCallTerms {
-  const raw: unknown = response.raw;
-  const named: unknown = raw !== null && typeof raw === "object" && Object.hasOwn(raw, "service_tier") ? (raw as Record<string, unknown>).service_tier : undefined;
-  const serviceTier = typeof named === "string" ? named : modelRequestServiceTier(provider, request);
+  const serviceTier = modelResponseServiceTier(response) ?? modelRequestServiceTier(provider, request);
   return serviceTier === undefined ? {} : { serviceTier };
 }
 

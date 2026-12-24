@@ -20,7 +20,7 @@ import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import path from "node:path";
 import {
-  openPostgresRevisionLedger, revisionOverlapEnabled, type RevisionDrainState, listAllStudioRunCandidates, startStudioServer, StudioSessionKeys, STUDIO_CONTEXT_REPAIR_POLICY_RECORD_STORE_ENV, STUDIO_CONTEXT_STORE_ENV, studioToolJournalEnv, withoutStudioToolJournalEnv, STUDIO_TOOL_JOURNAL_REQUIRED_ENV, StudioDevStore, StudioWorkerHost, checkStudioRunStoreUrl, openStudioRunStoreUrl,
+  openPostgresRevisionLedger, revisionOverlapEnabled, type StudioModelRefusal, type RevisionDrainState, listAllStudioRunCandidates, startStudioServer, StudioSessionKeys, STUDIO_CONTEXT_REPAIR_POLICY_RECORD_STORE_ENV, STUDIO_CONTEXT_STORE_ENV, studioToolJournalEnv, withoutStudioToolJournalEnv, STUDIO_TOOL_JOURNAL_REQUIRED_ENV, StudioDevStore, StudioWorkerHost, checkStudioRunStoreUrl, openStudioRunStoreUrl,
   type StudioProject, type StudioServerHandle, type StudioDeploymentStop, MASK_KEY_ENV, parseStudioMaskKey
 } from "@omega/studio";
 import { studioChatTurnOf } from "@omega/studio-protocol";
@@ -57,6 +57,7 @@ import { serveMemories } from "./memories-mount.js";
 import { createServeMemoryDreaming, type ServeMemoryDreaming, type ServeMemoryDreamingOptions } from "./memory-dreaming.js";
 import { resolveServeMaxConcurrentRuns, resolveServeOverloadRetryAfterSeconds } from "./overload-gate.js";
 import { createRevisionRuntime, preparedRevisionRuntime, type ManagedRuntimeOptions } from "./revision-runtime.js";
+import { serveWorkerLine } from "./worker-log.js";
 import { serveAdmission, serveCronRevision, serveRevisionDigest, type AgentServerStage } from "./revision-staging.js";
 export const DEFAULT_SERVE_HOST = "127.0.0.1";
 export const DEFAULT_SERVE_PORT = 8080;
@@ -158,6 +159,8 @@ export interface AgentServerOptions {
   readonly maxConcurrentRuns?: number | false;
   /** Whole seconds sent in `Retry-After` on overload 503 responses (defaults to OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS or 1). */
   readonly overloadRetryAfterSeconds?: number;
+  /** The models this server refuses, asked before each run and each try (`omega serve` passes the managed model policy); absent, none. */
+  readonly modelRefusal?: StudioModelRefusal;
 }
 
 export interface DrainReport {
@@ -353,8 +356,10 @@ async function startWithProjectAuth(
   refuseJsWorkerUnderLayoutH(projectPath, layoutH); // Layout H: no JS or TS project code in a host-run worker.
   const worker = await StudioWorkerHost.start({
     target: { kind: "project", path: projectPath }, root, reload: "off", env, startupMode: "serve",
-    ...(options.workerExecArgv === undefined ? {} : { execArgv: options.workerExecArgv })
+    ...(options.workerExecArgv === undefined ? {} : { execArgv: options.workerExecArgv }),
+    ...(Object.hasOwn(options, "modelRefusal") && options.modelRefusal !== undefined ? { modelRefusal: options.modelRefusal } : {})
   });
+  worker.subscribe(({ event }) => { const line = serveWorkerLine(event); if (line !== undefined) process.stderr.write(`omega serve: ${line}\n`); });
   const storeMove = new AbortController(); // aborted when the dev store closes: the project Store move stops with it
   let devStore: StudioDevStore | undefined;
   let studio: StudioServerHandle | undefined; let telemetry: ReturnType<typeof createAgentServerTelemetryMount> | undefined;

@@ -104,6 +104,17 @@ const REFUSALS: readonly [
     "Claude-Sonnet-4.5",
     { status: 404, body: openAiError(null, "Model not found", "not_found_error") },
   ],
+  // https://openrouter.ai/docs/api/reference/errors-and-debugging
+  [
+    "openrouter",
+    "openai/gpt-4o-mini",
+    {
+      status: 404,
+      body: JSON.stringify({
+        error: { code: 404, message: "Not found", metadata: { error_type: "not_found" } },
+      }),
+    },
+  ],
 ];
 
 const TOKENS = { input: 12, output: 3 };

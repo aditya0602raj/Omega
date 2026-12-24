@@ -70,7 +70,7 @@ session chat-<id> ended (1 turn).
 session saved — resume: omega chat --continue (or --session chat-<id>)
 ```
 
-The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: `omega chat --continue` reopens it. Typed into a terminal instead of piped, the same command opens the full-screen interface.
+The banner names the working directory and the model. Your message, the reply and a status line follow: turn count, model, session id, context size, spend and background tasks. The last line reopens the saved session. In a terminal, and on a script's stderr, that line also names the backend. Typed into a terminal, the command opens the full-screen interface.
 
 ## Answer display and check calls
 
@@ -95,26 +95,26 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--memory-store <path>` | path | `.omega/chat-memory.json` | Where governed memory for this project is kept |
 | `--session-store <path>` | path | records in `.omega/chat-sessions.v2/` | Where session transcripts are kept; the records go in a directory beside the path, named `<path without .json>.v2/` |
 | `--orchestration-scripts`, `--no-orchestration-scripts` | flag | off | Enable or disable experimental JavaScript orchestration scripts. The off switch wins. [Turn it on and check it](orchestration-script-runs.md#turn-it-on-and-check-it) gives both launch commands, the `/scripts list --json` check and recovery steps |
-| `--json` | flag | off | Line mode that prints one JSON record per turn or slash command. A turn's `events` hold every model event, raw provider chunks too, so a long turn makes a long line; `--json --events` prints short lines without them |
+| `--json` | flag | off | Line mode that prints one JSON record per turn or slash command. In a turn's `toolResults`, a shell command has its `exitCode`. A turn's `events` hold every model event, raw provider chunks too, so a long turn makes a long line; `--json --events` prints short lines without them |
 | `--no-tui`, `--classic` | flag | off | Line mode that prints text for people |
 | `--plain` | flag | on unless the session is interactive | Print text without Markdown or syntax rendering; formatting does not bypass the answer check |
 | `--tui`, `--fullscreen`, `--demo` | flag | full-screen when stdin is a terminal | Force the full-screen interface, run it in the terminal's alternate screen, or open it on a scripted offline session to look around |
-| `--onboarding`, `--getstarted`, `--no-onboarding` | flag | the wizard opens on a first run | Open the setup wizard at launch, or prevent it from opening. Full-screen interface |
+| `--onboarding`, `--getstarted`, `--no-onboarding` | flag | the wizard opens on a first run | Open the setup wizard at launch, or prevent it from opening. Line mode opens it only with `--onboarding` |
 | `--workspace-server <url>`, `--local` | URL, flag | the local project | Attach the full-screen interface to a remote workspace; `--local` (alias `--in-process`) keeps it in this process when a managed daemon is configured |
-| `--trust-directory trusted\|reduced` | choice | asked at a terminal (full-screen or line mode) in a directory with no saved decision; with no terminal, the directory runs reduced | Record the directory's trust decision, or change a saved one. A recorded decision is kept; `omega permissions trust-directory` changes it. [Sandbox and safety](sandbox-and-safety-trust.md#directory-trust) |
+| `--trust-directory trusted\|reduced` | choice | asked at a terminal (full-screen or line mode) in a directory with no saved decision; with no terminal, the directory runs reduced | Record the directory's trust decision, or change a saved one. A recorded decision is kept; `omega permissions trust-directory` changes it. Any other value is not used: the directory keeps the trust it has, and a line on stderr says so. [Sandbox and safety](sandbox-and-safety-trust.md#directory-trust) |
 | `--dangerously-allow-all-tools` | flag | off | Start in `full-access`, which skips most approval prompts but does not bypass tool-specific checks. See [Permission modes](approvals-and-safety.md#permission-modes). Aliases `--yolo`, `--full-access` |
 | `--preaction-deny` | flag | off | Refuse every tool that does not declare itself read-only, in every mode. A forged, team-written or composite tool's claim, or an untrusted MCP server's, does not count. [Approvals and safety](approvals-and-safety.md#read-only-tool-sets) |
 | `--token-budget <n>`, `--cost-budget-usd <n>` | number | none | Advisory warning budgets that warn when crossed; past them a society route or task-tree team starts no further member, but they do not stop the lead's turn. A `delegate_to_society` call, `plan_task_tree` and `wide_research` are counted but not stopped |
-| `--max-budget-usd <n>` | number | none | Hard USD spend cap across the lead, delegates, verifiers and retries. Once estimated spend reaches the cap, no further billable model call is dispatched and chat exits with code 3; starting on an unpriced route is refused with exit 2 |
-| `--input-format <text\|jsonl>` | choice | `text` | Input format for piped stdin: `text` or `jsonl` (one JSON string or object with `content`/`input`/`prompt`/`message`/`text` per line, failing closed with exit 2 on invalid JSONL) |
-| `--output-schema <file>` | path | none | Validate each final assistant answer against this JSON Schema file; fails closed with exit 2 on invalid JSON or schema mismatch |
+| `--max-budget-usd <n>` | number | none | Hard USD spend cap across the lead, delegates, verifiers and retries. Once estimated spend reaches the cap, no further billable model call is dispatched and chat exits with code 3. With `--json`, a turn the cap cut off keeps its record, with `"stopReason": "budget_limit"`, and the last line has the `resume` command; starting on an unpriced route is refused with exit 2 |
+| `--input-format <text\|jsonl>` | choice | `text` | Input format for piped stdin: `text` or `jsonl` (one JSON string or object with `content`/`input`/`prompt`/`message`/`text` per line, failing closed with exit 2 on invalid JSONL). Every line is sent as what the user says next. A line with another `role`, such as `assistant`, is sent that way too, and one line on stderr says so |
+| `--output-schema <file>` | path | none | Validate each final assistant answer against this JSON Schema file; fails closed with exit 2 on invalid JSON or schema mismatch. `uniqueItems`, `contains`, `prefixItems`, `propertyNames`, `patternProperties`, `dependentRequired`, `dependentSchemas`, `if`/`then`/`else` and `format` are checked and reported: an answer that breaks only one of these is printed with exit 0, and a line on stderr names the place. A part Omega cannot check, such as `unevaluatedProperties`, is passed over, and a line on stderr names it at launch |
 | `--workspace-transport local\|daemon\|remote\|workspace` | choice | none | With `daemon`, `remote` or `workspace`, the full-screen interface attaches to a workspace server: `--workspace-server`, else `--url`, `--server` or `--server-url`, else a server variable, else `http://127.0.0.1:8787`. `--url`, `--server`, `--server-url` (its address) and `--api-key` (its key) are read only with one of those transports; without one they are refused. Alias `--tui-workspace-transport`; any other value is refused |
 | `--workspace-mode agent\|society` | choice | none | The mode of the remote conversation. Any other value is refused |
 | `--browser-approve` | flag | off | Ask before every browser action, reads included, as `/browser approve` does in the full-screen interface. Without a terminal to ask at (output piped or captured), each browser action is declined. Full-access mode (`--dangerously-allow-all-tools`) still approves browser actions without asking |
 | `--max-retries <n>` | whole number | 3, or 6 through the gateway | How often one model request is sent again after a transient error (a 5xx, a dropped connection, a rate limit, a timeout), at most. `0` never sends it again |
-| `--max-turns <n>` | whole number | no cap | The most model and tool rounds in one turn |
+| `--max-turns <n>` | whole number | no cap | The most model and tool rounds in one turn. When the cap ends a turn, the full-screen interface says so and its `--events` `run.finished` record has `"stop_reason": "turn_limit"` |
 | `--project <id>` | string | the workspace directory's name | The project id that scopes governed memory. Alias `--workspace-id` |
-| `--user <id>` | string | none | The user inside the project. `remember` writes that user's facts at user scope, recall searches them as that user, and saved sessions are listed, searched and resumed per user. Trimmed; an empty value or one outside letters, digits, `.`, `_`, `@` and `-` (1 to 128 characters) is refused with exit 2 (`MEMORY_CHAT_USER_ID_INVALID`), and two different ids with `MEMORY_CHAT_USER_ID_CONFLICT`. Alias `--user-id` |
+| `--user <id>` | string | none | The user inside the project. `remember` writes that user's facts at user scope, recall searches them as that user, and saved sessions are listed, searched and resumed per user. What Omega notes by itself (action episodes, playbooks, dream results, lessons from failed tools), `/schedule` tasks and trajectories belong to that user too: only a chat with the same `--user` uses them, and a chat without `--user` does not. Nothing from the chat is written to the shared society brain. Conventions saved with `/correct` are shared by the project. `omega memory list` shows every user's records. Trimmed; an empty value or one outside letters, digits, `.`, `_`, `@` and `-` (1 to 128 characters) is refused with exit 2 (`MEMORY_CHAT_USER_ID_INVALID`), and two different ids with `MEMORY_CHAT_USER_ID_CONFLICT`. Alias `--user-id` |
 | `--no-learning`, `--learning off` | flag | learning on | Turn off capturing lessons and promoting them into memory |
 | `--no-memory-blocks` | flag | blocks sent | Send no project memory block to the model. By default each turn sends the project's blocks, fenced as untrusted data, within a cap of 1000 estimated tokens per turn; config key `memoryBlocks`. [Project memory blocks](sessions-and-context.md#project-memory-blocks) |
 | `--no-learned-skills` | flag | learned skills load | Load no learned skill or runbook this session: no "Learned skills" index and no `load_skill` tool. [Learned skills in later sessions](../production/self-improvement-learning.md#learned-skills-in-later-sessions) |
@@ -131,7 +131,7 @@ If you name a model, `echo` does not answer for it: a `--model` with no backend 
 
 `--json`, `--no-tui` and `--tui` pick the surface.
 
-The full-screen interface opens only when stdin is a terminal and none of `--json`, `--no-tui` or `--classic` is set, so scripts and CI get line mode without asking for it. In line mode at a terminal, a pasted block is one prompt: it keeps its line breaks and waits for Enter. `/stop` or Ctrl-C also drops pasted text that is still waiting. Approval and folder trust questions refuse a pasted block; type the answer.
+The full-screen interface opens only when stdin is a terminal and none of `--json`, `--no-tui` or `--classic` is set, so scripts and CI get line mode without asking for it. In line mode at a terminal, Ctrl-C stops a running answer and returns to the prompt; at an idle prompt it ends the chat with exit status 0. A pasted block is one prompt: it keeps its line breaks and waits for Enter. If the terminal does not mark pasted text, lines that arrive together with their last Enter are sent at once, except that a `!` line among them waits for its own Enter. Lines that wait behind a command that asks for a secret, such as `/login`, are dropped, and line mode says so. `/stop` or Ctrl-C also drops pasted text that is still waiting. Approval and folder trust questions refuse a pasted block; type the answer.
 
 The `--demo` session needs no model and no key.
 
@@ -139,7 +139,7 @@ Its replies are scripted, its status line says `demo — scripted, no model`, it
 
 `--plain` turns off Markdown rendering in line mode.
 
-These flags act on the full-screen interface only. The setup wizard opens at launch with `--onboarding` but does not open with `--no-onboarding`. With `--workspace-server` the interface attaches to a workspace served elsewhere instead of this directory, and with `--local` it stays in this process when a managed daemon is configured. Line mode runs in this directory.
+The setup wizard opens at launch with `--onboarding` but does not open with `--no-onboarding`. In line mode it prints one step at a time: type `next` (or press Enter), `back` or `skip`, until you send a message. The other flags act on the full-screen interface only. With `--workspace-server` the interface attaches to a workspace served elsewhere instead of this directory, and with `--local` it stays in this process when a managed daemon is configured. Line mode runs in this directory.
 
 `--trust-directory`, `--dangerously-allow-all-tools`, `--preaction-deny`, the budgets and `--max-turns` set how much the agent may do on its own.
 
@@ -177,7 +177,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:569-617`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1045-1098`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:548-570`. The full-access posture is set at `packages/cli/src/chat-command.ts:835-921`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:122-126`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3328-3334`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:547-559`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:128-130`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:576-624`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1054-1107`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:548-570`. The full-access posture is set at `packages/cli/src/chat-command.ts:844-932`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:122-126`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3367-3373`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:547-559`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:128-130`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
 
 </details>
 
@@ -386,7 +386,7 @@ A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `s
 
 <details><summary>Source</summary>
 
-Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2326-2366`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
+Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2345-2385`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
 
 </details>
 
@@ -432,7 +432,7 @@ Sources, checked 2026-09-27: [pi.dev](https://pi.dev); [the coding agent README]
 
 <details><summary>Source</summary>
 
-Unknown and spend flags: `packages/cli/src/chat-command.ts:569-617`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:344-387` and `:157-171`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:77-134` and `:479-497`.
+Unknown and spend flags: `packages/cli/src/chat-command.ts:576-624`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:344-387` and `:157-171`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:77-134` and `:479-497`.
 
 </details>
 
@@ -457,7 +457,7 @@ Unknown and spend flags: `packages/cli/src/chat-command.ts:569-617`, the refusal
 >
 <details><summary>Source</summary>
 
-The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1041-1085`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
+The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1043-1087`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
 
 </details>
 

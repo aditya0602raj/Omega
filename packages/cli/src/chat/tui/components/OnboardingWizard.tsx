@@ -4,15 +4,16 @@ import { useShownAt } from "../use-shown-at.js";
 import { regExpTest } from "../../../own-fields.js";
 import { foundLoginName, foundLoginRows } from "../found-login-rows.js";
 import type { ReusableLoginVendor } from "../../reusable-login.js";
-import type { TuiModelOption, WithTheme } from "../types.js";
+import type { TuiModelOption, TuiStatus, WithTheme } from "../types.js";
 import { ModelPickerRow } from "./ModelPicker.js";
 import { gettingStartedChecklist } from "../../getting-started-checklist.js";
 import { recommendedModelVendor } from "../../onboarding-model-picker.js";
+import { resolveQuickStartPick, type QuickStartPick } from "../onboarding-completion.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
-import { splitPickerChunk } from "../picker-input.js";
 import { terminalQuietBefore } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
+import { splitPickerChunk } from "../picker-input.js";
 
 /** The guided-path onboarding steps, in order. */
 export const WIZARD_STEPS = ["welcome", "login", "model", "connectors", "index", "ready"] as const;
@@ -88,6 +89,11 @@ export interface WizardState {
    * or start `/init` (measured: typing `list files` on the index step fired /init twice).
    */
   readonly pending?: WizardPending | undefined;
+  /**
+   * The keys this screen has taken as shortcuts (`1`, `2`, `L`, `S`, `i`) since the last arrow or Enter. If more
+   * text follows they were the start of a sentence, so they are handed back in front of it.
+   */
+  readonly held?: string | undefined;
   /** Current path. `undefined` === `guided` for back-compat with the pure step tests. */
   readonly mode?: WizardMode;
   /** The digit that just highlighted a found sign-in. If text follows, it was the start of that text. */
@@ -142,7 +148,7 @@ const MAY_HOLD_A_KEY = /\S{16,}/u;
  * begin with was no choice, so no found sign-in stays highlighted for a later arrow and Enter.
  */
 function heard(state: WizardState, text: string): WizardResult {
-  const next = { ...state, modeSel: ownRow(state), typed: true, refusedEnter: false, pending: undefined, digit: undefined };
+  const next = { ...state, modeSel: ownRow(state), typed: true, refusedEnter: false, pending: undefined, digit: undefined, held: undefined };
   return regExpTest(MAY_HOLD_A_KEY, text)
     ? { state: { ...next, leftOut: true } }
     : { state: { ...next, leftOut: false }, effect: { kind: "stray", text } };
@@ -157,10 +163,9 @@ function heard(state: WizardState, text: string): WizardResult {
  * - Esc → leave setup (the host prints a one-line recap of what remains AND persists the
  *   decline, so a closed wizard never auto-opens on the next launch — W1-11).
  * - `s` → skip the CURRENT STEP only (advance); on the chooser/last step it exits/finishes.
- * - On the **choose** screen: `↑/↓` move the selection; `1` quick-starts (or opens
- *   login when nothing is configured yet), `2` enters the guided path; `Enter`/`→`
- *   confirms the highlighted path. A found sign-in is a row below these two: its digit
- *   only highlights it, and only `Enter` on it starts with it.
+ * - On the **choose** screen: `↑/↓` or `1`/`2` move the highlight; `Enter`/`→` confirms it
+ *   (the first path quick-starts, or opens login when nothing is configured yet). A found sign-in is a
+ *   row below these two, and only `Enter` on it starts with it.
  * - In the **guided** path: `← / →` move between steps (clamped); `←` on the
  *   welcome step returns to the chooser. On the model step, `↑/↓` move the
  *   selection and digits 1-9 jump the highlight. `Enter` advances; on the model step it
@@ -168,7 +173,8 @@ function heard(state: WizardState, text: string): WizardResult {
  *   arms `/init` and the next `Enter` runs it.
  * - Everywhere: printable text is the user TALKING (handed back as `stray`) and disarms
  *   Enter and the step keys until an arrow is pressed — the trust ceremony's barrier. No
- *   single prose keystroke picks a model, connects a tool or starts `/init`.
+ *   single prose keystroke picks a model, connects a tool or starts `/init`. A shortcut key that turns
+ *   out to start a sentence is handed back with it ({@link WizardState.held}).
  * - Ctrl-C leaves setup exactly like Esc; no other ctrl/meta chord is text.
  */
 export function wizardAction(ch: string, key: WizardKey, input: WizardState, modelCount: number, connectorCount = 0, providerConfigured = false, foundLogins: readonly ReusableLoginVendor[] = []): WizardResult {
@@ -178,7 +184,7 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   // BUG-006: Esc while a letter hotkey (L/S/i) is waiting for Enter cancels ONLY that pending
   // confirmation rather than closing & permanently suppressing the entire onboarding wizard.
   if (key.escape && input.pending !== undefined) {
-    return { state: { ...input, pending: undefined } };
+    return { state: { ...input, pending: undefined, held: undefined } };
   }
   // Esc (when no pending confirmation is open) and Ctrl-C → exit setup (progress recap is the host's job).
   if (key.escape || (key.ctrl === true && ch === "c")) {
@@ -194,19 +200,20 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   if (navigating && (input.typed === true || input.refusedEnter === true)) {
     return { state: { ...input, typed: false, leftOut: false, refusedEnter: false, pending: undefined } };
   }
-  const state: WizardState = { ...input, digit: undefined, messageWaits: undefined, ...(navigating ? { pending: undefined } : {}) };
+  const state: WizardState = { ...input, digit: undefined, messageWaits: undefined, ...(navigating ? { pending: undefined, held: undefined } : key.return ? { held: undefined } : {}) };
   const typed = state.typed === true;
   // Backspace takes the digit back.
   if (input.digit !== undefined && (key.backspace === true || key.delete === true)) {
-    return { state: { ...state, modeSel: ownRow(state) } };
+    return { state: { ...state, modeSel: ownRow(state), held: state.held?.slice(0, -1) } };
   }
   // What follows such a digit is text, also another digit.
   const inText = typed || input.digit !== undefined;
   // Paste markers (Ink hands them over as `[200~`/`[201~`) and escape bytes are not the user talking.
   const spoken = sanitizeStrayPromptText(ch);
   const stray = (): WizardResult => spoken !== undefined
-    ? heard(state, (input.digit ?? "") + spoken)
+    ? heard(state, (input.held ?? "") + spoken)
     : { state };
+  const held = (state.held ?? "") + ch;
   const skipCurrent = (next: WizardState): WizardResult => mode === "choose"
     ? { state: next, effect: { kind: "skip" } }
     : next.step >= last
@@ -233,7 +240,7 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   // login menu from anywhere. UPPERCASE ONLY, and each only ARMS: lowercase letters are text (a bare
   // `l` in "fi[l]es" used to open a browser), and a capital is the first letter of a sentence.
   if (!inText && (ch === "S" || ch === "L")) {
-    return { state: { ...state, pending: ch === "S" ? "skip" : "login" } };
+    return { state: { ...state, pending: ch === "S" ? "skip" : "login", held } };
   }
 
   // Entry screen: choose quick vs guided. With NO configured provider the first option IS the
@@ -250,16 +257,12 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
     if (key.downArrow && modeSel < OWN_ROWS - 1 + foundLogins.length) {
       return { state: { ...state, modeSel: modeSel + 1 } };
     }
-    // `1` highlights the first row (its action — a login or a model switch — waits for Enter); `2`
-    // only navigates, so it still enters the guided path at once.
-    if (ch === "1" && !inText) {
-      return { state: { ...state, modeSel: 0 } };
-    }
-    if (ch === "2" && !inText) {
-      return { state: { ...state, modeSel: ownRow(state), mode: "guided", step: 0 } };
+    // Every digit only highlights its row; Enter confirms. A digit also starts sentences.
+    if (!inText && (ch === "1" || ch === "2")) {
+      return { state: { ...state, modeSel: Number(ch) - 1, pending: undefined, held } };
     }
     if (!inText && regExpTest(/^[3-9]$/u, ch) && Number(ch) <= OWN_ROWS + foundLogins.length) {
-      return { state: { ...state, modeSel: Number(ch) - 1, digit: ch } };
+      return { state: { ...state, modeSel: Number(ch) - 1, digit: ch, pending: undefined, held } };
     }
     const login = foundLogins[modeSel - OWN_ROWS];
     if (login !== undefined && (key.return || key.rightArrow)) {
@@ -296,7 +299,7 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
     }
     const digit = /^[1-9]$/.test(ch) ? Number(ch) : Number.NaN;
     if (!typed && digit >= 1 && digit <= Math.min(modelCount, 9)) {
-      return { state: { ...state, modelSel: digit - 1 } };
+      return { state: { ...state, modelSel: digit - 1, pending: undefined, held } };
     }
   }
 
@@ -317,7 +320,7 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
 
   // Index step: `i` ARMS /init; the Enter right after it runs it and moves on.
   if (stepName === "index" && ch.toLowerCase() === "i" && !typed) {
-    return { state: { ...state, pending: "init" } };
+    return { state: { ...state, pending: "init", held } };
   }
 
   // Right/Enter → advance (with per-step side effects). The login step advances like any other; `L`
@@ -403,7 +406,10 @@ export interface OnboardingWizardProps extends WithTheme {
   readonly onAddConnector?: (id: string) => void;
   readonly onInit: () => void;
   readonly onFinish: () => void;
-  readonly onQuickStart: () => void;
+  /** Gets the provider and model the quick row named, so what is used is what was shown. */
+  readonly onQuickStart: (pick: QuickStartPick) => void;
+  /** The model and provider the session already names; quick setup keeps them when it can. */
+  readonly session?: Partial<Pick<TuiStatus, "model" | "vendor" | "providerId">>;
   /** Sign-ins of other tools found on this machine: rows below the two of the first screen. */
   readonly foundLogins?: readonly ReusableLoginVendor[];
   readonly onStartWithLogin?: (login: ReusableLoginVendor) => void;
@@ -467,7 +473,7 @@ export function onboardingModelStepWindow(
  * every screen; the model step reuses `ModelPickerRow` purely for display so no
  * second handler competes for keys.
  */
-export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onStrayErase, onCommand, initialState, onStateChange, openedItself = false, foundLogins = [], onStartWithLogin, messageWaits }: OnboardingWizardProps) {
+export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, session, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onStrayErase, onCommand, initialState, onStateChange, openedItself = false, foundLogins = [], onStartWithLogin, messageWaits }: OnboardingWizardProps) {
   const [state, setRenderedState] = useState<WizardState>(initialState !== undefined ? { ...initialState, modeSel: ownRow(initialState) } : { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
   // The key handler reads the LIVE state from a ref. `useInput` re-subscribes in a passive effect, so a
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
@@ -489,19 +495,15 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
   // user's cursor. Non-local credentials (stored/env) always update immediately; local servers only
   // drive Option 1 if they were already detected before the chooser mounted.
   const initialLocalConfiguredRef = useRef(options.some((o) => o.configured && o.via === "local"));
-  const nonLocalConfigured = options.filter((o) => o.configured && o.vendor !== "echo" && o.via !== "local");
-  const chooseConfiguredOption = nonLocalConfigured.length > 0
-    ? recommendedModelVendor(nonLocalConfigured)
-    : initialLocalConfiguredRef.current
-      ? recommendedModelVendor(options.filter((o) => o.configured && o.vendor !== "echo"))
-      : undefined;
-  const asyncLocalDetected = nonLocalConfigured.length === 0 && !initialLocalConfiguredRef.current
-    ? options.find((o) => o.configured && o.via === "local")
+  const quickPick = resolveQuickStartPick(options, session, initialLocalConfiguredRef.current);
+  const asyncLocalDetected = quickPick === undefined
+    ? options.find((o) => o.configured && o.via === "local" && o.vendor !== "echo")
     : undefined;
   // The first row may change while it is read: a login finished in another window makes it "quick setup".
-  const firstRowRef = useRef<{ readonly vendor: string | undefined; readonly known: boolean; readonly at: number }>({ vendor: undefined, known: false, at: 0 });
-  if (options.length > 0 && (!firstRowRef.current.known || firstRowRef.current.vendor !== chooseConfiguredOption?.vendor)) {
-    firstRowRef.current = { vendor: chooseConfiguredOption?.vendor, known: true, at: firstRowRef.current.known ? Date.now() : 0 };
+  const firstRow = quickPick === undefined ? undefined : `${quickPick.option.vendor} ${quickPick.modelId}`;
+  const firstRowRef = useRef<{ readonly shows: string | undefined; readonly known: boolean; readonly at: number }>({ shows: undefined, known: false, at: 0 });
+  if (options.length > 0 && (!firstRowRef.current.known || firstRowRef.current.shows !== firstRow)) {
+    firstRowRef.current = { shows: firstRow, known: true, at: firstRowRef.current.known ? Date.now() : 0 };
   }
   const loginRowsRef = useRef<readonly ReusableLoginVendor[]>([]);
   const loginRowsShownAtRef = useRef(new Map<ReusableLoginVendor, number>());
@@ -524,6 +526,17 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     // draft the wizard has been keeping for the composer; they are never wizard actions. Preserve
     // the typing barrier so erasing cannot turn a sentence into an accidental setup decision.
     if ((key.backspace === true || key.delete === true) && key.meta !== true) {
+      // Keys this screen took as its own are not in the message box yet: take the last one back here.
+      if ((current.held ?? "") !== "" || current.digit !== undefined) {
+        setState({
+          ...current,
+          held: current.held?.slice(0, -1),
+          digit: undefined,
+          pending: undefined,
+          ...(current.digit !== undefined ? { modeSel: ownRow(current) } : {})
+        });
+        return;
+      }
       // Erase the same character the composer drops, so Enter never sends text the user removed.
       setState({ ...current, strayLine: Array.from(current.strayLine ?? "").slice(0, -1).join("") });
       onStrayErase?.();
@@ -531,7 +544,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     }
     const currentMode: WizardMode = current.mode ?? "guided";
     const providerConfigured = currentMode === "choose"
-      ? chooseConfiguredOption !== undefined
+      ? quickPick !== undefined
       : options.some((o) => o.configured && o.vendor !== "echo");
     const pastedText = sanitizeStrayPromptText(ch);
     // A key read this soon was pressed before the guide was on screen: Enter and → decide nothing, the rest is text.
@@ -541,7 +554,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     if (openedItself && key.return && current.typed !== true && !navigatedRef.current && terminalQuietBefore() < TYPING_PAUSE_MS) return;
     if (!early && (key.upArrow || key.downArrow || key.leftArrow || key.rightArrow)) navigatedRef.current = true;
     const result = pastePayload
-      ? pastedText !== undefined ? heard(current, (current.digit ?? "") + pastedText) : { state: { ...current, refusedEnter: false, pending: undefined } }
+      ? pastedText !== undefined ? heard(current, (current.held ?? "") + pastedText) : { state: { ...current, refusedEnter: false, pending: undefined } }
       : wizardAction(ch, key, early && pastedText !== undefined ? { ...current, typed: true } : current, options.length, connectors.length, providerConfigured, loginRowsRef.current);
     // A found sign-in is used only by an Enter pressed after its row was on screen long enough to be read.
     if (result.effect?.kind === "startWithLogin" && Date.now() - (loginRowsShownAtRef.current.get(result.effect.login) ?? Number.POSITIVE_INFINITY) < CONSENT_SHORTCUT_ARM_MS) return;
@@ -588,7 +601,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     } else if (effect.kind === "finish") {
       onFinish();
     } else if (effect.kind === "quickStart") {
-      onQuickStart();
+      if (quickPick !== undefined) onQuickStart(quickPick);
     } else if (effect.kind === "startWithLogin") {
       onStartWithLogin?.(effect.login);
     } else if (effect.kind === "login") {
@@ -626,7 +639,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       <ChooseModeScreen
         theme={theme}
         sel={state.modeSel ?? 0}
-        configured={chooseConfiguredOption}
+        pick={quickPick}
         foundLogins={loginRowsRef.current}
         {...(asyncLocalDetected !== undefined ? { asyncLocalDetected } : {})}
         columns={cols}
@@ -700,19 +713,23 @@ function RemoteManagedOnboardingNotice({ theme, origin }: WithTheme & { readonly
   );
 }
 
+/** The columns the quick row spends before its description: border, padding, arrow, number, title and dash. */
+const QUICK_ROW_CHROME = 26;
+
 /**
  * The entry screen: pick the quick (express) or guided (full tour) path. The quick option only
- * promises "use <model>" when a configured model actually exists; otherwise the first option is
+ * promises "use <provider> · <model>" when that pair is ready; otherwise the first option is
  * the one real action — connect a model (opens login). Sign-ins found on this machine stand below, one line each.
  */
-function ChooseModeScreen({ theme, sel, configured, foundLogins, asyncLocalDetected, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly configured: TuiModelOption | undefined; readonly foundLogins: readonly ReusableLoginVendor[]; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly barrier?: string }) {
+function ChooseModeScreen({ theme, sel, pick, foundLogins, asyncLocalDetected, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly pick: QuickStartPick | undefined; readonly foundLogins: readonly ReusableLoginVendor[]; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly barrier?: string }) {
   // QA #19 / BUG-019 — Option 2 ("▸ 2. complete setup  — full tour: ... index your project") is 92
   // chars wide inside a 6-col padded border (98 cols total); below 98 cols (including 80x24), stack
   // the description cleanly on its own indented line so columns never wrap and collide.
-  const narrow = columns < 98;
-  const paths: ReadonlyArray<{ readonly key: string; readonly title: string; readonly desc: string }> = configured !== undefined
+  const quickDesc = pick !== undefined ? `use ${pick.option.label} · ${pick.modelId} and jump straight into chat` : "";
+  const narrow = columns < 98 || quickDesc.length > columns - QUICK_ROW_CHROME;
+  const paths: ReadonlyArray<{ readonly key: string; readonly title: string; readonly desc: string }> = pick !== undefined
     ? [
-        { key: "quick", title: "quick setup", desc: `use ${configured.label} and jump straight into chat` },
+        { key: "quick", title: "quick setup", desc: quickDesc },
         { key: "guided", title: "complete setup", desc: "full tour: log in · pick a model · connect tools · index your project" }
       ]
     : [
@@ -761,8 +778,8 @@ function ChooseModeScreen({ theme, sel, configured, foundLogins, asyncLocalDetec
       ) : null}
       <Box marginTop={1}>
         <Text color={theme.dim}>{narrow
-          ? `↑/↓ · 1-${OWN_ROWS + foundLogins.length} pick · enter choose · L log in · esc`
-          : `↑/↓ select · 1-${OWN_ROWS + foundLogins.length} quick-pick · enter choose · L log in · esc close`}</Text>
+          ? `↑/↓ or 1-${OWN_ROWS + foundLogins.length} select · enter choose · L log in · esc`
+          : `↑/↓ or 1-${OWN_ROWS + foundLogins.length} select · enter choose · L log in · esc close`}</Text>
       </Box>
     </Box>
   );

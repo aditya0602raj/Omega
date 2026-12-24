@@ -107,7 +107,14 @@ async function chat(
       () => expect(packed(inst.lastFrame() ?? "")).toContain(packed(question)),
       waits,
     );
-    inst.stdin.write("y");
+    // The question takes y only once it was on the screen long enough to read, and one that came too early asks again.
+    await vi.waitFor(
+      () => {
+        if (!/Deletedfrom|Signedout|signedoutof/u.test(seen())) inst.stdin.write("y");
+        expect(seen()).toMatch(/Deletedfrom|Signedout|signedoutof/u);
+      },
+      { timeout: 15_000, interval: 500 },
+    );
   };
   return { inst, seen, yes, keyIn, project, ...homes };
 }

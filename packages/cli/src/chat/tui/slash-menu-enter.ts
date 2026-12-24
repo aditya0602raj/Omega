@@ -75,7 +75,7 @@ export interface SlashMenuEnterInput {
 export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
   "/exit", "/quit", "/q", "/logout", "/signout", "/stop", "/cancel", "/cancel-task", "/continue",
   "/clear", "/cls", "/new", "/reset", "/delete", "/forget", "/archive",
-  "/rewind", "/checkpoint", "/checkpoint-fresh", "/undo", "/redo", "/rollback", "/test", "/lint", "/dream", "/init", "/fork", "/pr",
+  "/rewind", "/checkpoint", "/checkpoint-fresh", "/undo", "/redo", "/rollback", "/restart", "/test", "/lint", "/dream", "/init", "/fork", "/pr",
 ]);
 
 /**

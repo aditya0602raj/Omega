@@ -4733,7 +4733,7 @@ export class OmegaRuntime {
           : undefined;
       const headlessAutonomousMode = pidBudgetController?.isHeadlessAutonomousMode() === true;
       const contractVerifier = ownField(options, "contractVerifier");
-      let contractVerifyCycles = 0;
+      let contractVerifyCycles = 0; let contractVerifySkipped = false;
       let bestContractCounterexampleCount: number | undefined;
       let lastContractPreRepairCheckpointId: string | undefined;
       let initialWorkspaceSnapshotSaved = false;
@@ -5176,11 +5176,11 @@ export class OmegaRuntime {
             recalled: assembled.recalled.length
           }));
         }
-        // Baseline length of this turn's request BEFORE any transient hint appends —
-        // everything past this index in the final turnMessages is transient (embodiment
-        // addendum, forge/curiosity/foraging/pressure hints, budget warning). Measured
-        // after the appends and added to reviewTurn's prompt overhead so the budget sees
-        // the FULL request the model actually read.
+        // Imported or restored history can hold a tool call or result without its partner; providers refuse such a request.
+        if (inputHistory !== undefined || pendingToolTurn !== undefined) turnMessages = pairToolMessages(turnMessages, ownField(provider, "holdsConversation") === true);
+        // Baseline length of this turn's request BEFORE any transient hint appends — everything past this index in the
+        // final turnMessages is transient (embodiment addendum, forge/curiosity/foraging/pressure hints, budget warning).
+        // Measured after the appends and added to reviewTurn's prompt overhead so the budget sees the FULL request.
         let cmTurnBaseLen = turnMessages.length;
         // ── /Context-manager: assemble ──────────────────────────────────────
 
@@ -5492,7 +5492,7 @@ export class OmegaRuntime {
           };
           const allowedRequest: ModelRequest = runOutputAllowance === undefined
             ? modelRequestFields
-            : withDefaultModelOutputAllowance(modelRequestFields, runOutputAllowance);
+            : withDefaultModelOutputAllowance(markCallerOutputLimit(modelRequestFields, modelSettings?.maxOutputTokens, pidBudgetController), runOutputAllowance);
           // Only the controller's own cap may be left out at a chain member that takes none; one in `modelSettings` never is.
           const modelRequest = runOutputAllowance !== undefined && modelSettings?.maxOutputTokens === undefined
             ? markRunOutputCap(allowedRequest)
@@ -6902,7 +6902,7 @@ export class OmegaRuntime {
             }
           }
           // Bounded one-shot CLTH v3.4 final end-to-end verification before STOP when unverified edits remain.
-          if (
+          if (contractVerifier !== undefined && !contractVerifyMaySendBack && contractVerifyCycles === 0 && !contractVerifySkipped && toolGuidance.nonReadOnlyActionCalls > 0 && contractRemainingWallMs !== undefined && contractRemainingWallMs < 25_000) { contractVerifySkipped = true; await this.trace.record(traceEvent(traceId, runId, "model.contract_verify.completed", { turn, cycle: 1, verdict: "abstain", modelCalls: 0, probeCalls: 0, counterexamplesCount: 0, abstainReason: "deadline" })); } if (
             !fromTool && pidFinalVerifyMaySendBack && pidBudgetController !== undefined &&
             runSignal?.aborted !== true &&
             response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined &&
@@ -7620,7 +7620,7 @@ export class OmegaRuntime {
             ? ` For a large text write, split the content into smaller file_write calls: send the first without mode (or with mode "overwrite"), then send each later chunk with mode "append".`
             : "";
           const preflightFailure: ToolResult | undefined = toolLimitRefusal
-            ? { id: call.id, name: call.name, ok: false, content: null, error: toolLimitMessage ?? "Tool call limit reached; this call was not run." }
+            ? { id: call.id, name: call.name, ok: false, content: null, error: toolLimitMessage ?? "Tool call limit reached; this call was not run.", metadata: { runtimeToolCallRefused: "beforeTool" } }
             : call.argumentsError !== undefined
             ? {
                 id: call.id,
@@ -9400,7 +9400,7 @@ export class OmegaRuntime {
           const anyToolFailed = outcomes.some((o) => o.toolResult !== undefined && !o.toolResult.ok);
           const toolSummaryParts = outcomes
             .filter((o) => o.toolResult !== undefined)
-            .map((o) => `${o.toolResult!.name}:${o.toolResult!.ok ? "ok" : "fail"}`);
+            .map((o) => `${o.toolResult!.name}:${toolOutcomeWord(o.toolResult!, "fail")}`);
           const assistantContent =
             typeof response.content === "string" ? response.content : JSON.stringify(response.content);
           const episodeContent =
@@ -9683,7 +9683,7 @@ export class OmegaRuntime {
             ...(runSignal !== undefined ? { signal: runSignal } : {}),
             lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(", ") || "model response",
             lastOutcome: outcomes.flatMap((outcome) => outcome.toolResult === undefined ? []
-              : [`${outcome.toolResult.name}: ${outcome.toolResult.ok ? "ok" : "failed"}`]).join("; ")
+              : [`${outcome.toolResult.name}: ${toolOutcomeWord(outcome.toolResult, "failed")}`]).join("; ")
               || "No tool result was produced.",
             anchor: { systemPrompt: agent.instructions, goal: conversationAnchorGoal(messages) ?? semanticGoal, constraints: [] },
             messages,
@@ -14062,6 +14062,14 @@ async function readLiveMemoryRecordsOrList(
   return await listFallback();
 }
 
+/** A tool call's outcome in a memory or review note. A command that ran and exited non-zero is `exit <code>`, not `ok`. */
+function toolOutcomeWord(result: ToolResult, failed: string): string {
+  if (!result.ok) return failed;
+  const content = result.content;
+  const exitCode = content !== null && typeof content === "object" && !Array.isArray(content) ? ownField(content, "exitCode") : undefined;
+  return typeof exitCode === "number" && exitCode !== 0 ? `exit ${exitCode}` : "ok";
+}
+
 /**
  * The caller's RunInput with user text sanitized. `input` and `history` are each read once (a caller
  * getter must not see a second read); every other field, getters included, is left exactly as given.
@@ -14201,6 +14209,10 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
   if (last === undefined) return [{ role: "user", content: block }];
   return [...kept.slice(0, -1), { ...last, content: `${block}\n\n${conversationTurnText(last.content)}` }];
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { pairToolMessages } from "./tool-message-pairs.js";
+import { markCallerOutputLimit } from "./default-output-allowance.js";
 
 // Declared last so the lines above keep their numbers (docs cite them).
 import { createToolRateLimiter, isToolRateLimiter, toolRateLimitReading, type ToolCallSettlement, type ToolRateLimiter, type ToolRateLimitReading, type ToolRateLimitsOptions } from "./tool-rate-limits.js";

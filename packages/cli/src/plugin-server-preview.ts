@@ -6,7 +6,7 @@
 import type { InstalledOmegaPlugin } from "@omega/core";
 import { REDACTED_PLACEHOLDER } from "@omega/core";
 import { drawnRows, markedRows } from "./consent-text.js";
-import { maskKnownValues, maskSecretShapes } from "./environment-variable-name.js";
+import { maskExternalText, maskSecretShapes } from "./environment-variable-name.js";
 import { ownField, regExpReplace, regExpTest } from "./own-fields.js";
 
 type PluginServer = InstalledOmegaPlugin["manifest"]["contributes"]["mcpServers"][number];
@@ -32,9 +32,12 @@ const exactText = (text: string): string => regExpReplace(text, /[^\x20-\x7e]/gu
  * only when it looks like a key itself, never because of the name: it can be a program that the line runs later.
  */
 function maskedValues(text: string): string {
-  return regExpReplace(maskKnownValues(text), /[A-Za-z0-9_+/.~%:@-]+=*/gu, (run: string) =>
-    maskSecretShapes(run),
-  );
+  const known = maskExternalText(text, {
+    keepHidden: true, // shown as its code point
+    mayBeCut: true,
+    shapes: (masked) => masked,
+  });
+  return regExpReplace(known, /[A-Za-z0-9_+/.~%:@-]+=*/gu, (run: string) => maskSecretShapes(run));
 }
 
 const quoted = (text: string): string =>

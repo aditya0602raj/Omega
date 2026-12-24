@@ -1225,7 +1225,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   const interactive = process.stdin.isTTY === true;
 
   if (command === "migrate") {
-    const { migrateCommand } = await import("./migrate/index.js");
+    const { migrateCommand } = await import("./migrate/command.js");
     process.exitCode = await migrateCommand(args.slice(1), {
       stdout: process.stdout,
       stderr: process.stderr,
@@ -1629,7 +1629,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
   const givenInput = typed.prompt ?? typed.input, input = givenInput ?? "hello"; // no input: said on stderr once the run starts
-  const agent = await runFile.prepareRunSpecSandbox(parseAgentSpec(await runFile.readRunSpecJson(specPath)), specPath); (await import("./mcp-call-order.js")).keepProjectToolsInTurn(capabilities.tools, agent);
+  const agent = await runFile.prepareRunSpecSandbox(runFile.checkedRunSpec(await runFile.readRunSpecJson(specPath)), specPath); (await import("./mcp-call-order.js")).keepProjectToolsInTurn(capabilities.tools, agent);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const contextStorePath = valueAfter(args, "--context-store"); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return; // promoted context repair policies
@@ -1647,7 +1647,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       if (noKey === undefined) process.stderr.write(`Provider unavailable: ${maskEchoedSpan(resolved.message)}\n`);
       else if (args.includes("--debug")) process.stderr.write(`${noKey}\nNo request was sent.\nCause: ${maskEchoedSpan(resolved.message)}\n`);
       else process.stderr.write(`${noKey} Run with --debug for the full error.\n`);
-      process.exitCode = resolved.exitCode ?? 1; // 2 for a --backend name no command knows
+      process.exitCode = resolved.exitCode ?? 1; noteExitReason(noKey !== undefined ? "no_key" : resolved.exitCode === undefined ? "no_provider" : "usage"); // 2 for a --backend name no command knows
       return;
     }
     const provider = resolved.provider;
@@ -1727,7 +1727,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const unserved = hasFlag(args, "--durable") ? undefined : runAgentModelWithoutProvider(runAgent, providers, capabilities); // a durable run records the failure in its record instead
   if (unserved !== undefined) {
     process.stderr.write(`${unserved}\n`);
-    process.exitCode = 1;
+    process.exitCode = 1; noteExitReason("no_provider");
     return;
   }
   const runMcp = await import("./run-mcp.js"), mcp = await runMcp.bridgeRunMcpServers(args, capabilities.tools, runAgent); mcpRefusals.use(mcp?.refusals); // user-scope `omega mcp` servers: on when the spec names a tool nothing else provides (--mcp config: on for every run; --no-mcp: off)
@@ -1851,7 +1851,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     }
     if (events !== undefined) {
       events.turn(output.usage, output.usage?.costUsd);
-      events.finish("completed", answer);
+      events.stopped(output.stopReason); events.finish("completed", answer);
     } else {
       process.stdout.write(`${answer}\n`);
     }
@@ -10019,7 +10019,7 @@ async function writeJsonFile(outputPath: string, value: unknown): Promise<void> 
  */
 function omegaProcess(): { readonly nodePath: string; readonly cliPath: string } {
   const again = currentProcessCommand([]);
-  return { nodePath: again.command, cliPath: again.args[0]! };
+  return { nodePath: again.command, cliPath: lastingEntry(again.args[0]!) };
 }
 
 async function printWelcome(): Promise<void> {
@@ -10929,7 +10929,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
     return await withCliTelemetry(args, async () => {
     try {
       return await main(args);
-    } catch (error) { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
+    } catch (error) { noteExitError(error); if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
       // A provider name no command knows is a usage error: its message on standard error, exit code 2.
       const { isUnknownProviderNameError } = await import("./provider-name-refusal.js");
       if (isOmegaCliUsageError(error) || isUnknownProviderNameError(error)) {
@@ -11007,7 +11007,7 @@ export { hardenOmegaEntryPoint } from "@omega/core";
 // The usage error (exit 2) and `omega worker --max-turns` (audit L13-F01, L01-F5). Imported last
 // (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { DEFAULT_CLI_RUN_MAX_TURNS, isOmegaCliUsageError, maxTurnsArg, turnLimitHint } from "./cli-strict-flags.js"; import { commandAsTyped } from "./typed-command.js";
-import { profilesCommand, profilesHelpRequested } from "./profiles-command.js";
+import { profilesCommand, profilesHelpRequested } from "./profiles-command.js"; import { noteExitError, noteExitReason, takeExitNote } from "./telemetry/exit-reason.js";
 
 // What the bin prints for a failed command passes through core's free-text secret redactor, so
 // a refusal that quotes what was typed (`Unknown memory command: <word>`, `--max-turns expects a positive integer, got
@@ -11107,7 +11107,7 @@ export function typedEchoSegments(args: readonly string[]): string[] {
  * attached run of the user's own code, $EDITOR, the personal supervisor's omega child, launchctl/systemctl).
  */
 export async function withTypedEchoMaskedOnOutput<T>(args: readonly string[], run: () => Promise<T>): Promise<T> {
-  const always = byteSpellings(spellingsOf(environmentSecretValues(process.env, true)));
+  const always = byteSpellings(spellingsOf(credentialEnvironmentValues(process.env, true)));
   const triggers = byteSpellings(typedEchoSegments(args));
   // One read for both streams; read again when this process wrote the store or its identity changed (one stat).
   let stored: { readonly version: string; readonly spellings: readonly string[]; readonly unreadable: boolean } | undefined; const outerRead = sharedStoreState()[0]; // a nested boundary shares the outer read
@@ -11119,7 +11119,7 @@ export async function withTypedEchoMaskedOnOutput<T>(args: readonly string[], ru
       const spellings = byteSpellings(spellingsOf(found.values));
       // fw107b r21 (fi-security (a)): a saved value longer than OUTPUT_MASK_MAX_PATTERN is masked as segments, not refused.
       stored = { version: now, spellings, unreadable: found.unreadable };
-      if (stored.unreadable) noteMaskingFailedClosed(found.reason ?? "too many or too long saved values");
+      if (stored.unreadable) noteMaskingFailedClosed(found.reason ?? "too many or too long saved values", found.store);
     }
     return stored;
   };
@@ -11245,11 +11245,11 @@ let failedClosedNotice: ((text: string) => boolean) | undefined;
  * run. Fixed words only: the file's name and a closed reason, never a path,
  * a home directory, typed text or an error's message.
  */
-function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason): void {
+function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason, store: SecretStoreName = "connect.json"): void {
   if (maskingFailedClosedNoted || failedClosedNotice === undefined) return;
   maskingFailedClosedNoted = true;
   try {
-    failedClosedNotice(`omega: connect.json could not be used (${reason}), so long strings of letters and digits in this output are shown as [redacted] in case they are saved keys.\n`);
+    failedClosedNotice(`omega: ${store} could not be used (${reason}), so long strings of letters and digits in this output are shown as [redacted] in case they are saved keys.\n`);
   } catch {
     // The notice is best-effort; masking already failed closed.
   }
@@ -11257,8 +11257,8 @@ function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason): vo
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { REDACTED_PLACEHOLDER } from "@omega/core";
-import { environmentSecretValues } from "./connect/known-secret-values.js";
-import { connectStoreIdentity, connectStoreWriteCount, readStoredSecretValues, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
+import { credentialEnvironmentValues } from "./connect/credential-environment-values.js";
+import { connectStoreIdentity, connectStoreWriteCount, readStoredSecretValues, type SecretStoreName, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
 import { outputSpellingsOf, spelledForms } from "./environment-variable-name.js";
 import { OutputMaskStream, onOutputMaskFailure, onStoreUnreadable, peekSharedStore, restoreSharedStoreState, setSharedStoreReader, sharedStoreState, type OutputMaskFailure } from "./output-mask-stream.js";
 export { OutputMaskStream };
@@ -11530,7 +11530,7 @@ function maskBinError(error: unknown, text: string): string {
     const mask = new OutputMaskStream({ always: byteSpellings(secrets.spellings), triggers: [], gated: () => [], gatedFailClosed: () => secrets.unreadable, placeholder: REDACTED_PLACEHOLDER });
     const out = mask.push(Buffer.from(text, "utf8").toString("latin1")) + mask.flush();
     if (mask.failure !== undefined) return REDACTED_PLACEHOLDER;
-    if (secrets.unreadable) noteMaskingFailedClosed(secrets.reason ?? "too many or too long saved values");
+    if (secrets.unreadable) noteMaskingFailedClosed(secrets.reason ?? "too many or too long saved values", secrets.store);
     const shaped = Buffer.from(maskPrintedError(error, Buffer.from(out, "latin1").toString("utf8")), "utf8").toString("latin1"); const final = new OutputMaskStream({ always: byteSpellings(secrets.spellings), triggers: [], gated: () => [], gatedFailClosed: () => secrets.unreadable, placeholder: REDACTED_PLACEHOLDER }); const last = final.push(shaped) + final.flush(); return final.failure !== undefined ? REDACTED_PLACEHOLDER : Buffer.from(last, "latin1").toString("utf8"); // core's shapes can insert [redacted] after a start the first pass kept: the marker rule again (review R32S7-SEC-STDERR-POSTPASS-INSERTS-A-MARKER-AFTER-THE-FINAL-STREAM-CHECK)
   } catch {
     // A masker that threw is a closed failure (N5, sticky, exit 1), never a silent placeholder (site gate r27, lens a P2).
@@ -12135,11 +12135,14 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
     telemetryMod.installCrashHook({ subcommand: safeSubcommand, surface, start: "standard", version: cliVersion(), ...(workspaceRoot !== undefined ? { workspaceRoot } : {}), sender: () => telemetryMod });
   }
   let threw = false;
+  let note: ReturnType<typeof takeExitNote>;
   try {
     await fn();
   } catch (error) {
     threw = true;
-    if (telemetry.isEnabled() && !telemetryMod.isExpectedCliUserError(error, command)) {
+    // The note was made from the error itself; what arrives here can be a copy with a key masked in its message.
+    note = takeExitNote() ?? telemetryMod.exitNoteOf(error);
+    if (telemetry.isEnabled() && !note.declared && !telemetryMod.isExpectedCliUserError(error, command)) {
       telemetry.captureCrash("cli_crash", error, {
         subcommand: safeSubcommand,
         surface,
@@ -12152,12 +12155,14 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
     if (command !== undefined && command !== "telemetry" && telemetry.isEnabled()) {
       const durationMs = Date.now() - startedAt;
       const exitCode = typeof process.exitCode === "number" ? process.exitCode : (threw ? 1 : 0);
+      note ??= takeExitNote();
       telemetry.capture("cli_invoked", {
         subcommand: safeSubcommand,
         exit_code: exitCode,
         duration_ms: durationMs,
         duration_bucket: telemetryMod.bucketDurationMs(durationMs),
-        is_json: isJsonCli
+        is_json: isJsonCli,
+        ...(exitCode === 0 ? {} : { failure_reason: note?.reason ?? "other", http_status: note?.httpStatus })
       });
       if (safeSubcommand === "memory" && args[1] && !args[1].startsWith("-")) {
         const allowedMemoryVerbs = new Set(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect"]);
@@ -12218,6 +12223,7 @@ async function printFoundLoginWelcome(): Promise<boolean> {
 import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js"; import { openNamedMemoryFile } from "./project-memory-store.js"; import { noteFirstStart } from "./first-start.js";
 import { pathSegment } from "./path-segment.js";
 import { requirePermittedModel } from "./model-policy.js";
+import { lastingEntry } from "./update/ready-copy.js"; // last, so no line above moves
 import { parseJsonText, readTextFile } from "./json-file.js";
 import { failureField, plainModelFailure } from "./model-provider-failure.js";
 import { agentModelProviders, backendFlagsToRepeat, blockedAgentText, blockedNodeText, missingWorkflowFileText, parseInputJson, type AgentModelProviders } from "./agent-model-providers.js";

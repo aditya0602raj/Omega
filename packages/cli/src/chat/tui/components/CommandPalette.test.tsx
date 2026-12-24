@@ -228,7 +228,7 @@ describe("CommandPalette", () => {
     expect(new Set(seen).size).toBe(14);
   });
 
-  it("ranks a name match first when searching: perm → /permissions, /permission-profile, then the /permission-mode alias of /mode", async () => {
+  it("ranks name matches first when searching: perm → /permissions, /permission-profile, then the /permission-mode alias of /mode", async () => {
     const commands = await allSlashCommandEntries();
     const { lastFrame, stdin } = render(
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={() => {}} onCancel={() => {}} columns={100} rows={40} />

@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { redactSecretsInText } from "@omega/core";
-import { environmentSecretValues } from "../connect/known-secret-values.js";
+import { credentialEnvironmentValues } from "../connect/credential-environment-values.js";
 import { connectHomeDir } from "../connect/store.js";
 import { ownField } from "../own-fields.js";
 
@@ -225,7 +225,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
   };
   // Prompt and reply text is kept only for a chat that opted in to messaging, with secrets masked.
   const liveText = (text: string | undefined): string | undefined =>
-    text === undefined || entry.messaging !== true ? undefined : boundedLiveText(redactSecretsInText(text, { values: environmentSecretValues(env) }));
+    text === undefined || entry.messaging !== true ? undefined : boundedLiveText(shapesAcrossHidden(maskKnownValues(text), (known) => redactSecretsInText(known, { values: credentialEnvironmentValues(env) })));
   const apply = (change: LiveSessionUpdate): void => {
     const changedSessionId = ownField(change, "sessionId");
     const lastPrompt = liveText(change.lastPrompt);
@@ -327,6 +327,14 @@ export function listLiveSessions(options: {
   return out.sort((left, right) => right.startedAt.localeCompare(left.startedAt));
 }
 
+/** Said when a chat opens a session that another running chat has open; undefined when none has. */
+export function sessionOpenElsewhereNote(sessionId: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const other = listLiveSessions({ env, prune: false }).find((entry) => entry.sessionId === sessionId && entry.pid !== process.pid);
+  return other === undefined
+    ? undefined
+    : `This session is also open in another window (process ${other.pid}). Turns from both are saved, but neither chat sees the other's until it reopens the session. /fork <name> continues here on its own.`;
+}
+
 /**
  * What a chat that starts in `workspace` says when another running chat can change the same files, or undefined when
  * none can. That is a chat in this folder, in one inside it or in one that holds it, within one git checkout: a git
@@ -341,16 +349,18 @@ export function anotherChatNotice(
   options: {
     readonly env?: NodeJS.ProcessEnv;
     readonly pid?: number;
+    /** The session this chat opened: a window that has it open too is named by `sessionOpenElsewhereNote`. */
+    readonly ownSession?: string | undefined;
     readonly isAlive?: (pid: number) => boolean;
     readonly processStartedAt?: (pid: number) => number | undefined;
   } = {}
 ): string | undefined {
-  const { pid = process.pid, processStartedAt = processStartTime, ...listOptions } = options;
+  const { pid = process.pid, ownSession, processStartedAt = processStartTime, ...listOptions } = options;
   const folder = realFolder(workspace);
   const checkout = checkoutRoot(folder);
   let above = false;
   const other = listLiveSessions(listOptions).find((entry) => {
-    if (entry.pid === pid) return false;
+    if (entry.pid === pid || entry.sessionId === ownSession) return false;
     const theirs = realFolder(entry.workspace);
     above = !isWithin(folder, theirs);
     return (!above || isWithin(theirs, folder)) && checkoutRoot(theirs) === checkout && !pidWasReused(entry, processStartedAt);
@@ -488,3 +498,6 @@ function since(iso: string, now: Date): string {
   if (minutes < 60) return `${minutes}m`;
   return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}m`;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskKnownValues, shapesAcrossHidden } from "../environment-variable-name.js";

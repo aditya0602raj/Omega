@@ -112,8 +112,8 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   const chatConfig: DoctorChatConfig | undefined = userConfigFile.parsed !== undefined || chatConfigFile.parsed !== undefined
     ? mergedChatConfig
     : undefined;
-  // Backend/model are scalar overrides in mergeChatConfigs. Attribute the selected value, not
-  // the last file read or a truthy fallback: even an explicit empty string belongs to its file.
+  // Backend/model are scalar overrides in mergeChatConfigs. Attribute the merged value (a user model it left out has no
+  // source), not the last file read or a truthy fallback: even an explicit empty string belongs to its file.
   const sourceFor = (key: "backend" | "model"): string | undefined => chatConfig?.[key] === undefined ? undefined : project[key] !== undefined
     ? chatConfigPath : user[key] !== undefined ? userConfigPath : undefined;
   const backendSource = sourceFor("backend");
@@ -225,7 +225,7 @@ export async function runDoctorCommand(
   const json = hasFlag(args, "--json");
 
   noteSavedProfileHome(env, io.stderr ?? process.stderr);
-  let { results, chatConfigPath } = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env));
+  let { results, chatConfigPath } = await withUpdateServer(env, collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env)));
   const fixable = results.filter((r): r is DoctorCheckResult & { fix: NonNullable<DoctorCheckResult["fix"]> } => r.fix !== undefined);
 
   const fixLines: string[] = [];
@@ -239,7 +239,7 @@ export async function runDoctorCommand(
       }
     }
     // Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.
-    results = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env)).results;
+    ({ results } = await withUpdateServer(env, collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env))));
   }
   if (online) {
     results = await applyDoctorOnlineMcpChecks(await applyDoctorOnlineCredentialChecks(results, env, io.fetch), rawMcpServers(readJsonFile(userChatConfigPath(env)).parsed), env, io.mcpClientFactory);
@@ -276,7 +276,7 @@ export async function runDoctorCommand(
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { maskEchoedSpan } from "../environment-variable-name.js";
+import { maskEchoedSpan } from "../environment-variable-name.js"; import { releaseSourceProblem } from "../update/release-source.js";
 
 // The server checks come after the local command so the lines every page cites above stay where they are.
 
@@ -491,6 +491,24 @@ async function applyDoctorOnlineCredentialChecks(
   return results.map((row, i) => (i === idx ? updated : row));
 }
 
+/** With a warning when a release setting stops the updates of this install. Only then is the update code loaded. */
+async function withUpdateServer(env: NodeJS.ProcessEnv, collected: CollectedDoctorChecks): Promise<CollectedDoctorChecks> {
+  if (releaseSourceProblem(env) === undefined) return collected;
+  const { releaseUpdateProblem } = await import("../update/update-command.js");
+  const problem = releaseUpdateProblem(env);
+  if (problem === undefined) return collected;
+  const row: DoctorCheckResult = {
+    id: "update-server",
+    group: "core",
+    label: "update server",
+    status: "warn",
+    measured: `updates have stopped: ${problem}`,
+    expected: "release settings that omega update can use, or none",
+    fixHint: "correct that, then run omega update --check"
+  };
+  return { ...collected, results: [...collected.results, row] };
+}
+
 /**
  * Plain `omega doctor`'s rows: the shared registry (collectDoctorChecks, which chat's `/doctor` also renders), plus this
  * host's sandbox row where `omega doctor sandbox` finds something not enforced (checkHostSandbox), so a host whose shell
@@ -518,7 +536,7 @@ function collectMachineDoctorChecks(
       fixHint: "omega doctor sandbox"
     };
   }
-  const extraRows = [row, collectGatewayAccessDoctorCheck(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
+  const extraRows = [row, collectGatewayAccessDoctorCheck(env), checkStartCache(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
 }
 
 /**
@@ -547,6 +565,30 @@ function withFoundLoginLine(rows: readonly string[], env: NodeJS.ProcessEnv): re
 import { foundLoginDoctorLine } from "../found-logins.js";
 import type { DoctorBrowserProbe } from "./checks.js";
 import { collectGatewayAccessDoctorCheck } from "./access-control.js";
+
+// The compile cache of the chat start comes last for the same reason: the lines the docs cite stay where they are.
+import { cliVersion } from "../cli-version.js";
+import { compileCacheFolder, HOME_BEHIND_LINK } from "../compile-cache-folder.js";
+import { omegaHomeDirectory } from "../telemetry/config.js";
+
+/** The compile cache of the chat start: a row only where a start does not use the folder (compile-cache-folder.ts). */
+function checkStartCache(env: NodeJS.ProcessEnv): DoctorCheckResult | undefined {
+  const found = compileCacheFolder(env, cliVersion());
+  if (found.state !== "refused") return undefined;
+  const below = path.relative(omegaHomeDirectory(env), found.path);
+  const inHome = below === "" || !(below.startsWith("..") || path.isAbsolute(below));
+  const shown = inHome ? path.join(env["OMEGA_HOME"]?.trim() ? "$OMEGA_HOME" : "~/.omega", below) : "Omega's home folder";
+  return {
+    id: "start-cache",
+    group: "core",
+    label: "start cache",
+    // A home folder behind a link is no fault: the chat only opens slower.
+    status: below === "" && found.reason === HOME_BEHIND_LINK ? "ok" : "warn",
+    measured: `not used, so a chat opens slower: ${shown}: ${found.reason}`,
+    expected: "a folder in Omega's home that belongs to you, that nobody else can open, with no link in its path",
+    ...(inHome && below !== "" ? { fixHint: `delete ${path.join(shown.slice(0, shown.length - below.length), "compile-cache")}; the next chat makes it again` } : {})
+  };
+}
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../json-file.js";

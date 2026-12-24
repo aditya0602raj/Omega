@@ -28,6 +28,9 @@ import { createLiveTuiController } from "./live-controller.js";
 import { listGovernedShellChildren } from "../kill-tree.js";
 import { tuiSteerOf } from "../steer-delivery.js";
 import type { TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 /** A provider whose turn stays in flight until the test releases it (no network, no timers). */
 class HeldProvider implements ModelProvider {
