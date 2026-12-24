@@ -69,7 +69,10 @@ describe("a line with one part in another", () => {
   });
 
   it("takes any number of brackets and sums, which need no level of their own", async () => {
-    for (const [open, close] of [["( ", " )"], ["{ ", "; }"]] as const) {
+    for (const [open, close] of [
+      ["( ", " )"],
+      ["{ ", "; }"],
+    ] as const) {
       const line = `${open.repeat(40)}true${close.repeat(40)}`;
       expect((await check(`${line}; tool`)).denied?.program).toBe("tool");
       expect((await check(`${line}; ls`)).unfinished).toBeUndefined();
@@ -84,7 +87,9 @@ describe("a line with one part in another", () => {
       { antiLeak: { forbiddenNames: [".env"] } },
     ];
     for (const policy of rules)
-      await expect(new LocalSandbox({ mode: "local", root, ...policy }).run(run)).rejects.toThrow("nested too deeply");
+      await expect(new LocalSandbox({ mode: "local", root, ...policy }).run(run)).rejects.toThrow(
+        "nested too deeply",
+      );
     expect((await new LocalSandbox({ mode: "local", root }).run(run)).stdout).toBe("done\n");
   });
 });
@@ -103,7 +108,11 @@ describe("where a part of a line ends", () => {
   });
 
   it("ends a here-document at its word without the quotes", async () => {
-    for (const [word, end] of [['"E$x"', "E$x"], ["'E'$x", "E$x"], ["\\E$x", "E$x"]] as const) {
+    for (const [word, end] of [
+      ['"E$x"', "E$x"],
+      ["'E'$x", "E$x"],
+      ["\\E$x", "E$x"],
+    ] as const) {
       expect((await check(`cat <<${word}\n$(tool)\n${end}\nls`)).denied).toBeUndefined();
       expect((await check(`cat <<${word}\na\n${end}\ntool`)).denied?.program).toBe("tool");
     }

@@ -170,6 +170,8 @@ const MANY_VALUE_COST = 200;
  * read: about a second. One is a character of a value.
  */
 const MAX_READING_COST = 6_000_000;
+/** What a command, a word of a program and a sign of a line cost in the second reading of a line, which stops at half of that. */
+const SECOND_READING_COST = { command: 2_000, word: 3, sign: 10 };
 /** Reading a word again that stays the same around a loop. */
 const KNOWN_WORD_COST = 4;
 
@@ -262,22 +264,36 @@ export async function guardShellCommandReading(
 
 async function walkShellCommand(argv: readonly string[], policy: ShellLineReadingPolicy, reads: PathReads): Promise<ShellLineVerdict> {
   const text = await lineForPlainSh(argv, policy);
-  if (text === undefined) return walkAs(false, argv, policy, reads);
-  // An `sh` that is not Bash, or may not be: what either reading finds counts, and is told once.
+  // More than one reading: in an `sh` that is not Bash, or may not be, and where the end of a part is not beyond doubt. What
+  // either finds counts, and is told once.
+  let again = text !== undefined;
   const told = new Set<string>();
   const isNew = (key: string): boolean => told.size < told.add(key).size;
-  const onUnresolvableConstruct = (detail: string): void => { if (isNew(detail)) policy.onUnresolvableConstruct?.(detail); };
+  // What the first reading tells is compared only when there is a second one.
+  const first: (readonly [words: readonly (string | undefined)[], wrapped: boolean])[] = [];
+  let wordsTold = 0;
+  const onUnresolvableConstruct = (detail: string): void => { if (isNew(detail) || !again) policy.onUnresolvableConstruct?.(detail); };
   const once = ownCopy<ShellLineReadingPolicy>({
     ...policy,
-    onProgram: (words, wrapped) => { if (words === UNFOLLOWED_PROGRAMS || isNew(JSON.stringify([words, wrapped]))) policy.onProgram?.(words, wrapped); },
+    onProgram: (words, wrapped) => {
+      wordsTold += words.length;
+      if (!again) first.push([words, wrapped]);
+      else if (words !== UNFOLLOWED_PROGRAMS && !isNew(JSON.stringify([words, wrapped]))) return;
+      policy.onProgram?.(words, wrapped);
+    },
     onUnresolvableConstruct
   });
-  const inBash = await walkAs(false, argv, once, reads);
-  if (inBash.denied !== undefined) return inBash;
-  const inPlainSh = await walkAs(true, argv, once, reads);
-  if (!onlyInPlainSh(text)) return either(inBash, inPlainSh, argv);
+  const inBash = await walkAs("bash", argv, once, reads);
+  if (inBash.verdict.denied !== undefined || (text === undefined && !inBash.differs)) return inBash.verdict;
+  again = true;
+  const spent = wordsTold * SECOND_READING_COST.word;
+  if (spent <= MAX_READING_COST / 2) for (const program of first) told.add(JSON.stringify(program));
+  let found = inBash.verdict;
+  if (inBash.differs) found = either(found, (await walkAs("simple", argv, once, reads, spent)).verdict, argv);
+  if (text === undefined || found.denied !== undefined) return found;
+  found = either(found, (await walkAs("plain sh", argv, once, reads)).verdict, argv);
+  if (!onlyInPlainSh(text)) return found;
   onUnresolvableConstruct(READ_IN_TWO_WAYS);
-  const found = either(inBash, inPlainSh, argv);
   return { ...found, unresolved: [{ factor: "unresolvable_shell_construct", detail: READ_IN_TWO_WAYS }, ...found.unresolved] };
 }
 
@@ -320,15 +336,17 @@ function either(one: ShellLineVerdict, other: ShellLineVerdict, argv: readonly s
   };
 }
 
-async function walkAs(plainSh: boolean, argv: readonly string[], policy: ShellLineReadingPolicy, reads: PathReads): Promise<ShellLineVerdict> {
+async function walkAs(way: "bash" | "plain sh" | "simple", argv: readonly string[], policy: ShellLineReadingPolicy, reads: PathReads, spent = 0): Promise<{ readonly verdict: ShellLineVerdict; readonly differs: boolean }> {
   const walk = new ShellLineWalk(policy, argv.join(" "), reads);
-  walk.plainSh = plainSh;
+  walk.plainSh = way === "plain sh";
+  walk.simple = way === "simple";
+  walk.readingCost = spent;
   walk.noInput = argv.slice(1).every(givesNoInput);
   try {
-    return await walkWhole(walk, argv, policy);
+    return { verdict: await walkWhole(walk, argv, policy), differs: walk.differs };
   } catch (error) {
     if (!(error instanceof ReadingStopped) && !(error instanceof RangeError)) throw error;
-    return walk.unfinished(argv, error instanceof ReadingStopped ? TOO_LONG_TO_CHECK : NESTED_TOO_DEEPLY);
+    return { verdict: walk.unfinished(argv, error instanceof ReadingStopped ? TOO_LONG_TO_CHECK : NESTED_TOO_DEEPLY), differs: walk.differs };
   }
 }
 async function walkWhole(walk: ShellLineWalk, argv: readonly string[], policy: ShellLineReadingPolicy): Promise<ShellLineVerdict> {
@@ -368,7 +386,8 @@ class ShellLineWalk implements ShellProgramHost {
   private readonly unresolved = new Map<string, ShellLineUnresolved>();
   private readonly paths: ShellPathTracker;
   private depth = 0;
-  private readingCost = 0;
+  /** What was spent on reading so far. */
+  readingCost = 0;
   private literalFields = new WeakMap<ShellWord, readonly ShellFieldInfo[]>();
   /** What {@link tryMany} has cost so far, and whether it is reading now. */
   private manyCost = 0;
@@ -405,6 +424,10 @@ class ShellLineWalk implements ShellProgramHost {
   private mayLackWords = false;
   /** Lines are split as a plain `sh` splits them (see {@link lexShellLine}), not as Bash does. */
   plainSh = false;
+  /** Parts of a line end by the simpler rules of {@link lexShellLine}. */
+  simple = false;
+  /** Those rules give another reading of the line, or of one it starts. */
+  differs = false;
   /** The shell reads `$'…'` as Bash 5 does. */
   readsBashQuotes = true;
   /** Nothing in the whole line can hand a program input. */
@@ -459,6 +482,7 @@ class ShellLineWalk implements ShellProgramHost {
 
   program(words: readonly (string | undefined)[], wrapped: boolean): void {
     if (this.keepsParameters && (words[0] === "set" || words[0] === "shift")) this.unresolve("unresolvable_shell_construct", `\`${words[0]}\`, which changes $1, $2 and so on, under a name the line puts together`);
+    if (words !== UNFOLLOWED_PROGRAMS) this.spendAgain(words.length * SECOND_READING_COST.word);
     this.policy.onProgram?.(words, wrapped);
   }
 
@@ -520,10 +544,16 @@ class ShellLineWalk implements ShellProgramHost {
     this.unresolve(factor, detail);
     this.stopped ??= { entry: { factor, detail }, refusal };
   }
+  /** Counts what the second reading of a line does, and stops it at its bound. */
+  private spendAgain(cost: number): void {
+    if (this.simple && (this.readingCost += cost) > MAX_READING_COST / 2) throw new ReadingStopped();
+  }
   /** Analyse a command line bash will evaluate, with `$0…` from `positional` (if static). */
   async line(text: string, positional: readonly string[] | undefined): Promise<void> {
     if (this.depth > MAX_DEPTH) { this.leave("unresolvable_shell_construct", "command lines nested too deeply", NESTED_TOO_DEEPLY); return; }
-    const lexed = lexShellLine(text, this.plainSh);
+    this.spendAgain(text.length * SECOND_READING_COST.sign);
+    const lexed = lexShellLine(text, this.plainSh, this.simple);
+    this.differs ||= lexed.differs;
     if (lexed.unread) {
       this.program(UNFOLLOWED_PROGRAMS, true);
       this.stopped = undefined; // the rest of the line was not read, which counts for more than a part of it
@@ -557,6 +587,7 @@ class ShellLineWalk implements ShellProgramHost {
     try {
       for (const step of parseShellSteps(tokens, this.plainSh)) {
         if (this.denied !== undefined) return;
+        this.spendAgain(SECOND_READING_COST.command);
         if (step.kind === "mark") this.unsure.push(new Map());
         else if (step.kind === "join") for (const [name, before] of this.unsure.pop() ?? []) this.mayHoldAgain(name, before);
         else if (step.kind === "done") {
