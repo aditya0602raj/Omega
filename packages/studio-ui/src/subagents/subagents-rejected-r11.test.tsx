@@ -70,9 +70,19 @@ describe("the line under a reply for a spawn a person rejected", () => {
     sheet = document.createElement("style");
     sheet.textContent = ["story/story.css", "chat/chat.css"].map((file) => readFileSync(`${process.cwd()}/src/${file}`, "utf8")).join("\n");
     document.head.append(sheet);
+    // The style rules that match an element and give it a colour from --warning. Read from the rules, not
+    // getComputedStyle: jsdom drops a var() given to a shorthand such as border-color from the computed style.
+    const warningRules = (rules: CSSRuleList, element: Element): CSSStyleRule[] =>
+      [...rules].flatMap((rule) => {
+        if (rule instanceof CSSStyleRule) {
+          const colours = ["border-color", "border", "color", "background", "background-color"].map((name) => rule.style.getPropertyValue(name)).join(" ");
+          return colours.includes("var(--warning") && element.matches(rule.selectorText) ? [rule] : [];
+        }
+        return "cssRules" in rule ? warningRules((rule as CSSGroupingRule).cssRules, element) : [];
+      });
     const warns = (page: HTMLElement) => {
       const elements = [page.querySelector('[data-testid="subagent-chip"]')!, page.querySelector('[data-testid="subagent-not-started"]')!];
-      return elements.some((element) => { const style = getComputedStyle(element); return `${style.borderColor} ${style.color} ${style.backgroundColor}`.includes("--warning"); });
+      return elements.some((element) => warningRules(sheet!.sheet!.cssRules, element).length > 0);
     };
     held.nodes = rejectedNodes();
     expect(warns(await render())).toBe(false);
