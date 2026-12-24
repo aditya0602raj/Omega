@@ -13,7 +13,7 @@ import {
   calmViolations, fillRawInput, nodeStatuses, openEntry, runStatus, startRun, STUDIO_SELECTORS as S, takenEdgeIds, waitForGate, waitForRunStatus
 } from "../src/testing/page-objects.js";
 import {
-  e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer, type EngineName, type WatchedContext
+  e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, settledLook, type DevServer, type EngineName, type WatchedContext
 } from "./harness.js";
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -29,6 +29,7 @@ function expectClean(watched: WatchedContext): void {
 }
 
 async function axeSerious(page: Page): Promise<string[]> {
+  await settledLook(page);
   await page.evaluate(AXE);
   return page.evaluate(async () => {
     const axe = (window as unknown as { axe: { run(context: Document, options: object): Promise<{ violations: any[] }> } }).axe;
