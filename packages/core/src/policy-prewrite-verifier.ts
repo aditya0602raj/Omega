@@ -1,0 +1,650 @@
+/**
+ * Domain-agnostic policy pre-mutation verification, pending-execution
+ * confirmation framing, disallowed-condition escalation guard, two-phase
+ * pre-completion verification gate, and verbatim-evidence-grounded auditing.
+ */
+
+export type ReplyAuditTrigger =
+  | "user_tool_instruction"
+  | "refusal_or_impossibility"
+  | "concrete_confirmation_proposal"
+  | "post_action_or_state_claim"
+  | "closing_claim";
+
+export interface EvidenceGroundingResult {
+  readonly grounded: boolean;
+  readonly matchedQuotes: readonly string[];
+}
+
+export interface PreWriteVerdict {
+  readonly allowed: boolean;
+  readonly reason: string;
+}
+
+export interface PreReplyVerdict {
+  readonly accepted: boolean;
+  readonly reason: string;
+}
+
+export interface MutationProposal {
+  readonly toolName: string;
+  readonly args: Readonly<Record<string, unknown>>;
+  /** Policy/KB documents, tool specs, observed tool outputs, and conversation excerpts. */
+  readonly evidenceCorpus?: string;
+  /** True when the user's request depends on a policy-prohibited condition or human escalation was requested. */
+  readonly disallowedConditionRequested?: boolean;
+  /** True only when the user explicitly consented to proceed under a policy-compliant fallback alternative. */
+  readonly explicitAlternativeConsent?: boolean;
+}
+
+export interface MutationInvariantViolation {
+  readonly ruleId: string;
+  readonly message: string;
+}
+
+export interface MutationInvariantRule {
+  readonly id: string;
+  /** Return a violation message when the mutation violates this invariant, or null/undefined when valid. */
+  readonly check: (proposal: MutationProposal) => string | null | undefined;
+}
+
+export type PreWriteAuditorFn = (proposal: MutationProposal) => Promise<string> | string;
+export type PreReplyAuditorFn = (input: {
+  readonly proposedReply: string;
+  readonly trigger: ReplyAuditTrigger;
+  readonly evidenceCorpus: string;
+}) => Promise<string> | string;
+
+export interface PolicyPreMutationVerifierOptions {
+  /** Deterministic invariant rules evaluated before any model-based auditor. */
+  readonly invariantRules?: readonly MutationInvariantRule[];
+  /** Optional model-based pre-write auditor returning ALLOW or BLOCK + EVIDENCE lines. */
+  readonly preWriteAuditor?: PreWriteAuditorFn;
+  /** Optional model-based pre-reply auditor returning ACCEPT or REFUTE + EVIDENCE lines. */
+  readonly preReplyAuditor?: PreReplyAuditorFn;
+  /**
+   * When true (default), a model-based BLOCK or REFUTE verdict must cite at least one
+   * verbatim quote grounded in `evidenceCorpus`; ungrounded blocks fail open to prevent overblocking.
+   */
+  readonly requireGroundedEvidence?: boolean;
+  /** Minimum normalized character length for verbatim evidence quotes (default: 18). */
+  readonly minEvidenceLength?: number;
+  /** Minimum remaining steps required to trigger the two-phase pre-completion hold (default: 2). */
+  readonly minRemainingStepsForCompletionGate?: number;
+}
+
+export interface MutationAuditResult {
+  readonly allowed: boolean;
+  readonly reason: string;
+  readonly source:
+    | "disallowed_condition_guard"
+    | "invariant_rule"
+    | "auditor"
+    | "auditor_ungrounded_override"
+    | "allow_default";
+  readonly invariantViolations: readonly MutationInvariantViolation[];
+  readonly matchedEvidenceQuotes: readonly string[];
+  readonly ungroundedBlockOverridden: boolean;
+}
+
+export interface PendingConfirmationCheckResult {
+  readonly valid: boolean;
+  readonly hasPendingExecutionStatement: boolean;
+  readonly claimsAlreadyCompleted: boolean;
+  readonly violations: readonly string[];
+}
+
+export interface CompletionGateInput {
+  readonly containsCompletionCall: boolean;
+  readonly verifiedOnce: boolean;
+  readonly currentStep: number;
+  readonly maxSteps: number;
+}
+
+export interface CompletionGateResult {
+  readonly hold: boolean;
+  readonly reason: string;
+  readonly prompt?: string;
+}
+
+export interface ReplyAuditInput {
+  readonly proposedReply: string;
+  readonly hasMutatingCallsThisTurn: boolean;
+  readonly hasToolEvidence: boolean;
+  readonly evidenceCorpus?: string;
+}
+
+export interface ReplyAuditResult {
+  readonly accepted: boolean;
+  readonly reason: string;
+  readonly trigger: ReplyAuditTrigger | null;
+  readonly matchedEvidenceQuotes: readonly string[];
+  readonly ungroundedRefuteOverridden: boolean;
+}
+
+export const OMEGA_POLICY_VERIFIED_GOVERNANCE = `
+<omega_policy_verified_harness>
+Follow these strictly general, domain-agnostic execution principles alongside <policy>:
+
+1. READ-BEFORE-ACT & COMPLETE POLICY/RECORD VERIFICATION:
+   - Before answering a policy question, recommending an option, proposing a change, refusing a request, or executing any mutation, retrieve ALL relevant governing policy/knowledge documents AND all relevant live records.
+   - Never rely on memory or user estimates for balances, dates, statuses, counts, availability, or eligibility cutoffs — always verify against live tool outputs and copy every ID, date, amount, official product/class string, and enum value verbatim.
+
+2. SINGLE-SHOT CONSOLIDATED CONFIRMATION & PENDING-EXECUTION FRAMING:
+   - Whenever policy mandates listing details and obtaining explicit user confirmation before a database mutation: complete all lookups, eligibility checks, blocker checks, and arithmetic FIRST; present ALL exact proposed changes in ONE concise consolidated confirmation message; and execute ALL confirmed mutations immediately once confirmed.
+   - PENDING-EXECUTION CONFIRMATION FRAMING: Whenever asking for user confirmation before a mutation, explicitly state that no change has been submitted yet and ask the user to reply to confirm and wait for execution confirmation (never format a pre-confirmation proposal like a completed receipt or closing summary).
+
+3. DISALLOWED-CONDITION ESCALATION GUARD:
+   - When a user's core request depends on a condition prohibited by policy and they insist on that condition or ask for a human representative, do NOT unilaterally execute a fallback mutation under different terms unless the user explicitly consents to proceeding under the policy-compliant alternative.
+
+4. NON-BLOCKING SEQUENCING & EXACT PARAMETER SEMANTICS:
+   - Check all read-only blockers before offering or executing any preparatory write.
+   - Inspect every tool schema carefully: exact verbatim IDs, TOTAL vs ADDITIONAL counts, exact documented enum strings, typed JSON values, and one-time-action bundling.
+</omega_policy_verified_harness>
+`.trim();
+
+export const OMEGA_PRE_WRITE_AUDITOR_PROMPT = `
+You are an independent, high-precision POLICY & PARAMETER AUDITOR reviewing a proposed state-changing (or terminal transfer) tool call BEFORE execution.
+
+ANTI-OVERBLOCKING RULES:
+1. NEVER block a valid tool call over stylistic nitpicks or redundant confirmation when policy does not require confirmation or the user already confirmed the concrete action.
+2. Treat the provided tool schema as authoritative.
+3. NEVER block a write solely to add conversational text that belongs in the post-write reply.
+
+AUDIT CRITERIA:
+1. Policy eligibility, state-transition prerequisites, rolling caps, and system-verified status.
+2. Explicit confirmation (only when mandated by policy and not yet given).
+3. Adversarial parameter falsification: verify every ID, origin/destination, quantity, amount, enum, and date against live tool outputs.
+4. One-time action & multi-item completeness.
+5. Disallowed-condition escalation guard: block unilateral fallback mutations when the user insisted on a policy-prohibited condition or requested human escalation without consenting to the alternative.
+
+MANDATORY VERBATIM EVIDENCE RULE:
+To output BLOCK, include at least one EVIDENCE: "<verbatim quote >= 18 chars>" line copied verbatim from the provided policy docs, tool spec, observed tool outputs, or conversation.
+
+Final line must be exactly one of:
+ALLOW
+BLOCK: <single concrete indisputable violation and exact fix>
+`.trim();
+
+export const OMEGA_PRE_REPLY_AUDITOR_PROMPT = `
+You are an independent, high-precision POLICY, FACTUAL-GROUNDING & COMPLETENESS AUDITOR reviewing a draft reply BEFORE delivery.
+
+DEFAULT TO ACCEPT. Output REFUTE only when you prove an indisputable defect with a verbatim EVIDENCE: "<verbatim quote >= 18 chars>" line in one of these categories:
+1. False impossibility, missed qualifying option, or unchecked policy fallback.
+2. Wrong proposal IDs, eligibility, or arithmetic contradicting live tool outputs or policy.
+3. Broken or missing user-tool instruction.
+4. Partial execution, phantom state-change claim, or omitted required figure.
+5. Unverified troubleshooting conclusion.
+
+Final line must be exactly one of:
+ACCEPT
+REFUTE: <single concrete indisputable defect and exact corrective action>
+`.trim();
+
+export const OMEGA_PRE_COMPLETION_GATE_PROMPT =
+  "[OMEGA PRE-COMPLETION VERIFICATION GATE] Your completion call was held before execution. " +
+  "Before finalizing, run a dedicated adversarial self-audit without calling the completion tool in this turn:\n" +
+  "1. Re-read every sentence, constraint, filter, and edge case of the task instruction.\n" +
+  "2. If your previous step bundled unexecuted mutations alongside completion, execute only the mutations first and inspect their outputs.\n" +
+  "3. Query affected resources via read APIs to verify live state matches every explicit and implicit requirement with zero unintended side effects.\n" +
+  "4. Verify exact return answer value, type, formatting, and status.\n" +
+  "Once verified, issue the standalone completion call in the next turn.";
+
+const REFUSAL_OR_IMPOSSIBILITY_RE =
+  /\b(?:I\s+(?:can(?:no|')?t|cannot|won'?t|will\s+not|am\s+not\s+going\s+to|am\s+unable\s+to|am\s+not\s+able\s+to|must\s+decline|have\s+to\s+decline|'m\s+not\s+able\s+to|'m\s+unable\s+to|refuse|decline)|I'?m\s+sorry,?\s+but|unfortunately|not\s+eligible|ineligible|cannot\s+be\s+(?:modified|cancelled|canceled|exchanged|returned|refunded|changed|applied|completed|done|processed)|can'?t\s+(?:get|bring|keep|do|modify|change|upgrade|exchange|return|cancel|fit)|won'?t\s+(?:get|bring|keep|fit|cover)|exceeds?\s+(?:your\s+)?budget|no\s+(?:available|qualifying|eligible|matching)\s+(?:options?|variants?|flights?|items?)|out\s+of\s+stock|not\s+available|doesn'?t\s+have\s+enough\s+balance|insufficient\s+balance)\b/i;
+
+const CLOSING_OFFER_RE =
+  /(?:^|[.!\n]\s*)(?:(?:is\s+there|do\s+you\s+have|do\s+you\s+need|can\s+I\s+help(?:\s+you)?\s+with|would\s+you\s+like\s+(?:help|assistance)\s+with)\s+anything\s+else|anything\s+else\s+I\s+can\s+(?:help|assist|do)|you'?re\s+all\s+set|all\s+set\b)[^.!?\n]*[?!.]?\s*$/i;
+
+const CONCRETE_PROPOSAL_RE =
+  /(?:\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?|\b(?:item|order|reservation|flight|card|account|transaction)\s*(?:id|#|:)?\s*[#A-Za-z0-9_-]{4,})\b/i;
+
+const CONFIRMATION_ASK_RE =
+  /\b(?:please\s+confirm|would\s+you\s+like\s+me\s+to\s+(?:proceed|go\s+ahead|book|modify|update|cancel|exchange|return|process|submit)|shall\s+I\s+(?:proceed|go\s+ahead|book|modify|update|cancel|exchange|return)|confirm\s+(?:if|that)\s+you(?:'d|\s+would)?\s+like|ready\s+for\s+me\s+to\s+proceed|before\s+I\s+(?:proceed|make\s+this|cancel|modify|exchange|return|book|update))\b/i;
+
+const PENDING_EXECUTION_STATEMENT_RE =
+  /\b(?:no\s+(?:change|changes|modification|modifications|action|update|updates|cancellation|booking|refund|mutation)\s+(?:has|have)\s+been\s+(?:submitted|made|processed|applied|executed)|nothing\s+has\s+been\s+(?:submitted|changed|processed|modified|executed)|not\s+(?:yet\s+)?(?:submitted|processed|executed|applied|changed)|pending\s+(?:your\s+)?confirmation|until\s+you\s+confirm)\b/i;
+
+const STATE_VERB =
+  "(?:updated|changed|modified|cancell?ed|booked|rebooked|reserved|exchanged|upgraded|downgraded|" +
+  "refunded|processed|issued|initiated|applied|added|removed|deleted|created|submitted|sent|" +
+  "transferred|placed|returned|swapped|switched|moved|scheduled|rescheduled|finali[sz]ed|reset|" +
+  "activated|deactivated|enabled|disabled|credited|charged|paid|waived|adjusted|resumed|suspended|" +
+  "refueled|closed|opened|frozen|unfrozen|disputed|filed|ordered|replaced|reissued|approved|denied)";
+
+const STATE_ADV =
+  "(?:just\\s+|now\\s+|also\\s+|successfully\\s+|already\\s+|(?:gone|went)\\s+ahead\\s+and\\s+)*";
+
+const STATE_CLAIM_RE = new RegExp(
+  `\\bI(?:\\s+have|'ve)?\\s+${STATE_ADV}${STATE_VERB}\\b|` +
+    `\\b(?:has|have|had)\\s+${STATE_ADV}been\\s+${STATE_ADV}${STATE_VERB}\\b|` +
+    `\\b(?:was|were)\\s+${STATE_ADV}${STATE_VERB}\\b|` +
+    `\\b(?:is|are)\\s+now\\s+${STATE_VERB}\\b`,
+  "i",
+);
+
+const NEGATED_STATE_RE = new RegExp(
+  `\\bI\\s+(?:have\\s+not|haven't|did\\s+not|didn't)\\s+(?:yet\\s+)?${STATE_VERB}\\b|` +
+    `\\b(?:has|have|had)(?:\\s+not|n't)\\s+(?:yet\\s+)?been\\s+${STATE_VERB}\\b|` +
+    `\\b(?:no\\s+[a-z]+(?:\\s+[a-z]+)?|nothing)\\s+(?:has|have)\\s+been\\s+${STATE_VERB}\\b|` +
+    `\\b(?:was|were|is|are)(?:\\s+not|n't)\\s+(?:yet\\s+)?${STATE_VERB}\\b`,
+  "gi",
+);
+
+const EVIDENCE_RE = /^[\s*-]*EVIDENCE\s*:\s*["\u201c']?(.+?)["\u201d']?\s*$/gim;
+const USER_TOOL_INSTRUCTION_RE = /`[a-z][a-z0-9_]+\([^)]*\)`|\bcall_discoverable_user_tool\b/;
+
+export function normalizeForGrounding(text: string): string {
+  return (text || "")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\\n/g, " ")
+    .replace(/\\"/g, '"')
+    .replace(/[*`_#>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+export function isEvidenceGrounded(
+  verdictText: string,
+  evidenceCorpus: string,
+  minLength = 18,
+): EvidenceGroundingResult {
+  const corpusNorm = normalizeForGrounding(evidenceCorpus);
+  if (!corpusNorm) {
+    return { grounded: false, matchedQuotes: [] };
+  }
+  const matchedQuotes: string[] = [];
+  const regex = new RegExp(EVIDENCE_RE.source, EVIDENCE_RE.flags);
+  let match: RegExpExecArray | null = regex.exec(verdictText || "");
+  while (match !== null) {
+    const rawQuote = (match[1] ?? "")
+      .trim()
+      .replace(/^["']+|["']+$/g, "")
+      .trim();
+    const normQuote = normalizeForGrounding(rawQuote).replace(/^[ .'"-]+|[ .'"-]+$/g, "");
+    if (normQuote.length >= minLength) {
+      if (corpusNorm.includes(normQuote)) {
+        matchedQuotes.push(rawQuote);
+      } else {
+        const fragments = normQuote
+          .split(/\.\.\.|\u2026/)
+          .map((frag) => frag.trim().replace(/^[ .'"-]+|[ .'"-]+$/g, ""))
+          .filter((frag) => frag.length > 0);
+        if (
+          fragments.length > 1 &&
+          fragments.every((frag) => frag.length >= 12 && corpusNorm.includes(frag))
+        ) {
+          matchedQuotes.push(rawQuote);
+        }
+      }
+    }
+    match = regex.exec(verdictText || "");
+  }
+  return { grounded: matchedQuotes.length > 0, matchedQuotes };
+}
+
+function cleanVerdictLines(text: string): string[] {
+  return (text || "")
+    .trim()
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .replace(/^(?:[-*•`#\s]+|(?:final\s+)?verdict\s*:\s*)+/i, "")
+        .replace(/[`* ]+$/, "")
+        .trim(),
+    )
+    .filter((line) => line.length > 0);
+}
+
+export function parsePreWriteVerdict(text: string): PreWriteVerdict {
+  const trimmed = (text || "").trim();
+  if (!trimmed) {
+    return { allowed: true, reason: "empty (fail-open)" };
+  }
+  const lines = cleanVerdictLines(trimmed);
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i] ?? "";
+    const blockWithReason = line.match(/^BLOCK\s*:\s*(.+)$/i);
+    if (blockWithReason?.[1]?.trim()) {
+      return { allowed: false, reason: blockWithReason[1].trim().slice(0, 700) };
+    }
+    if (/^BLOCK\b/i.test(line)) {
+      const rest = line.replace(/^BLOCK\s*:?\s*/i, "").trim();
+      return {
+        allowed: false,
+        reason: (rest || "proposed action violates policy or parameter grounding").slice(0, 700),
+      };
+    }
+    if (/^ALLOW\b/i.test(line)) {
+      return { allowed: true, reason: "allowed" };
+    }
+  }
+  return { allowed: true, reason: "allowed (default)" };
+}
+
+export function parsePreReplyVerdict(text: string): PreReplyVerdict {
+  const trimmed = (text || "").trim();
+  if (!trimmed) {
+    return { accepted: true, reason: "empty (fail-open)" };
+  }
+  const lines = cleanVerdictLines(trimmed);
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i] ?? "";
+    const refuteWithReason = line.match(/^REFUTE\s*:\s*(.+)$/i);
+    if (refuteWithReason?.[1]?.trim()) {
+      return { accepted: false, reason: refuteWithReason[1].trim().slice(0, 700) };
+    }
+    if (/^REFUTE\b/i.test(line)) {
+      const rest = line.replace(/^REFUTE\s*:?\s*/i, "").trim();
+      return {
+        accepted: false,
+        reason: (rest || "draft reply violates policy or factual grounding").slice(0, 700),
+      };
+    }
+    if (/^ACCEPT\b/i.test(line)) {
+      return { accepted: true, reason: "accepted" };
+    }
+  }
+  return { accepted: true, reason: "accepted (default)" };
+}
+
+export function isRefusalOrImpossibility(text: string): boolean {
+  return REFUSAL_OR_IMPOSSIBILITY_RE.test((text || "").slice(0, 1500));
+}
+
+export function isConcreteConfirmationProposal(text: string): boolean {
+  const value = text || "";
+  return CONFIRMATION_ASK_RE.test(value) && CONCRETE_PROPOSAL_RE.test(value);
+}
+
+export function isClosingOffer(text: string): boolean {
+  return CLOSING_OFFER_RE.test((text || "").trim());
+}
+
+export function claimsStateChange(text: string): boolean {
+  const stripped = (text || "")
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/\u2019/g, "'")
+    .replace(NEGATED_STATE_RE, " ")
+    .trim();
+  return stripped.length > 0 && STATE_CLAIM_RE.test(stripped);
+}
+
+export function classifyReplyAuditTrigger(
+  proposedReply: string,
+  options: { readonly hasMutatingCallsThisTurn: boolean; readonly hasToolEvidence: boolean },
+): ReplyAuditTrigger | null {
+  const trimmed = (proposedReply || "").trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (USER_TOOL_INSTRUCTION_RE.test(trimmed)) {
+    return "user_tool_instruction";
+  }
+  if (options.hasToolEvidence && isRefusalOrImpossibility(trimmed)) {
+    return "refusal_or_impossibility";
+  }
+  if (options.hasToolEvidence && isConcreteConfirmationProposal(trimmed)) {
+    return "concrete_confirmation_proposal";
+  }
+  if (options.hasMutatingCallsThisTurn || claimsStateChange(trimmed)) {
+    return "post_action_or_state_claim";
+  }
+  if (options.hasToolEvidence && isClosingOffer(trimmed)) {
+    return "closing_claim";
+  }
+  return null;
+}
+
+export function ensurePendingExecutionFraming(proposalText: string): string {
+  const trimmed = (proposalText || "").trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+  if (PENDING_EXECUTION_STATEMENT_RE.test(trimmed)) {
+    return trimmed;
+  }
+  return `${trimmed}\n\nNote: No change has been submitted yet. Please reply to confirm and wait for my execution confirmation once I process it.`;
+}
+
+export class PolicyPreMutationVerifier {
+  private readonly invariantRules: readonly MutationInvariantRule[];
+  private readonly preWriteAuditor: PreWriteAuditorFn | undefined;
+  private readonly preReplyAuditor: PreReplyAuditorFn | undefined;
+  private readonly requireGroundedEvidence: boolean;
+  private readonly minEvidenceLength: number;
+  private readonly minRemainingStepsForCompletionGate: number;
+
+  constructor(options: PolicyPreMutationVerifierOptions = {}) {
+    this.invariantRules = options.invariantRules ?? [];
+    this.preWriteAuditor = options.preWriteAuditor;
+    this.preReplyAuditor = options.preReplyAuditor;
+    this.requireGroundedEvidence = options.requireGroundedEvidence ?? true;
+    this.minEvidenceLength = options.minEvidenceLength ?? 18;
+    this.minRemainingStepsForCompletionGate = options.minRemainingStepsForCompletionGate ?? 2;
+  }
+
+  /**
+   * Audits a proposed state-changing tool call:
+   * 1. Disallowed-condition escalation guard
+   * 2. Deterministic invariant/argument falsification rules
+   * 3. Optional model-based auditor with mandatory verbatim-evidence grounding
+   */
+  async auditMutation(proposal: MutationProposal): Promise<MutationAuditResult> {
+    if (proposal.disallowedConditionRequested && !proposal.explicitAlternativeConsent) {
+      return {
+        allowed: false,
+        reason:
+          "Blocked by disallowed-condition escalation guard: user requested a policy-prohibited condition or human escalation and has not explicitly consented to a fallback mutation.",
+        source: "disallowed_condition_guard",
+        invariantViolations: [],
+        matchedEvidenceQuotes: [],
+        ungroundedBlockOverridden: false,
+      };
+    }
+
+    const invariantViolations: MutationInvariantViolation[] = [];
+    for (const rule of this.invariantRules) {
+      const failure = rule.check(proposal);
+      if (failure) {
+        invariantViolations.push({ ruleId: rule.id, message: failure });
+      }
+    }
+    if (invariantViolations.length > 0) {
+      return {
+        allowed: false,
+        reason: invariantViolations.map((v) => `[${v.ruleId}] ${v.message}`).join("; "),
+        source: "invariant_rule",
+        invariantViolations,
+        matchedEvidenceQuotes: [],
+        ungroundedBlockOverridden: false,
+      };
+    }
+
+    if (!this.preWriteAuditor) {
+      return {
+        allowed: true,
+        reason: "allowed",
+        source: "allow_default",
+        invariantViolations: [],
+        matchedEvidenceQuotes: [],
+        ungroundedBlockOverridden: false,
+      };
+    }
+
+    const rawVerdict = await this.preWriteAuditor(proposal);
+    const parsed = parsePreWriteVerdict(rawVerdict);
+    if (parsed.allowed) {
+      return {
+        allowed: true,
+        reason: parsed.reason,
+        source: "auditor",
+        invariantViolations: [],
+        matchedEvidenceQuotes: [],
+        ungroundedBlockOverridden: false,
+      };
+    }
+
+    if (this.requireGroundedEvidence) {
+      const grounding = isEvidenceGrounded(
+        rawVerdict,
+        proposal.evidenceCorpus ?? "",
+        this.minEvidenceLength,
+      );
+      if (!grounding.grounded) {
+        return {
+          allowed: true,
+          reason: `Ungrounded auditor BLOCK overridden (fail-open): ${parsed.reason}`,
+          source: "auditor_ungrounded_override",
+          invariantViolations: [],
+          matchedEvidenceQuotes: [],
+          ungroundedBlockOverridden: true,
+        };
+      }
+      return {
+        allowed: false,
+        reason: parsed.reason,
+        source: "auditor",
+        invariantViolations: [],
+        matchedEvidenceQuotes: grounding.matchedQuotes,
+        ungroundedBlockOverridden: false,
+      };
+    }
+
+    return {
+      allowed: false,
+      reason: parsed.reason,
+      source: "auditor",
+      invariantViolations: [],
+      matchedEvidenceQuotes: [],
+      ungroundedBlockOverridden: false,
+    };
+  }
+
+  /**
+   * Validates that a pre-confirmation proposal explicitly states no change has been
+   * submitted yet and does not prematurely claim the mutation was already executed.
+   */
+  evaluatePendingConfirmationFraming(draftProposal: string): PendingConfirmationCheckResult {
+    const trimmed = (draftProposal || "").trim();
+    const hasPendingExecutionStatement = PENDING_EXECUTION_STATEMENT_RE.test(trimmed);
+    const claimsAlreadyCompleted = claimsStateChange(trimmed);
+    const violations: string[] = [];
+
+    if (!hasPendingExecutionStatement) {
+      violations.push(
+        "Missing explicit pending-execution framing (must state that no change has been submitted yet and wait for execution confirmation).",
+      );
+    }
+    if (claimsAlreadyCompleted) {
+      violations.push(
+        "Pre-confirmation proposal prematurely claims a state change has already been executed.",
+      );
+    }
+
+    return {
+      valid: violations.length === 0,
+      hasPendingExecutionStatement,
+      claimsAlreadyCompleted,
+      violations,
+    };
+  }
+
+  /**
+   * Two-phase pre-completion verification gate: holds the first completion call so the agent
+   * re-reads requirements and verifies live state before finalizing.
+   */
+  evaluateCompletionGate(input: CompletionGateInput): CompletionGateResult {
+    if (!input.containsCompletionCall) {
+      return { hold: false, reason: "no completion call present" };
+    }
+    if (input.verifiedOnce) {
+      return { hold: false, reason: "pre-completion verification already performed" };
+    }
+    const remainingSteps = input.maxSteps - input.currentStep;
+    if (remainingSteps <= this.minRemainingStepsForCompletionGate) {
+      return {
+        hold: false,
+        reason: `step budget nearly exhausted (${remainingSteps} steps remaining)`,
+      };
+    }
+    return {
+      hold: true,
+      reason: "holding first completion call for dedicated live-state self-audit",
+      prompt: OMEGA_PRE_COMPLETION_GATE_PROMPT,
+    };
+  }
+
+  /**
+   * Audits high-risk draft replies before delivery, enforcing verbatim-evidence grounding
+   * on any REFUTE verdict.
+   */
+  async auditReply(input: ReplyAuditInput): Promise<ReplyAuditResult> {
+    const trigger = classifyReplyAuditTrigger(input.proposedReply, {
+      hasMutatingCallsThisTurn: input.hasMutatingCallsThisTurn,
+      hasToolEvidence: input.hasToolEvidence,
+    });
+    if (!trigger || !this.preReplyAuditor) {
+      return {
+        accepted: true,
+        reason: trigger ? "no pre-reply auditor configured" : "no audit trigger matched",
+        trigger,
+        matchedEvidenceQuotes: [],
+        ungroundedRefuteOverridden: false,
+      };
+    }
+
+    const evidenceCorpus = input.evidenceCorpus ?? "";
+    const rawVerdict = await this.preReplyAuditor({
+      proposedReply: input.proposedReply,
+      trigger,
+      evidenceCorpus,
+    });
+    const parsed = parsePreReplyVerdict(rawVerdict);
+    if (parsed.accepted) {
+      return {
+        accepted: true,
+        reason: parsed.reason,
+        trigger,
+        matchedEvidenceQuotes: [],
+        ungroundedRefuteOverridden: false,
+      };
+    }
+
+    if (this.requireGroundedEvidence) {
+      const grounding = isEvidenceGrounded(rawVerdict, evidenceCorpus, this.minEvidenceLength);
+      if (!grounding.grounded) {
+        return {
+          accepted: true,
+          reason: `Ungrounded auditor REFUTE overridden (fail-open): ${parsed.reason}`,
+          trigger,
+          matchedEvidenceQuotes: [],
+          ungroundedRefuteOverridden: true,
+        };
+      }
+      return {
+        accepted: false,
+        reason: parsed.reason,
+        trigger,
+        matchedEvidenceQuotes: grounding.matchedQuotes,
+        ungroundedRefuteOverridden: false,
+      };
+    }
+
+    return {
+      accepted: false,
+      reason: parsed.reason,
+      trigger,
+      matchedEvidenceQuotes: [],
+      ungroundedRefuteOverridden: false,
+    };
+  }
+}
+
+export function createPolicyPreMutationVerifier(
+  options: PolicyPreMutationVerifierOptions = {},
+): PolicyPreMutationVerifier {
+  return new PolicyPreMutationVerifier(options);
+}
