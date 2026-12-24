@@ -4546,8 +4546,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
   private readonly clientTools: ReadonlyMap<string, AnthropicClientTool>;
   private readonly toolSearch: "regex" | "bm25" | false | undefined;
   /** Whether documents and search results carry `citations: { enabled: true }` unless a part says otherwise. */
-  private readonly citations: boolean;
-  /** Keeps a changed conversation from being refused for its old thinking blocks (`anthropic-thinking-binding.ts`). */
+  private readonly citations: boolean; /** Keeps a changed conversation from being refused for its old thinking blocks (`anthropic-thinking-binding.ts`). */
   private readonly thinkingBinding: ThinkingBinding;
 
   /** Whether this route takes a server tool type in `tools` (see {@link OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE}): Anthropic's API, or `toolChoiceControls`. */
