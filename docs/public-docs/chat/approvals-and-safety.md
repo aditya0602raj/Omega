@@ -94,7 +94,7 @@ NOTES.md written: true
 build/ still there: true
 ```
 
-In the default mode the listing and the saved fact ran; the `chmod`, the write and the delete were declined, and the sandbox refused `cat .env` before any prompt. The listing shows each refusal's first sentence; the one for `.env` also says [how to let the agent read it](sandbox-and-safety.md#let-the-agent-read-a-protected-file). `auto-edit` let the write through, `plan` refused it, and `full-access` ran the `chmod` the others held but still refused `.env`.
+In the default mode the listing and the saved fact ran; the `chmod`, the write and the delete were declined, and the sandbox refused `cat .env` before any prompt. The full refusal of `.env` also says [how to let the agent read it](sandbox-and-safety.md#let-the-agent-read-a-protected-file). `auto-edit` let the write through, `plan` refused it, and `full-access` ran the `chmod` the others held but still refused `.env`.
 
 ## Options
 
@@ -307,7 +307,7 @@ What the model was sent:
   for the researcher: 30 tools (plus the read-only browser tools when a browser is installed), none that writes, runs a command or saves memory: true
 ```
 
-`auto-edit` let the changelog edit and the version bump through; the sandbox refused the `.env` read before any card. `git clean` is destructive local git, so the gate held it until `/approve git clean`. The convention from step 2 reached the model, and the researcher got only tools that do not write. The turn had read a file before it asked to `remember` a fact, so the gate held that too, and memory kept only the convention.
+`auto-edit` let the changelog edit and the version bump through; the sandbox refused the `.env` read before any card. `git clean` is destructive local git, so the gate held it until `/approve git clean`. The convention from step 2 reached the model, and the researcher got only tools that do not write. The turn had read a file, so the gate held its `remember` too, and memory kept only the convention.
 
 On Linux without unprivileged user namespaces (Ubuntu 23.10+ by default), every command asks first, so both `git` commands are declined there ([The sandbox](sandbox-and-safety.md#the-sandbox)).
 
