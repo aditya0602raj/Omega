@@ -8005,7 +8005,9 @@
       "named": [
         "packages/core/src/harness-os/machine/swarm-pool.ts:43"
       ],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:145"
+      ]
     },
     "OMEGA_TB2_DIR": {
       "group": "Benchmarks and Terminal-Bench (internal)",
@@ -8360,7 +8362,7 @@
       "literals": [
         "packages/bench/src/official-campaign-harbor.ts:105",
         "packages/bench/src/official-campaign-harbor.ts:1905",
-        "packages/cli/src/connect/project-provider-boundary.ts:145"
+        "packages/cli/src/connect/project-provider-boundary.ts:146"
       ]
     },
     "OMEGA_TB_OAUTH_TOKEN": {
@@ -8378,7 +8380,7 @@
       "literals": [
         "packages/bench/src/official-campaign-harbor.ts:103",
         "packages/bench/src/official-campaign-harbor.ts:1903",
-        "packages/cli/src/connect/project-provider-boundary.ts:146"
+        "packages/cli/src/connect/project-provider-boundary.ts:147"
       ]
     },
     "OMEGA_TB_OFFICIAL_RUN": {
@@ -8569,7 +8571,7 @@
         "packages/cli/src/telemetry/detached-flush.ts:33"
       ],
       "literals": [
-        "packages/cli/src/connect/project-provider-boundary.ts:147"
+        "packages/cli/src/connect/project-provider-boundary.ts:148"
       ]
     },
     "OMEGA_TELNYX_MODEL": {
@@ -8720,7 +8722,7 @@
         "packages/studio-ui/src/run-options/snippet-code.ts:31"
       ],
       "literals": [
-        "packages/cli/src/connect/project-provider-boundary.ts:148"
+        "packages/cli/src/connect/project-provider-boundary.ts:149"
       ]
     },
     "OMEGA_TOOL_CALL": {
