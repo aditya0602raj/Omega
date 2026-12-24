@@ -312,7 +312,8 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
   }
   if (missingDiagnostics.length > 0) {
     const first = missingDiagnostics[0]!;
-    const combinedError = `${missingDiagnostics.map((d) => d.error).join("\n")}\nNo edit was applied; the file is unchanged.`;
+    const bodyText = missingDiagnostics.map((d) => d.error).join("\n");
+    const combinedError = bodyText.includes("\n") ? `${bodyText}\nNo edit was applied; the file is unchanged.` : `${bodyText} No edit was applied; the file is unchanged.`;
     return fail({ ok: false, error: combinedError, editIndex: first.index }, first.parts);
   }
 

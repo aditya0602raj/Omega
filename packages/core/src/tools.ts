@@ -639,25 +639,17 @@ export class ToolRegistry {
         snapshotFailed = true;
       }
       // Only root transport metadata is excluded; every argument comes from the inert snapshot.
-      const rawArgs = Object.assign(Object.create(null), input) as JsonObject;
-      delete rawArgs.callId;
-      const args = snapshotFailed ? rawArgs : normalizeBuiltinToolArgs(name, rawArgs);
-      if (!snapshotFailed && args !== rawArgs) {
-        const normalizedSnapshot: JsonObject = Object.assign(Object.create(null), args);
-        if (callId !== undefined) normalizedSnapshot.callId = callId;
-        captured?.(normalizedSnapshot);
-      }
+      const rawArgs = Object.assign(Object.create(null), input) as JsonObject; delete rawArgs.callId; const args = snapshotFailed ? rawArgs : normalizeBuiltinToolArgs(name, rawArgs); if (!snapshotFailed && args !== rawArgs) { const ns: JsonObject = Object.assign(Object.create(null), args); if (callId !== undefined) ns.callId = callId; captured?.(ns); }
       const schema = checkedInputSchema(tool);
       const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, schema);
       if (!validation.valid) {
-        const baseError = toolInputErrorText(tool, args, new ToolInputValidationError(name, formatSchemaErrors(validation.errors)).message);
-        const signatureHint = Object.hasOwn(BUILTIN_ARG_ALIASES, name) ? formatToolParameterSignature(schema) : undefined;
+        const baseError = toolInputErrorText(tool, args, new ToolInputValidationError(name, formatSchemaErrors(validation.errors)).message); const sigHint = formatBuiltinToolParameterSignature(name, schema);
         return {
           id: inputCallId(input) ?? `${name}_invalid`,
           name,
           ok: false,
           content: null,
-          error: signatureHint !== undefined && !baseError.includes("Expected parameters:") ? `${baseError} Expected parameters: ${signatureHint}` : baseError
+          error: sigHint !== undefined && !baseError.includes("Expected parameters:") ? `${baseError} Expected parameters: ${sigHint}` : baseError
         };
       }
     }
@@ -1015,114 +1007,6 @@ import { toolSandboxRefusal } from "./tool-sandbox-refusal.js";
 
 const TOOL_INPUT_ERROR_MAX_CHARS = 2000;
 
-const BUILTIN_ARG_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  shell: {
-    cmd: "command",
-    script: "command",
-    timeout_seconds: "timeoutMs",
-    timeoutSeconds: "timeoutMs",
-    timeout_sec: "timeoutMs",
-    timeout: "timeoutMs"
-  },
-  file_read: {
-    file_path: "path",
-    filePath: "path",
-    filename: "path",
-    file: "path",
-    absolute_path: "path",
-    start_line: "offset",
-    line: "offset",
-    lines: "limit",
-    max_lines: "limit"
-  },
-  file_write: {
-    file_path: "path",
-    filePath: "path",
-    filename: "path",
-    file: "path",
-    absolute_path: "path",
-    contents: "content",
-    text: "content",
-    data: "content"
-  },
-  edit_file: {
-    file_path: "path",
-    filePath: "path",
-    filename: "path",
-    file: "path",
-    absolute_path: "path",
-    old_string: "oldString",
-    new_string: "newString",
-    old_str: "oldString",
-    new_str: "newString",
-    oldText: "oldString",
-    newText: "newString",
-    old: "oldString",
-    new: "newString"
-  }
-};
-const SECONDS_TIMEOUT_ALIASES = new Set(["timeout", "timeout_seconds", "timeoutSeconds", "timeout_sec"]);
-
-/** Normalize common cross-harness argument aliases (e.g. file_path -> path, old_string -> oldString) before strict validation. */
-export function normalizeBuiltinToolArgs(toolName: string, args: JsonObject): JsonObject {
-  const map = BUILTIN_ARG_ALIASES[toolName];
-  if (map === undefined) return args;
-  let changed = false;
-  const out: Record<string, JsonValue> = Object.assign(Object.create(null), args);
-  for (const [from, to] of Object.entries(map)) {
-    if (Object.hasOwn(out, from)) {
-      changed = true;
-      if (!Object.hasOwn(out, to)) {
-        let val = out[from]!;
-        if (toolName === "shell" && to === "timeoutMs") {
-          const coerced = typeof val === "string" && /^\d+(\.\d+)?$/u.test(val.trim()) ? Number(val.trim()) : val;
-          if (typeof coerced === "number" && Number.isFinite(coerced) && coerced > 0) {
-            val = SECONDS_TIMEOUT_ALIASES.has(from) && coerced <= 86_400 ? Math.round(coerced * 1000) : coerced;
-          }
-        }
-        out[to] = val;
-      }
-      delete out[from];
-    }
-  }
-  if (toolName === "shell" && typeof out.timeoutMs === "string" && /^\d+(\.\d+)?$/u.test(out.timeoutMs.trim())) {
-    out.timeoutMs = Number(out.timeoutMs.trim());
-    changed = true;
-  }
-  if (toolName === "edit_file" && Array.isArray(out.edits)) {
-    let editsChanged = false;
-    const mapped = out.edits.map((item) => {
-      if (item !== null && typeof item === "object" && !Array.isArray(item)) {
-        const next = normalizeBuiltinToolArgs("edit_file", item as JsonObject);
-        if (next !== item) editsChanged = true;
-        return next;
-      }
-      return item;
-    });
-    if (editsChanged) {
-      out.edits = mapped;
-      changed = true;
-    }
-  }
-  return changed ? (out as JsonObject) : args;
-}
-
-function formatToolParameterSignature(schema: unknown): string | undefined {
-  if (schema === undefined || schema === null || typeof schema !== "object") return undefined;
-  const record = schema as Record<string, unknown>;
-  const props = record["properties"];
-  if (props === undefined || props === null || typeof props !== "object" || Array.isArray(props)) return undefined;
-  const rawReq = record["required"];
-  const required = new Set(Array.isArray(rawReq) ? rawReq.filter((k): k is string => typeof k === "string") : []);
-  const entries = Object.entries(props as Record<string, unknown>).map(([param, def]) => {
-    const defType = def !== null && typeof def === "object" && !Array.isArray(def) && typeof (def as Record<string, unknown>)["type"] === "string"
-      ? ((def as Record<string, unknown>)["type"] as string)
-      : "any";
-    return `${param} (${defType}${required.has(param) ? ", required" : ", optional"})`;
-  });
-  return entries.length > 0 ? entries.join(", ") : undefined;
-}
-
 /** A refused call's error: the tool's own `describeInputError` words when it gives usable ones, else the registry's message. */
 function toolInputErrorText(tool: ToolDefinition, args: JsonObject, schemaError: string): string {
   try {
@@ -1214,3 +1098,5 @@ function toolMediaEvictTargets(
       ? ceilings
       : [Math.min(maxParts, lowParts + partCount), Math.min(maxEncodedBytes, lowBytes + encodedBytes)];
 }
+
+import { formatBuiltinToolParameterSignature, normalizeBuiltinToolArgs } from "./omega-apex-organs.js";

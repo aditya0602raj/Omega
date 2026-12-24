@@ -2,15 +2,16 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { COMMAND_OUTPUT_HEAD_SHARE, viewCommandOutput } from "./command-output-view.js";
+import { viewCommandOutputWithHeadShare } from "./command-output-view.js";
 import {
   BasalGangliaStagnationTracker,
   buildEpisodicInvariantLedger,
   isPrematureStopResponse,
   StepwiseToolResultPruner,
-} from "./context-budget.js";
+} from "./omega-apex-organs.js";
 import { applyFileEdits } from "./file-edit-apply.js";
-import { defineTool, normalizeBuiltinToolArgs, ToolRegistry } from "./tools.js";
+import { COMMAND_OUTPUT_APEX_HEAD_SHARE, normalizeBuiltinToolArgs } from "./omega-apex-organs.js";
+import { defineTool, ToolRegistry } from "./tools.js";
 import type { Message } from "./types.js";
 
 describe("omega-apex floor & cognitive-swarm primitives", () => {
@@ -77,12 +78,16 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
 
   describe("A3: 1/3 head + 2/3 tail command output truncation", () => {
     it("allocates ~33% head and ~67% tail so trailing stack traces survive", () => {
-      expect(COMMAND_OUTPUT_HEAD_SHARE).toBe(0.33);
+      expect(COMMAND_OUTPUT_APEX_HEAD_SHARE).toBe(0.33);
       const lines = Array.from(
         { length: 400 },
         (_, i) => `line-${String(i + 1).padStart(3, "0")}: ${"x".repeat(40)}`,
       );
-      const view = viewCommandOutput(lines.join("\n"), 3_000);
+      const view = viewCommandOutputWithHeadShare(
+        lines.join("\n"),
+        3_000,
+        COMMAND_OUTPUT_APEX_HEAD_SHARE,
+      );
       expect(view).toBeDefined();
       expect(view!.tail.length).toBeGreaterThan(view!.head.length * 1.5);
       expect(view!.tail).toContain("line-400:");
