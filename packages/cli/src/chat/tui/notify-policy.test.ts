@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   LONG_TURN_NOTIFY_MS,
   NOTIFY_EVENT_KINDS,
@@ -43,6 +43,47 @@ describe("notification text is masked before it leaves the chat", () => {
     expect(shown("psql postgres://u:hunter2@db.example/x")).not.toContain("hunter2");
     const plain = "git show 357c5bf29d9b4eac44d0052a59f08c981f4687b8 -- packages/cli/src/App2.tsx";
     expect(shown(plain)).toBe(`Omega needs approval: ${plain}`);
+  });
+
+  it("keeps a last digit that is also the first one of a known key, and hides a longer start of it", () => {
+    vi.stubEnv("TELEGRAM_BOT_TOKEN", ["1234567890", "syntheticBotTokenFixtureValue"].join(":"));
+    try {
+      const shown = (command: string): string => decideTurnNotification({ kind: "approval", command })!.message;
+      expect(shown("sleep 1")).toBe("Omega needs approval: sleep 1");
+      expect(shown("echo 1234")).toBe("Omega needs approval: echo [redacted]");
+      expect(decideTurnNotification({ kind: "merge-pending", taskId: "bg-1" })?.message).toContain("/merge-task bg-1");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps a run id and a long name readable, and hides a key or a seed next to them", () => {
+    const id = "01J8ZQ4T9WXYZ3N5K7M2P6R8AB";
+    const name = "getUserAuthenticationTokenFromRequestHeader2";
+    const seed = ["JBSWY3DP", "EHPK3PXP"].join("");
+    const both = (command: string): readonly string[] => [
+      decideTurnNotification({ kind: "approval", command })!.message,
+      JSON.stringify(maskNotifyEvent({ kind: "approval", command })),
+    ];
+    for (const text of both(`open ${id} ${value} ${name} ${seed}`)) {
+      expect(text).toContain(`open ${id} [redacted`);
+      expect(text).toContain(` ${name} [redacted]`);
+      expect(text).not.toMatch(/FAKE|JBSW|PXP/);
+    }
+    for (const place of [`omega chat --session=${id}`, `omega chat --session ${id}`, `open '${id}'`, "git switch billingRefactor20261224"]) {
+      const [message, event] = both(`${place} ${value}`);
+      expect(message).toContain(`${place} [redacted`);
+      expect(event).toContain(`${place} [redacted`);
+      expect(`${message}${event}`).not.toContain("FAKE");
+    }
+    for (const named of [`deploy --password ${id}`, `API_TOKEN=${id} deploy`]) {
+      for (const text of both(named)) expect(text).not.toContain(id);
+    }
+    // Only the whole id: longer, in lower case, or with a letter that such ids never use, it reads as a key. So does a
+    // name with a long number that is no date.
+    for (const run of [`${id}C`, id.toLowerCase(), id.replace("Q", "U"), "billingRefactor48213977"]) {
+      for (const text of both(`open ${run}`)) expect(text, run).not.toContain(run);
+    }
   });
 });
 

@@ -932,7 +932,7 @@ const REDACTED_AT_END = /\[redacted\]$/u;
  * placeholder replaced by the text's own last 1 or 2 characters. A start of `floor` or more characters, a whole value and
  * every other difference keep the first result.
  */
-function completeTextMasked(mask: (text: string) => string, text: string, floor: number): string {
+export function completeTextMasked(mask: (text: string) => string, text: string, floor: number): string {
   const masked = mask(text);
   if (!masked.endsWith(REDACTED_PLACEHOLDER)) return masked;
   const open = mask(`${text}${COMPLETE_TEXT_END}`);
@@ -950,7 +950,7 @@ function completeTextMasked(mask: (text: string) => string, text: string, floor:
  * than this is kept, as a complete display text keeps one (display-cut.ts DISPLAY_CUT_PREFIX_MIN, the same value). A start of
  * this many characters or more, a whole value and a value inside the text stay masked.
  */
-const ECHO_PREFIX_FLOOR = 3;
+export const ECHO_PREFIX_FLOOR = 3;
 
 /**
  * The credential values of this process's environment as {@link normaliseMaskCut} reads them for each text when none are

@@ -175,12 +175,12 @@ export function turnFailureHeadline(decoratedError: string): string {
 }
 
 /**
- * `text` with key material hidden: the approval card's masking plus known and generated-looking key shapes. A
+ * `text` with key material hidden: the approval card's masking plus known and generated-looking key shapes, not plain ids. A
  * notification leaves the chat (a notification centre, a lock screen, the operator's hook, Telegram), so every text
  * taken from an event goes through this, whole and before it is cut.
  */
 function maskNotificationText(text: string): string {
-  return redactApprovalVisibleText(maskSecretShapes(text));
+  return completeTextMasked((part) => redactApprovalVisibleText(maskAllButPlainIds(part)), text, ECHO_PREFIX_FLOOR); // `bg-1` stays with a key that starts with 1
 }
 
 /** `event` as a sink outside the chat may receive it: the same fields, each free text masked. */
@@ -205,5 +205,25 @@ function oneLinePreview(text: string): string {
 }
 
 // (at the end so no line above moves: the docs cite them by number)
-import { maskSecretShapes } from "../../environment-variable-name.js";
+import { completeTextMasked, ECHO_PREFIX_FLOOR, maskSecretShapes, redactWithKnownValues } from "../../environment-variable-name.js";
+import { regExpMatchAll } from "../../own-fields.js";
 import { redactApprovalVisibleText } from "../sensitive-text-redaction.js";
+
+/**
+ * What a person needs to know which command is meant, though it mixes letters and digits like a generated key: a ULID
+ * (26 characters; it starts with 0, which a base32 seed never holds), and a camel-case name of two or more
+ * words that ends in one or two digits or in a date.
+ */
+const PLAIN_ID = /(?<![A-Za-z0-9])(?:0[0-9A-HJKMNP-TV-Z]{25}|[a-z]+(?:[A-Z][a-z]+)+(?:20[0-9]{6}|[0-9]{1,2}))(?![A-Za-z0-9])/g;
+
+/** {@link maskSecretShapes}, but a {@link PLAIN_ID} stays unless it is a known value or follows a secret's name. */
+function maskAllButPlainIds(text: string): string {
+  const known = redactWithKnownValues(text); // over the whole text first: `--password <id>` is hidden here
+  let shown = "";
+  let from = 0;
+  for (const match of regExpMatchAll(known, PLAIN_ID)) {
+    shown += maskSecretShapes(known.slice(from, match.index)) + match[0];
+    from = match.index + match[0].length;
+  }
+  return shown + maskSecretShapes(known.slice(from));
+}
