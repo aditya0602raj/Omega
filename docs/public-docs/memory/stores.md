@@ -136,7 +136,7 @@ Each store takes its options when it is built. [Full reference](../reference/mem
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:370-376`, `packages/memory/src/stores/memory.ts:2424-2460`, `packages/memory/src/stores/memory.ts:3200-3220`, `packages/memory/src/stores/memory.ts:10164-10173`, `packages/memory/src/temporal/source-time-envelope.ts:5-47`, `packages/memory/src/temporal/envelope.ts:187-192`, `packages/memory/src/temporal/types.ts:66`.
+`packages/memory/src/stores/memory.ts:370-376`, `packages/memory/src/stores/memory.ts:2424-2460`, `packages/memory/src/stores/memory.ts:3210-3249`, `packages/memory/src/stores/memory.ts:10164-10173`, `packages/memory/src/temporal/source-time-envelope.ts:5-47`, `packages/memory/src/temporal/envelope.ts:187-192`, `packages/memory/src/temporal/types.ts:66`.
 
 </details>
 
