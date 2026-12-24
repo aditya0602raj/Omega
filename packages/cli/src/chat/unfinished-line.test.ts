@@ -389,6 +389,15 @@ describe("a line with more levels, words or values than the check follows, in th
       expect(warnings).toEqual([]);
       expect(ran()).toBe(false);
     });
+    it("is refused when one of two readings of the line stopped before its end", async () => {
+      const starts = async (words: string): Promise<boolean> => {
+        const line = `value=${"a".repeat(5_000)}; for x in {1..60}{1..60}{1..60}; do break; done; : $'\\'' #'${words}`;
+        const inspection = await sandbox.inspectCommand({ command: "dash", args: ["-c", line] });
+        return startsWithoutQuestion(inspection, sandbox, undefined, {}) !== undefined;
+      };
+      expect(await starts("$value")).toBe(true);
+      expect(await starts("$value ".repeat(4_000))).toBe(false);
+    });
     it("is not started with a program in the rest that is asked about every time", () => {
       const inspection = (
         ...more: SandboxCommandInspection["unresolved"]
@@ -474,6 +483,23 @@ describe("a long line that is checked whole, in the chat", () => {
       const { cards } = await turn({ answer: true, mode: "full-access" }, [held]);
       expect(cards).toEqual([]);
       expect(ran()).toBe(false);
+    },
+  );
+});
+describe("a line that is nested deeper than the check reads, in the chat", () => {
+  const deep = `: ${"$(echo ".repeat(17)}1${")".repeat(17)}; touch made`;
+
+  it.each(["default", "full-access"] as const)(
+    "is asked about in %s mode, and refused where nobody can answer",
+    async (mode) => {
+      const alone = await turn({ answer: undefined, mode }, [deep]);
+      expect(alone.results[0]).toContain("nested too deeply to check");
+      expect(alone.results[0]).toContain("Save it as a script file");
+      expect(ran()).toBe(false);
+      const { cards } = await turn({ answer: true, mode }, [deep]);
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toMatchObject(CARD);
+      expect(ran()).toBe(true);
     },
   );
 });

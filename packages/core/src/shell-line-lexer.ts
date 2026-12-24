@@ -60,7 +60,11 @@ export type ShellToken =
 export interface ShellLexResult {
   readonly tokens: readonly ShellToken[];
   readonly anomalies: readonly string[];
-  /** The line holds a `$'…'` string, which is read here as Bash reads it. */
+  /** A part of the line is nested deeper than {@link MAX_NESTING}. It was not read, nor what stands after it: `tokens` do not hold every command. */
+  readonly unread: boolean;
+  /** By the simpler rules of `lexShellLine(line, false, true)` a part of the line ends elsewhere, or holds another text: read it so as well. */
+  readonly differs: boolean;
+  /** The line holds a `$'…'` string with a code (`\0`, `\x2e`, `\u…`, `\c…`), which is read here as Bash 5 reads it; others that know `$'…'` may not. */
   readonly bashQuotes: boolean;
   /**
    * Where each word of the line itself (not of a substitution) stands in it, and the target of each redirect: for a
@@ -76,14 +80,55 @@ export const EMPTY_QUOTES: ShellPart = Object.freeze({ kind: "text", text: "", q
 
 const MAX_NESTING = 16;
 const PLAIN_PARAM = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!\-])$/;
-const REDIRECT_AT = /^(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})?(<<<|<<-|<<|<>|<&|<|>>|>\||>&|>)/;
+const REDIRECT_AT = /(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})?(<<<|<<-|<<|<>|<&|<|>>|>\||>&|>)/y;
+const PARAM_AT = /[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!\-]/y;
 const WORD_BREAK = new Set([" ", "\t", "\n", ";", "&", "|", "(", ")", "<", ">"]);
 
-/** Lex a bash command line. Pure; never throws. */
-export function lexShellLine(line: string): ShellLexResult {
-  const lexer = new Lexer(line, 0, []);
+/**
+ * What only Bash reads as one thing, or as something of its own. Looked for in the line with its {@link joinedLines}. Where
+ * the shells differ in the end of a `${…}` or of a here-document, the lexer says so itself (`anomalies`).
+ */
+export const BASH_ONLY_SYNTAX = /\[\[|\(\(|&>|\$['"[]|\+=|\]=|\{\w+\}[<>]|\bfunction\b/;
+
+/** `text` without its `\⏎`, which a shell takes out before it reads a sign or a name (not in single quotes). */
+export function joinedLines(text: string): string {
+  return text.includes("\\\n") ? text.replace(/\\\n/g, "") : text;
+}
+
+/** A sign, a `$name` or the number before a `<` that a `\⏎` splits. The shells put it together again; this lexer does not. */
+const SPLIT_SIGN = /\$(?:\\\n)+['"({[\w@*#?$!-]|\$\w+(?:\\\n)+\w|<(?:\\\n)+[<>&(-]|>(?:\\\n)+[>&|(]|&(?:\\\n)+[&>]|\|(?:\\\n)+[|&]|;(?:\\\n)+[;&]|\((?:\\\n)+\(|\d(?:\\\n)+\d*[<>]/;
+const NAMED_DESCRIPTOR = /\{(?:\w|\\\n)+\}(?:\\\n)*[<>]/g;
+function splitsASign(text: string): boolean {
+  return text.includes("\\\n") && (SPLIT_SIGN.test(text) || [...text.matchAll(NAMED_DESCRIPTOR)].some(([sign]) => sign.includes("\\\n")));
+}
+
+/**
+ * Lex a bash command line. Pure; never throws. `plainSh`: as dash and other plain `sh` split it, which know no `$'…'`, `$"…"`,
+ * `$[…]`, `((…))`, `&>` and `{name}>`: `echo &>x CMD` is `echo` in the background, then CMD. `simple`: a `${…}`, a `$[…]`,
+ * a `$'…'` and a here-document end by simpler rules. The guard reads a line both ways where they differ.
+ */
+export function lexShellLine(line: string, plainSh = false, simple = false): ShellLexResult {
+  const lexer = new Lexer(line, 0, [], {}, { plainSh, simple });
+  if (splitsASign(line)) lexer.anomalies.push(SPLIT);
   const tokens = lexer.list(false);
-  return { tokens, anomalies: lexer.anomalies, bashQuotes: lexer.seen.bashQuotes === true, spans: lexer.spans, innerSpans: lexer.innerSpans };
+  return { tokens, anomalies: lexer.anomalies, unread: !simple && lexer.seen.unread === true, differs: lexer.seen.differs === true, bashQuotes: lexer.seen.bashQuotes === true, spans: lexer.spans, innerSpans: lexer.innerSpans };
+}
+
+const SPLIT = "a sign that goes on after a `\\` at the end of a line";
+/** How a `'` between the braces of a `${…}` is read: as Bash does, without its `$'…'`, or as text, as others do in a `"…"`. */
+type Quotes = "bash" | "plain" | "text";
+const TRIMS = /^(?:\w+|[@*#?$!-])(?:\[\w+\])?[#%]/;
+
+/** `pattern`, which is sticky, at `index` of `text`. */
+function matchAt(pattern: RegExp, text: string, index: number): RegExpExecArray | null {
+  pattern.lastIndex = index;
+  return pattern.exec(text);
+}
+
+/** The end word of a here-document as it is compared with a line: its quotes are taken out, a `$` in it stays. */
+function withoutQuotes(word: string): string {
+  return word.replace(/'([^']*)'|"((?:[^"\\]|\\[\s\S])*)"|\\([\s\S])/g, (_, single?: string, double?: string, escaped?: string) =>
+    single ?? double?.replace(/\\([$`"\\])/g, "$1") ?? escaped ?? "");
 }
 
 interface PendingHeredoc {
@@ -102,13 +147,15 @@ class Lexer {
   /**
    * `anomalies` is shared with every nested lexer, so one list reports the whole line; `closes`
    * ({@link arithmeticCloses}, filled on first use) with those that read the same text. `seen` is shared as `anomalies` is.
+   * `scans`: it only looks for the end of something, so what stands inside is stepped over and not read.
    */
   constructor(
     private readonly src: string,
     private readonly depth: number,
     readonly anomalies: string[],
     private readonly closes: { of?: Int32Array } = {},
-    readonly seen: { bashQuotes?: boolean } = {}
+    readonly seen: { bashQuotes?: boolean; unread?: boolean; differs?: boolean; readonly plainSh?: boolean; readonly simple?: boolean } = {},
+    private readonly scans = false
   ) {}
 
   /** A token list; with `closeParen`, stops after the `)` that closes a `$(`/`<(`. */
@@ -131,7 +178,7 @@ class Lexer {
         continue;
       }
       if (ch === "(") {
-        const arith = src[this.i + 1] === "(" ? this.findArithmeticEnd(this.i + 2) : -1;
+        const arith = src[this.i + 1] === "(" && this.seen.plainSh !== true ? this.findArithmeticEnd(this.i + 2) : -1;
         if (arith >= 0) {
           const body = src.slice(this.i + 2, arith);
           this.i = arith + 2;
@@ -146,14 +193,14 @@ class Lexer {
       const op = /^(?:;;&|;;|;&|;|&&|\|\||\|&|\|)/.exec(src.slice(this.i, this.i + 3))?.[0];
       if (op !== undefined) { this.i += op.length; tokens.push({ kind: "op", op }); continue; }
       if (ch === "&") {
-        const both = src.startsWith("&>>", this.i) ? "&>>" : src.startsWith("&>", this.i) ? "&>" : undefined;
+        const both = this.seen.plainSh === true ? undefined : src.startsWith("&>>", this.i) ? "&>>" : src.startsWith("&>", this.i) ? "&>" : undefined;
         if (both !== undefined) { this.i += both.length; tokens.push(this.redirect(both)); continue; }
         this.i += 1;
         tokens.push({ kind: "op", op: "&" });
         continue;
       }
-      const redirect = REDIRECT_AT.exec(src.slice(this.i, this.i + 40));
-      if (redirect !== null && !((redirect[1] === "<" || redirect[1] === ">") && src[this.i + redirect[0].length] === "(")) {
+      const redirect = matchAt(REDIRECT_AT, src, this.i);
+      if (redirect !== null && !(ch === "{" && this.seen.plainSh === true) && !((redirect[1] === "<" || redirect[1] === ">") && src[this.i + redirect[0].length] === "(")) {
         this.i += redirect[0].length;
         tokens.push(this.redirect(redirect[1]!));
         continue;
@@ -177,7 +224,11 @@ class Lexer {
   }
 
   private redirect(op: string): ShellRedirect {
-    while (this.src[this.i] === " " || this.src[this.i] === "\t") this.i += 1;
+    for (let split = false; ; this.i += split ? 2 : 1) {
+      split = this.seen.simple !== true && this.src.startsWith("\\\n", this.i);
+      if (split) this.seen.differs = true;
+      else if (this.src[this.i] !== " " && this.src[this.i] !== "\t") break;
+    }
     if (this.i >= this.src.length || WORD_BREAK.has(this.src[this.i]!)) {
       this.anomalies.push(`redirect ${op} has no target`);
       return { kind: "redirect", op };
@@ -187,10 +238,19 @@ class Lexer {
     this.spans.set(target, [start, this.i]);
     const result: { kind: "redirect"; op: string; target: ShellWord; heredoc?: readonly ShellPart[]; heredocSpan?: readonly [number, number] } = { kind: "redirect", op, target };
     if (op === "<<" || op === "<<-") {
+      // The end word is not expanded: `<<E$x` ends at a line `E$x`, and only quotes in it keep the body as it is.
+      const literal = target.parts.every((part) => part.kind === "text");
+      const written = this.src.slice(start, this.i);
+      const simple = { delimiter: target.parts.map((part) => (part.kind === "text" ? part.text : "")).join(""), quoted: target.parts.some((part) => part.kind !== "text" || part.quoted) };
+      const exact = literal ? simple : { delimiter: withoutQuotes(written), quoted: /["'\\]/.test(written) };
+      if (exact.delimiter !== simple.delimiter || exact.quoted !== simple.quoted || written.includes("\"\"")) this.seen.differs = true;
+      if (!literal && this.seen.simple !== true && /["'\\]/.test(written)) {
+        this.anomalies.push("a here-document that ends at a word with quotes and `$`");
+        if (/[`({]|\$['"]/.test(written)) this.seen.unread = true; // where it ends is not known
+      }
       this.pending.push({
-        delimiter: target.parts.map((part) => (part.kind === "text" ? part.text : "")).join(""),
+        ...(this.seen.simple === true ? simple : exact),
         stripTabs: op === "<<-",
-        quoted: target.parts.some((part) => part.kind !== "text" || part.quoted),
         redirect: result
       });
       result.heredoc = [];
@@ -206,12 +266,22 @@ class Lexer {
       const start = this.i;
       let end = start;
       let closed = false;
+      // A line that ends with `\` goes on in the next one. The shells do not agree on whether the end word may stand in such a line.
+      let joined: string | undefined;
       while (this.i < this.src.length) {
         const newline = this.src.indexOf("\n", this.i);
         const raw = this.src.slice(this.i, newline < 0 ? this.src.length : newline);
         end = this.i;
         this.i = newline < 0 ? this.src.length : newline + 1;
         const lineText = doc.stripTabs ? raw.replace(/^\t+/, "") : raw;
+        if (!doc.quoted && this.seen.simple !== true) {
+          const whole = joined === undefined ? undefined : joined + raw;
+          if (joined !== undefined && (lineText === doc.delimiter || [joined + lineText, whole].includes(doc.delimiter))) {
+            this.anomalies.push("a here-document whose end word stands in a line that goes on");
+            if (lineText !== doc.delimiter) this.seen.unread = true; // some shells end it here
+          }
+          joined = /(?:^|[^\\])(?:\\\\)*\\$/.test(raw) ? `${joined ?? ""}${lineText.slice(0, -1)}`.slice(0, doc.delimiter.length + 1) : undefined;
+        }
         if (lineText === doc.delimiter) { closed = true; break; }
         lines.push(lineText);
       }
@@ -219,7 +289,7 @@ class Lexer {
       if (!closed && lines.length > 0) this.anomalies.push("unterminated here-document");
       this.spans.set(doc.redirect.target, [start, end]);
       const body = lines.length > 0 ? `${lines.join("\n")}\n` : "";
-      doc.redirect.heredoc = doc.quoted ? [{ kind: "text", text: body, quoted: true }] : this.sub(body).expandingText(undefined);
+      doc.redirect.heredoc = doc.quoted || this.scans ? [{ kind: "text", text: body, quoted: true }] : this.sub(body).expandingText(undefined);
     }
   }
 
@@ -237,7 +307,14 @@ class Lexer {
         continue;
       }
       if (WORD_BREAK.has(ch)) break;
-      if ((ch === "'" || ch === "\"") && src[this.i + 1] === ch) { flush(); this.i += 2; parts.push(EMPTY_QUOTES); continue; }
+      if ((ch === "'" || ch === "\"") && src[this.i + 1] === ch) {
+        const starts = parts.length === 0 && text.length === 0;
+        flush();
+        this.i += 2;
+        if (ch === "'" || this.seen.simple !== true) parts.push(EMPTY_QUOTES);
+        if (ch === "\"" && starts && /[<>\w\\]/.test(src[this.i] ?? "")) this.seen.differs = true;
+        continue;
+      }
       if (ch === "\\") {
         const next = src[this.i + 1];
         if (next === "\n") { this.i += 2; continue; }
@@ -247,12 +324,12 @@ class Lexer {
         continue;
       }
       if (ch === "'") { flush(); this.i += 1; parts.push({ kind: "text", text: this.until("'", "single quote"), quoted: true }); continue; }
-      if (ch === "$" && src[this.i + 1] === "'") { flush(); this.i += 2; parts.push({ kind: "text", text: this.ansiC(), quoted: true }); continue; }
-      if (ch === "\"" || (ch === "$" && src[this.i + 1] === "\"")) {
+      if (ch === "$" && src[this.i + 1] === "'" && this.seen.plainSh !== true) { flush(); this.i += 2; parts.push({ kind: "text", text: this.ansiC(), quoted: true }); continue; }
+      if (ch === "\"" || (ch === "$" && src[this.i + 1] === "\"" && this.seen.plainSh !== true)) {
         flush();
         this.i += ch === "$" ? 2 : 1;
         const inner = this.expandingText("\"");
-        parts.push(...(inner.length > 0 ? inner : [{ kind: "text" as const, text: "", quoted: true }])); // `""` is a word of its own, as `''` is
+        parts.push(...(inner.length > 0 || this.seen.simple === true ? inner : [{ kind: "text" as const, text: "", quoted: true }])); // `""` is a word of its own, as `''` is
         continue;
       }
       if (ch === "`" || ch === "$") {
@@ -302,7 +379,7 @@ class Lexer {
     const src = this.src;
     const next = src[this.i + 1];
     if (next === "(" && src[this.i + 2] === "(") {
-      const end = this.findArithmeticEnd(this.i + 3);
+      const end = this.findArithmeticEnd(this.i + 3, quoted);
       if (end >= 0) {
         const body = src.slice(this.i + 3, end);
         this.i = end + 2;
@@ -310,22 +387,23 @@ class Lexer {
       }
     }
     if (next === "(") { this.i += 2; return { kind: "command-sub", body: this.nestedList(), quoted }; }
-    if (next === "[") {
-      const end = src.indexOf("]", this.i + 2);
+    if (next === "[" && this.seen.plainSh !== true) {
+      const end = this.closeOf("]", this.i + 2, quoted);
       if (end < 0) { this.anomalies.push("unterminated $["); this.i = src.length; return { kind: "arith", body: "", nested: [], quoted }; }
       const body = src.slice(this.i + 2, end);
       this.i = end + 1;
       return { kind: "arith", body, nested: this.nestedIn(body), quoted };
     }
     if (next === "{") {
-      const end = this.findBraceEnd(this.i + 2);
+      const end = this.closeOf("}", this.i + 2, quoted);
       if (end < 0) { this.anomalies.push("unterminated ${"); this.i = src.length; return { kind: "complex-param", text: "", nested: [], quoted }; }
       const content = src.slice(this.i + 2, end);
       this.i = end + 1;
       if (PLAIN_PARAM.test(content)) return { kind: "param", name: content, quoted };
-      return { kind: "complex-param", text: content, nested: this.nestedIn(content), quoted };
+      if (/^[\s|]/.test(content)) this.anomalies.push("a `${ …; }`, whose commands Bash 5.3 runs");
+      return { kind: "complex-param", text: content, nested: [...this.nestedIn(content), ...(quoted ? [] : this.processSubs(content))], quoted };
     }
-    const name = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!\-])/.exec(src.slice(this.i + 1, this.i + 256))?.[0];
+    const name = matchAt(PARAM_AT, src, this.i + 1)?.[0];
     if (name === undefined) return undefined;
     this.i += 1 + name.length;
     return { kind: "param", name, quoted };
@@ -344,12 +422,14 @@ class Lexer {
     }
     if (this.i >= src.length) this.anomalies.push("unterminated backquote");
     this.i += 1;
+    if (this.scans) return { kind: "command-sub", body: [], quoted };
+    if (splitsASign(inner)) this.anomalies.push(SPLIT); // `\\⏎` is `\⏎` in there
     return { kind: "command-sub", body: this.sub(inner).list(false), quoted };
   }
 
   private nestedList(): ShellToken[] {
-    if (this.depth >= MAX_NESTING) { this.anomalies.push("nesting too deep"); this.i = this.src.length; return []; }
-    const lexer = new Lexer(this.src, this.depth + 1, this.anomalies, this.closes, this.seen);
+    if (this.tooDeep()) { this.i = this.src.length; return []; }
+    const lexer = new Lexer(this.src, this.depth + 1, this.anomalies, this.closes, this.seen, this.scans);
     lexer.i = this.i;
     const tokens = lexer.list(true);
     this.i = lexer.i;
@@ -358,15 +438,32 @@ class Lexer {
   }
 
   private nestedIn(text: string): ShellToken[][] {
-    return nestedBodies(this.sub(text).expandingText(undefined));
+    return this.scans ? [] : nestedBodies(this.sub(text).expandingText(undefined));
+  }
+
+  /** The `<(…)` and `>(…)` in the word of a `${…}`, which Bash starts there as well. */
+  private processSubs(text: string): ShellToken[][] {
+    if (this.scans || !/[<>]\(/.test(text)) return [];
+    const inner = this.sub(text);
+    const bodies: ShellToken[][] = [];
+    for (const { index } of text.matchAll(/[<>]\(/g)) {
+      if (index < inner.i) continue;
+      inner.i = index + 2;
+      bodies.push(inner.nestedList());
+    }
+    return bodies;
   }
 
   private sub(text: string): Lexer {
-    if (this.depth >= MAX_NESTING) {
-      this.anomalies.push("nesting too deep");
-      return new Lexer("", this.depth + 1, this.anomalies);
-    }
-    return new Lexer(text, this.depth + 1, this.anomalies, {}, this.seen);
+    return new Lexer(this.tooDeep() ? "" : text, this.depth + 1, this.anomalies, {}, this.seen);
+  }
+
+  /** Whether what comes next is nested deeper than is read: then the line counts as not read ({@link ShellLexResult.unread}). */
+  private tooDeep(): boolean {
+    if (this.depth < MAX_NESTING) return false;
+    this.anomalies.push("nesting too deep");
+    this.seen.unread = true;
+    return true;
   }
 
   private until(close: string, what: string): string {
@@ -382,38 +479,96 @@ class Lexer {
    * decoded NUL ends its text (`$'-S\0s'` is `-S`), because Bash's strings are C strings.
    */
   private ansiC(): string {
-    this.seen.bashQuotes = true;
     const src = this.src;
     const start = this.i;
+    const simple = this.scans || (this.seen.differs === true && this.seen.simple !== true) ? undefined : simpleAnsiC(src, start);
+    if (simple !== undefined && this.seen.simple === true) {
+      if (simple.end >= src.length) this.anomalies.push("unterminated $'");
+      this.i = simple.end + 1;
+      return simple.text;
+    }
     while (this.i < src.length && src[this.i] !== "'") this.i += src[this.i] === "\\" ? 2 : 1;
     if (this.i >= src.length) this.anomalies.push("unterminated $'");
-    const out = decodeAnsiC(src.slice(start, Math.min(this.i, src.length)));
+    const body = src.slice(start, Math.min(this.i, src.length));
+    if (/\\[^abfnrtv\\'"]/.test(body.replace(/\\\\/g, ""))) this.seen.bashQuotes = true;
+    const out = decodeAnsiC(body);
     this.i += 1;
     const nul = out.indexOf("\0");
-    return nul < 0 ? out : out.slice(0, nul);
+    const text = nul < 0 ? out : out.slice(0, nul);
+    if (simple !== undefined && (simple.end + 1 !== this.i || simple.text !== text)) this.seen.differs = true;
+    return text;
   }
 
   /** Index of the `))` that closes an arithmetic body starting at `from`, or -1. */
-  private findArithmeticEnd(from: number): number {
+  private findArithmeticEnd(from: number, quoted = false): number {
     this.closes.of ??= arithmeticCloses(this.src);
     const close = this.closes.of[from - 1]!; // the body starts after its `((`
-    return close >= 0 && this.src[close + 1] === ")" ? close : -1;
+    if (close < 0 || this.src[close + 1] !== ")") return -1;
+    // That counts every parenthesis. One in quotes or in a `$(…)` may not be one of the sum.
+    if (!this.scans && this.seen.simple !== true && /['"\\`]|\$[({]/.test(this.src.slice(from, close)) && this.closeOf(")", from, quoted) !== close) this.anomalies.push("a sum with a parenthesis in quotes");
+    return close;
   }
 
-  /** Index of the `}` closing a `${` whose contents start at `from`, or -1. */
-  private findBraceEnd(from: number): number {
+  /**
+   * Index of the `}`, `]` or `)` that closes a `${`, `$[` or `((` whose contents start at `from`, or -1. In a `"…"` or a
+   * here-document some shells read a `'` there as text, though none in the pattern of `${x%'}'}`: when that gives another
+   * end, it is an anomaly.
+   */
+  private closeOf(close: "}" | "]" | ")", from: number, quoted: boolean): number {
+    if (this.scans || close === ")") return this.exactEnd(close, from, quoted);
+    if (this.seen.simple === true) return this.simpleEnd(close, from);
+    const end = this.exactEnd(close, from, quoted);
+    if (this.seen.differs !== true && this.simpleEnd(close, from) !== end) this.seen.differs = true;
+    return end;
+  }
+
+  /** The same by simpler rules: the first `]`, or the `}` that balances the `{`, with what stands in quotes left out. */
+  private simpleEnd(close: "}" | "]", from: number): number {
+    const src = this.src;
+    if (close === "]") return src.indexOf("]", from);
     let depth = 0;
-    for (let j = from; j < this.src.length; j += 1) {
-      const ch = this.src[j]!;
-      if (ch === "\\") { j += 1; continue; }
-      if (ch === "'" || ch === "\"") {
-        const close = this.src.indexOf(ch, j + 1);
-        if (close < 0) return -1;
-        j = close;
-        continue;
-      }
-      if (ch === "{") depth += 1;
-      if (ch === "}") { if (depth === 0) return j; depth -= 1; }
+    for (let j = from; j < src.length; j += 1) {
+      const ch = src[j]!;
+      if (ch === "\\") j += 1;
+      else if (ch === "'" || ch === "\"") {
+        j = src.indexOf(ch, j + 1);
+        if (j < 0) return -1;
+      } else if (ch === "{") depth += 1;
+      else if (ch === "}" && (depth -= 1) < 0) return j;
+    }
+    return -1;
+  }
+
+  private exactEnd(close: "}" | "]" | ")", from: number, quoted: boolean): number {
+    if (this.tooDeep()) return -1;
+    const find = (quotes: Quotes): number => {
+      const scanner = new Lexer(this.src, this.depth + 1, [], this.closes, this.seen, true);
+      scanner.i = from;
+      return scanner.endAt(close, quoted, quotes);
+    };
+    const end = find(this.seen.plainSh === true ? "plain" : "bash");
+    if (!quoted || this.scans || end < 0 || !this.src.slice(from, end).includes("'")) return end;
+    const others: readonly Quotes[] = close === "}" && TRIMS.test(this.src.slice(from, end)) ? ["plain"] : ["plain", "text"];
+    if (others.some((way) => find(way) !== end))
+      this.anomalies.push("a `'` in a `${…}` that not every shell reads as a quote");
+    return end;
+  }
+
+  /** Steps over quotes and expansions to the `close` that ends what is open here. A bare `{` opens nothing, a `[` or `(` does. */
+  private endAt(close: "}" | "]" | ")", quoted: boolean, quotes: Quotes): number {
+    const src = this.src;
+    const open = close === "]" ? "[" : close === ")" ? "(" : undefined;
+    for (let inner = 0; this.i < src.length;) {
+      const ch = src[this.i]!;
+      if (ch === close && inner === 0) return this.i;
+      if (ch === "\\") { this.i += 2; continue; }
+      if (ch === "'" && quotes !== "text") { this.i += 1; this.until("'", "single quote"); continue; }
+      if (ch === "$" && src[this.i + 1] === "'" && quotes === "bash") { this.i += 2; this.ansiC(); continue; }
+      if (ch === "\"") { this.i += 1; this.expandingText("\""); continue; }
+      if ((ch === "`" || ch === "$") && (ch === "`" ? this.backquote(quoted) : this.dollar(quoted)) !== undefined) continue;
+      if (ch === open) inner += 1;
+      if (ch === close) inner -= 1;
+      this.i += 1;
     }
     return -1;
   }
@@ -455,6 +610,22 @@ export function plainText(word: ShellWord): string | undefined {
 const ANSI_C_SIMPLE: Readonly<Record<string, string>> = {
   a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", "\"": "\"", "?": "?"
 };
+/** The text of the `$'…'` at `from` and where it ends, with fewer codes known: a `\c` takes any sign after it, also a `'`. */
+function simpleAnsiC(src: string, from: number): { readonly text: string; readonly end: number } {
+  let text = "";
+  let i = from;
+  while (i < src.length && src[i] !== "'") {
+    if (src[i] !== "\\") { text += src[i]; i += 1; continue; }
+    const next = src[i + 1] ?? "";
+    const code = ANSI_C_SIMPLE[next] === undefined ? SIMPLE_CODE.exec(src.slice(i + 1, i + 10))?.[0] : undefined;
+    if (code === undefined) { text += ANSI_C_SIMPLE[next] ?? `\\${next}`; i += 2; continue; }
+    i += 1 + code.length;
+    text += code[0] === "c" ? String.fromCharCode(code.charCodeAt(1) & 0x1f)
+      : String.fromCodePoint(Math.min(/^[0-7]/.test(code) ? Number.parseInt(code, 8) : Number.parseInt(code.slice(1), 16), 0x10ffff));
+  }
+  return { text, end: i };
+}
+const SIMPLE_CODE = /^(?:[0-7]{1,3}|x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|c.)/;
 const ANSI_C_CODE = /[0-7]{1,3}|x\{[0-9A-Fa-f]*\}?|x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}/y;
 const UTF8 = new TextEncoder();
 
