@@ -643,13 +643,12 @@ export class ToolRegistry {
       const schema = checkedInputSchema(tool);
       const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, schema);
       if (!validation.valid) {
-        const baseError = toolInputErrorText(tool, args, new ToolInputValidationError(name, formatSchemaErrors(validation.errors)).message); const sigHint = formatBuiltinToolParameterSignature(name, schema);
         return {
           id: inputCallId(input) ?? `${name}_invalid`,
           name,
           ok: false,
           content: null,
-          error: sigHint !== undefined && !baseError.includes("Expected parameters:") ? `${baseError} Expected parameters: ${sigHint}` : baseError
+          error: (() => { const baseError = toolInputErrorText(tool, args, new ToolInputValidationError(name, formatSchemaErrors(validation.errors)).message); const sigHint = formatBuiltinToolParameterSignature(name, schema); return sigHint !== undefined && !baseError.includes("Expected parameters:") ? `${baseError} Expected parameters: ${sigHint}` : baseError; })()
         };
       }
     }

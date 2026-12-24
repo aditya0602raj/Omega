@@ -346,7 +346,7 @@
       "packages/core/src/sandbox-linux-mount-confinement.ts:1921"
     ],
     "OMEGA_SANDBOX_IGNORED_PATHS_UNLISTED": [
-      "packages/core/src/sandbox.ts:455"
+      "packages/core/src/sandbox.ts:446"
     ],
     "OMEGA_SANDBOX_LINUX_GROUPS_EXPOSED": [
       "packages/core/src/sandbox-linux-mount-confinement.ts:205"
@@ -2895,7 +2895,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/sandbox.ts:6517"
+        "packages/core/src/sandbox.ts:8769"
       ],
       "named": [],
       "literals": []
@@ -3572,9 +3572,9 @@
       "reads": [
         "packages/cli/src/chat/tool-surface.ts:197",
         "packages/cli/src/chat/tool-surface.ts:226",
-        "packages/core/src/baseline-bash-tools.ts:117",
+        "packages/core/src/baseline-bash-tools.ts:927",
         "packages/core/src/omega-apex-organs.ts:325",
-        "packages/core/src/sandbox.ts:6520"
+        "packages/core/src/sandbox.ts:8772"
       ],
       "named": [
         "packages/cli/src/chat/tool-surface.ts:18"
@@ -7561,7 +7561,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/baseline-bash-tools.ts:229",
+        "packages/core/src/baseline-bash-tools.ts:222",
         "packages/core/src/personal-tools.ts:469",
         "packages/core/src/shell-resolution.ts:148"
       ],
@@ -8792,9 +8792,9 @@
       "reads": [
         "packages/cli/src/chat/tool-surface.ts:197",
         "packages/cli/src/chat/tool-surface.ts:226",
-        "packages/core/src/baseline-bash-tools.ts:117",
+        "packages/core/src/baseline-bash-tools.ts:927",
         "packages/core/src/omega-apex-organs.ts:326",
-        "packages/core/src/sandbox.ts:6520"
+        "packages/core/src/sandbox.ts:8772"
       ],
       "named": [
         "packages/cli/src/chat/tool-surface.ts:19"

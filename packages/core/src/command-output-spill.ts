@@ -27,7 +27,6 @@ import {
   firstCommandOutputLines,
   fitCommandOutputBytes,
   viewCommandOutput,
-  viewCommandOutputWithHeadShare,
   type CommandOutputView
 } from "./command-output-view.js";
 import {
@@ -282,3 +281,4 @@ const SANDBOX_OUTPUT_MARKER_START = "[omega sandbox: ";
 const SANDBOX_OUTPUT_MARKER_KEPT = " omitted here; kept the first ";
 
 import { COMMAND_OUTPUT_APEX_HEAD_SHARE, isApexTailWeightEnabled } from "./omega-apex-organs.js";
+import { viewCommandOutputWithHeadShare } from "./command-output-view.js";
