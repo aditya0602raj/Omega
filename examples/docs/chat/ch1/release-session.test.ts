@@ -1,8 +1,8 @@
 // chat/approvals-and-safety "A release, end to end": in one session, auto-edit lets file edits
 // through, the sandbox refuses a protected file, a high-risk command is held until the operator
-// approves its prefix, the taught convention reaches the model, the researcher gets read-only tools,
-// and the files on disk agree with the digest. The printed researcher count leaves the browser tools
-// out, so the output is the same with and without a browser installed; their count is checked on its own.
+// approves its prefix, a fact to remember is held because the turn has read a file, the taught
+// convention reaches the model, the researcher gets read-only tools, and the files on disk agree with
+// the digest. The printed researcher count leaves the browser tools out, so the output is the same with and without a browser installed; their count is checked on its own.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chatShellHost, mountNamespaceSkip } from "../../../../scripts/lib/chat-shell-host.mjs";
@@ -27,7 +27,7 @@ test("the page's output: modes, a held command, an approval, memory and a read-o
     "  file_write package.json            ran",
     "  shell cat .env                     refused: Sandbox anti-leak policy forbids command referencing protected path: .env.",
     "  terminal_exec git clean -fdX dist  refused: no_interactive_channel: no interactive channel was available to approve this high-risk command (git_destructive_local).\nRerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.",
-    "  remember (a fact)                  ran",
+    "  remember (a fact)                  refused: no_interactive_channel: no interactive channel was available to approve this high-risk tool request (mutating_tool).\nRerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.",
     "  reply: Prepared 1.4.0. Cleaning the build output needs your approval.",
     "/approve      session approval for: git clean",
     "> Clean the build output",
@@ -35,7 +35,7 @@ test("the page's output: modes, a held command, an approval, memory and a read-o
     "  reply: Removed the ignored build output.",
     "/delegate     researcher (read-only): The 1.4.0 entry matches the refunds change in src/refunds.ts.",
     "/permissions  mode auto-edit; session approvals: git clean; shell: only clearly safe (low-risk) commands run on their own; everything else asks",
-    '/memory       the project remembers "release notes go under a version heading, newest first" (taught) and "Release 1.4.0 adds ledger refunds; notes are in CHANGELOG.md." (saved by the model)',
+    '/memory       the project remembers "release notes go under a version heading, newest first" (taught)',
     "",
     "On disk:",
     "  CHANGELOG.md lists 1.4.0 above 1.3.0: true",

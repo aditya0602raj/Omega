@@ -285,7 +285,8 @@ export async function main({ cwd, env = process.env, args = backendArgs(env.OMEG
   shell cat .env                     refused: Sandbox anti-leak policy forbids command referencing protected path: .env.
   terminal_exec git clean -fdX dist  refused: no_interactive_channel: no interactive channel was available to approve this high-risk command (git_destructive_local).
 Rerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.
-  remember (a fact)                  ran
+  remember (a fact)                  refused: no_interactive_channel: no interactive channel was available to approve this high-risk tool request (mutating_tool).
+Rerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.
   reply: Prepared 1.4.0. Cleaning the build output needs your approval.
 /approve      session approval for: git clean
 > Clean the build output
@@ -293,7 +294,7 @@ Rerun `omega chat` in an interactive terminal (TTY) and ask again to see the app
   reply: Removed the ignored build output.
 /delegate     researcher (read-only): The 1.4.0 entry matches the refunds change in src/refunds.ts.
 /permissions  mode auto-edit; session approvals: git clean; shell: only clearly safe (low-risk) commands run on their own; everything else asks
-/memory       the project remembers "release notes go under a version heading, newest first" (taught) and "Release 1.4.0 adds ledger refunds; notes are in CHANGELOG.md." (saved by the model)
+/memory       the project remembers "release notes go under a version heading, newest first" (taught)
 
 On disk:
   CHANGELOG.md lists 1.4.0 above 1.3.0: true
@@ -306,7 +307,7 @@ What the model was sent:
   for the researcher: 28 tools (plus the read-only browser tools when a browser is installed), none that writes, runs a command or saves memory: true
 ```
 
-`auto-edit` let the changelog edit and the version bump through; the sandbox refused the `.env` read before any card. `git clean` is destructive local git, so the gate held it until `/approve git clean`. The convention from step 2 reached the model, the researcher got only tools that do not write, and memory kept the convention and the saved fact.
+`auto-edit` let the changelog edit and the version bump through; the sandbox refused the `.env` read before any card. `git clean` is destructive local git, so the gate held it until `/approve git clean`. The convention from step 2 reached the model, and the researcher got only tools that do not write. The turn had read a file before it asked to `remember` a fact, so the gate held that too, and memory kept only the convention.
 
 On Linux without unprivileged user namespaces (Ubuntu 23.10+ by default), every command asks first, so both `git` commands are declined there ([The sandbox](sandbox-and-safety.md#the-sandbox)).
 
