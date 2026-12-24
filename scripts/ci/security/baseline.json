@@ -2391,6 +2391,20 @@
     },
     {
       "tool": "osv-scanner",
+      "fingerprint": "80ecfffc29861b84e14a486fba30ce1b5de2221c48a890baeadf3ca2713715f4",
+      "rule": "GHSA-fc4x-77cm-c82f",
+      "package": "npm:promzard@3.0.1",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "8.1",
+      "reason": "promzard 3.0.1 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every promzard release is affected (<= 4.0.0, the latest; the advisory names no fixed version), and every npm release still bundles it through init-package-json. promzard runs only for npm init; the publish job never calls it, and its injection needs attacker-chosen context property names. Fix: move scripts/ci/publish to the first npm release whose bundled promzard is fixed.",
+      "owner": "nik13",
+      "tracking": "a fixed promzard release bundled by npm (upstream npm); revisit on each npm release",
+      "expires": "2027-01-23",
+      "accepted": "2026-12-24 triage: no fixed promzard exists, so no npm release can bundle one; owner confirmation pending with the owner"
+    },
+    {
+      "tool": "osv-scanner",
       "fingerprint": "203bc217e2f5f255e6209e37835eb62dff5aeaad5da924139076c9de80fb65e2",
       "rule": "GHSA-3wwj-8j6r-q339",
       "package": "npm:tar@7.5.22",
