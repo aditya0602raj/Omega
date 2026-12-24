@@ -1075,7 +1075,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     vectorSearch(request: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined>;
 }
 
-// @public (undocumented)
+// @public
 export interface InMemoryMemoryStore extends MemoryTombstoneStore {
 }
 

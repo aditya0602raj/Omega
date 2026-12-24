@@ -66,6 +66,8 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 
 <!-- /fields -->
 
+On every provider, from-env and conformance-kit options type below, `firstByteTimeoutMs` and `streamIdleTimeoutMs` bound a streamed answer. `firstByteTimeoutMs` aborts the call when no byte of the answer body has arrived that many milliseconds after the request was sent (60,000 by default, 300,000 on a local route); `streamIdleTimeoutMs` aborts it when the body goes silent for that long (180,000 by default, 300,000 on a local route). A stream that keeps sending bytes, however slowly, is not stalled. Set either to `0` to turn it off. When the option is absent the provider reads `OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS` or `OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS`. The first stall is retried once; a second fails the call with `MODEL_STREAM_STALLED`.
+
 `replayReasoningRecentTurns` (default unset (`undefined`)): Optional cap on how many of the most recent assistant tool-call turns replay captured reasoning (`reasoning_content`, `reasoning`, or `reasoning_details`). Omitted keeps replaying every turn; a nonnegative integer `K` replays captured reasoning only on the last `K` assistant tool-call messages in the request, preventing quadratic prefill growth on long tool loops. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
 `defaultMaxOutputTokens` sets an optional provider-level default `max_tokens` ceiling when a request omits `maxOutputTokens` (explicit `request.maxOutputTokens` always takes precedence; omit it to leave output length uncapped by default).

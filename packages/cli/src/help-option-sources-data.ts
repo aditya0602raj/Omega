@@ -628,6 +628,7 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--token-file"], families: ["fleet"], authored: "a file containing an authentication token" },
   { options: ["--markdown"], families: ["fleet"], authored: "a Markdown agent specification file" },
   { options: ["--payload-file"], families: ["fleet"], authored: "a JSON payload file for fleet trigger" },
+  { options: ["--atif-path"], families: ["chat"], output: "the ATIF-v1.6 trajectory.json file this chat session writes (or OMEGA_ATIF_PATH)" },
   { options: ["--output-schema"], families: ["chat"], authored: "a JSON Schema file for structured chat output" },
   { options: ["--dockerfile"], families: ["sandbox"], authored: "a Dockerfile for the sandbox image" },
   { options: ["--allow-secret-file"], families: ["deploy"], authored: "an allowlist file for deploy secret scanning" },

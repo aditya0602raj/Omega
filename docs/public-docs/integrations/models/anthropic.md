@@ -265,6 +265,8 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 <!-- /fields -->
 
+`CreateProviderFromModelOptions.firstByteTimeoutMs` and `streamIdleTimeoutMs` bound a streamed answer. `firstByteTimeoutMs` aborts the call when no byte of the answer body has arrived that many milliseconds after the request was sent (60,000 by default, 300,000 on a local route); `streamIdleTimeoutMs` aborts it when the body goes silent for that long (180,000 by default, 300,000 on a local route). A stream that keeps sending bytes, however slowly, is not stalled. Set either to `0` to turn it off. When the option is absent the provider reads `OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS` or `OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS`. The first stall is retried once; a second fails the call with `MODEL_STREAM_STALLED`. A non-streaming call keeps the `timeoutMs` idle limit alone.
+
 `CreateProviderFromModelOptions.reasoningEffort` and `CreateProviderFromModelOptions.reasoningModel` are unset by default and set a provider-wide reasoning effort for `openai:` and the built-in Chat Completions prefixes. `anthropic:` ignores both, so leave them unset and set the effort on the agent (`agent({ reasoningEffort })`) or on the run (`modelSettings.reasoningEffort`) instead. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`.
 
 `CreateProviderFromModelOptions.openRouter` is unset by default and configures provider selection and native model fallbacks only for direct `openrouter:` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.

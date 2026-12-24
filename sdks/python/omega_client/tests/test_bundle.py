@@ -95,7 +95,7 @@ class BundleTests(unittest.TestCase):
             with self.subTest(id=case["id"]), tempfile.TemporaryDirectory(prefix="omega-python-bundle-") as directory:
                 root = Path(directory)
                 build_tree(root, case)
-                limits = {name: case[name] for name in ("max_bytes", "max_files") if name in case}
+                limits = {name: case[name] for name in ("max_bytes", "max_files", "allow_secret_files") if name in case}
                 if "error" in vector:
                     with self.assertRaises(self.error_type) as caught:
                         self.module.bundle_project(root, **limits)
@@ -126,13 +126,16 @@ class BundleTests(unittest.TestCase):
 
     def test_exclusion_helpers_match_exact_names_and_path_parts(self):
         secret = (".env", ".env.", ".env.local", ".env.example.backup", ".npmrc", ".netrc", ".pypirc",
-                  "id_rsa", "id_ecdsa", "id_ed25519", "a.pem", "a.PEM", "a.key", "a.p12", "a.pfx", "a.jks", "a.keystore")
+                  "id_rsa", "id_ecdsa", "id_ed25519", "a.pem", "a.PEM", "a.key", "a.p12", "a.pfx", "a.jks", "a.keystore",
+                  ".ENV", ".Env.Local", ".envrc", ".dev.vars", ".dev.vars.prod", ".htpasswd", "id_dsa", "credentials.json",
+                  "Credentials-prod.JSON", "token.json", "secrets.yaml", "kubeconfig", "my-service-account.json",
+                  "serviceaccount.json", "prod.tfstate", "prod.tfstate.backup", "x.tfvars", "x.tfvars.json")
         for name in secret:
             with self.subTest(secret=name):
                 self.assertEqual(self.module.file_exclusion(name), "secret")
         for name in (".DS_Store", "Thumbs.db"):
             self.assertEqual(self.module.file_exclusion(name), "os")
-        for name in (".env.example", ".ENV", "id_rsa.pub", "a.pem.txt", "monkey", "a.keyx", "env", ".omega", "node_modules",
+        for name in (".env.example", ".ENV.EXAMPLE", "id_rsa.pub", "a.pem.txt", "monkey", "a.keyx", "env", ".omega", "node_modules",
                      "a.pem\n", "a.Key", "a.keyſtore"):
             self.assertIsNone(self.module.file_exclusion(name), name)
         directories = {".omega": "local-state", "node_modules": "dependencies", ".git": "version-control",
@@ -178,6 +181,60 @@ class BundleTests(unittest.TestCase):
         os.mkfifo(root / ".env")
         self.error(lambda: self.module.bundle_project(root),
                    "The project has .env, which is neither a file nor a directory.")
+
+    def test_secret_names_are_excluded_whatever_their_case(self):
+        root = self.root()
+        build_tree(root, {"files": [{"path": "main.py", "text": "fixture"}, {"path": ".ENV", "text": "fixture"},
+                                    {"path": "conf/.Env.Prod", "text": "fixture"}]})
+        result = self.module.bundle_project(root)
+        self.assertEqual(result.files, (("main.py", 7, False),))
+        self.assertEqual(result.excluded, ((".ENV", "secret"), ("conf/.Env.Prod", "secret")))
+
+    def test_symlinked_excluded_directory_is_left_out_not_refused(self):
+        root = self.root()
+        build_tree(root, {"dirs": ["real"], "files": [{"path": "main.py", "text": "fixture"}],
+                          "symlinks": [{"path": ".omega", "target": "real"}, {"path": "node_modules", "target": "missing"}]})
+        result = self.module.bundle_project(root)
+        self.assertEqual(result.files, (("main.py", 7, False),))
+        self.assertEqual(result.excluded, ((".omega/", "local-state"), ("node_modules/", "dependencies")))
+        (root / "link.py").symlink_to("main.py")
+        self.error(lambda: self.module.bundle_project(root),
+                   "The project has a symbolic link, which a bundle does not follow: link.py. Copy the file in instead.")
+
+    def test_secret_directories_are_excluded(self):
+        root = self.root()
+        build_tree(root, {"files": [{"path": "main.py", "text": "fixture"}, {"path": ".ssh/config", "text": "fixture"},
+                                    {"path": "app/secrets/a.txt", "text": "fixture"}, {"path": ".venv/x.py", "text": "x"}]})
+        result = self.module.bundle_project(root)
+        self.assertEqual(result.excluded, ((".ssh/", "secret"), (".venv/", "dependencies"), ("app/secrets/", "secret")))
+
+    def test_literal_secret_in_a_bundled_file_is_refused_unless_allowed(self):
+        root = self.root()
+        key = "sk-ant-" + "a" * 24
+        build_tree(root, {"files": [{"path": "main.py", "text": f"KEY = '{key}'\n"},
+                                    {"path": "config.template", "text": f"KEY = '{key}'\n"}]})
+        self.error(lambda: self.module.bundle_project(root),
+                   "Refusing to bundle main.py: it appears to contain an API key. Remove the secret from project files "
+                   "and pass it with --secret NAME or --env-file instead.")
+        result = self.module.bundle_project(root, allow_secret_files=["./main.py"])
+        self.assertEqual([row[0] for row in result.files], ["config.template", "main.py"])
+        with self.assertRaises(TypeError):
+            self.module.bundle_project(root, allow_secret_files="main.py")
+
+    def test_ignore_files_and_langgraph_env_file_are_left_out(self):
+        root = self.root()
+        build_tree(root, {"files": [{"path": "main.py", "text": "fixture"}, {"path": ".omegaignore", "text": "build/\n*.log\n"},
+                                    {"path": "build/out.js", "text": "x"}, {"path": "a/debug.log", "text": "x"},
+                                    {"path": "langgraph.json", "text": '{"env": "config/prod.vars"}'},
+                                    {"path": "config/prod.vars", "text": "fixture"}]})
+        result = self.module.bundle_project(root)
+        self.assertEqual([row[0] for row in result.files], [".omegaignore", "langgraph.json", "main.py"])
+        self.assertEqual(result.excluded, (("a/debug.log", "local-state"), ("build/", "local-state"),
+                                           ("config/prod.vars", "secret")))
+        (root / "langgraph.json").write_text("{not json", encoding="utf-8")
+        self.error(lambda: self.module.bundle_project(root),
+                   "langgraph.json exists but cannot be read as JSON, so the bundle cannot tell which file is its env "
+                   "file. Fix langgraph.json and deploy again.")
 
     def test_size_limit_uses_js_half_up_rounding(self):
         root = self.root()

@@ -91,7 +91,7 @@ import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayE
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
-import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError, anthropicStreamError, carriesOwnTransportVerdict, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
@@ -9685,7 +9685,7 @@ export async function* readServerSentEventData(
       yield data;
     }
   } catch (caught) {
-    if (context !== undefined && eventsReceived > 0 && signal?.aborted !== true && isStreamTransportCutError(caught)) {
+    if (context !== undefined && eventsReceived > 0 && signal?.aborted !== true && !carriesOwnTransportVerdict(caught) && isStreamTransportCutError(caught)) {
       throw new ModelStreamInterruptedError(
         context.providerId,
         context.api,

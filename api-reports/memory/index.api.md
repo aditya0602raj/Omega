@@ -6110,7 +6110,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     save(receipt: DreamReceipt): Promise<void>;
 }
 
-// @public (undocumented)
+// @public
 export interface FileDreamReceiptStoreOptions {
     readonly key?: string | Uint8Array;
     readonly keyFile?: string;
@@ -7470,7 +7470,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     vectorSearch(request: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined>;
 }
 
-// @public (undocumented)
+// @public
 export interface InMemoryMemoryStore extends MemoryTombstoneStore {
 }
 

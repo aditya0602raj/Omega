@@ -27,7 +27,7 @@ test("shipped docs, READMEs and examples do not install or import the retired Py
     const doc = name.startsWith("docs/") && /\.(?:md|mdx|rst|txt)$/.test(name);
     if (!doc && !/(?:^|\/)README(?:\.[^/]*)?$/i.test(name) && !name.startsWith("examples/")) continue;
     const text = readFileSync(path, "utf8").replace(/\\\r?\n/g, " ");
-    const installs = /\b(?:pip3?\s+install|uv\s+(?:pip\s+install|add))\b[^\n]*(?:\b(?:omega-agents|futureagi-omega|omega_agents|futureagi_omega)\b|sdks\/python(?!\/omega_(?:client|bridge)(?:\/|["'`\s]|$)))/;
+    const installs = /\b(?:pip3?\s+install|uv\s+(?:pip\s+install|add))\b[^\n]*(?:\b(?:omega-agents|futureagi-omega|omega_agents|futureagi_omega)\b|sdks\/python(?!\/omega_(?:client|bridge)(?:\[[A-Za-z0-9,._-]+\])?(?:\/|["'`\s]|$)))/;
     const imports = /\b(?:from|import)\s+omega_agents\b/;
     if (installs.test(text) || imports.test(text)) violations.push(name);
   }

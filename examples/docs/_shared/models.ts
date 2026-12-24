@@ -41,7 +41,8 @@ export const MEASURED_MODELS = [
   "openai:gpt-5.5",
   "openai:gpt-4.1",
   "openai:gpt-4.1-mini",
-  "anthropic:claude-sonnet-5-5", "openrouter:google/gemini-3.5-flash" // the routed os serve boot CHANGELOG.md measured
+  "anthropic:claude-sonnet-5-5", "openrouter:google/gemini-3.5-flash", // the routed os serve boot CHANGELOG.md measured
+  "openai:gpt-6.2-astra", "xai:grok-4.7" // the README Terminal-Bench 4.1 row measured them
 ] as const;
 
 /**

@@ -10,10 +10,19 @@ export function typeText(ctx, node) {
   return new TypeBuilder(ctx.resolveRef, ctx.checker).node(node).build();
 }
 
+/**
+ * The checker's text for a type. A type with no name in scope prints as `import("<absolute path>").Name`; the path is
+ * made repository-relative so the text, and the signature hash built from it, is the same on every checkout path.
+ */
+function printedType(ctx, t, node) {
+  const text = ctx.checker.typeToString(t, node, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope);
+  const root = `${ctx.repoRoot.replaceAll("\\", "/").replace(/\/+$/, "")}/`;
+  return plainType(text.split(`import("${root}`).join('import("'));
+}
+
 /** Inferred type of a node without an annotation. */
 export function inferredType(ctx, node) {
-  const t = ctx.checker.getTypeAtLocation(node);
-  return plainType(ctx.checker.typeToString(t, node, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope));
+  return printedType(ctx, ctx.checker.getTypeAtLocation(node), node);
 }
 
 export function typeParameters(ctx, nodes, docs) {
@@ -136,7 +145,7 @@ function returnType(ctx, node) {
     const signature = ctx.checker.getSignatureFromDeclaration(node);
     if (signature) {
       const t = ctx.checker.getReturnTypeOfSignature(signature);
-      return { inferred: plainType(ctx.checker.typeToString(t, node, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope)) };
+      return { inferred: printedType(ctx, t, node) };
     }
   } catch {
     // fall through: a signature the checker cannot resolve has no return type to print

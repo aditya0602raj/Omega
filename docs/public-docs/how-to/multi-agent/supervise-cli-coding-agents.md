@@ -24,7 +24,7 @@ The keyless test runs a stand-in CLI as a real subprocess under the supervisor. 
 
 - A built checkout: `pnpm install && pnpm build` at the repository root.
 - Read [Subagents and delegated workers](../../orchestration/subagents.md) and [Sandbox](../../components/sandbox.md).
-- A coding-agent CLI that reads a task on stdin. The example uses a stand-in, `coding-agent.ts`, so it needs no key.
+- A coding-agent CLI that reads a task on stdin. The example uses a keyless stand-in, `coding-agent.ts`.
 
 ## Steps
 
@@ -60,7 +60,7 @@ export const coder = createShellSubagentProfile({
 
 <!-- annotations -->
 1. Your agent's executable. Here it is Node running the stand-in.
-2. The only variables the agent gets, besides `PATH`, `HOME` and the temp-directory variables, with the sandbox below.
+2. The only variables the agent gets, besides `PATH`, `HOME` and the temp-directory variables.
 
 ### Give it a workspace
 
@@ -207,7 +207,7 @@ The task goes to the command's stdin, and the command runs through the sandbox (
 > **Limits.**
 > - Even with `confineShell`, the agent can read any file your user can, except paths an `antiLeak` policy protects. A local sandbox does not isolate the network; [Docker mode](../../components/sandbox.md#dockersandbox) with `network: "none"` does.
 > - The agent sees only `PATH`, `HOME` and a few basic variables. Give it its API key with `--pass-env <NAME>`.
-> - On Windows, CI runs only a setup-and-one-shell smoke and two subagent test files; subagents are not otherwise run there. [Known issue](../../help/known-issues.md#subagents-have-partial-windows-coverage).
+> - On Windows, CI runs only one smoke test and two subagent test files. [Known issue](../../help/known-issues.md#subagents-have-partial-windows-coverage).
 
 <details><summary>Source</summary>
 

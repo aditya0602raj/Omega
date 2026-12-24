@@ -58,7 +58,7 @@ def deploy_folder(client, name, folder, save_access_token, poll_seconds=2.0):
     return view
 ```
 
-`create_from_directory` bundles the folder as the JavaScript bundler does, leaving out `.omega`, `node_modules` and version-control folders, then sends one create. A folder it cannot bundle raises `BundleError` before any request.
+`create_from_directory` bundles the folder as the JavaScript bundler does, then sends one create. It leaves out local state (`.omega`, `dist`), dependencies (`node_modules`, `.venv`), version control, secret folders (`.ssh`, `.aws`, `secrets`), secret files in any letter case (`.env*` except `.env.example`, keys, `credentials*.json`, Terraform state), the dotenv file `langgraph.json` names, and what `.dockerignore` or `.omegaignore` ignores. A file holding a literal secret, such as an API key, stops the bundle; `allow_secret_files=["path"]` lets a checked file through. A folder it cannot bundle raises `BundleError` before any request.
 
 The first view is usually `queued` or `building`; poll `get` and stop when the status is `live` or `failed`. A new deployment's access token goes only to `on_access_token(token, deployment_id)`.
 
@@ -162,7 +162,7 @@ Messages do not repeat the token or the server's text; `endpoint` is set only wh
 
 <details><summary>Source</summary>
 
-The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:233-259`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:83-109`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:276-298`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:261-274`, `sdks/python/omega_client/src/omega_client/deployments.py:300-302`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:304-323`. `delete` and `logs`: `sdks/python/omega_client/src/omega_client/deployments.py:325-352`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:64-81`, `sdks/python/omega_client/src/omega_client/deployments.py:410-421`. The bundler, its exclusions and limits: `sdks/python/omega_client/src/omega_client/bundle.py:30-47`, `sdks/python/omega_client/src/omega_client/bundle.py:95-138`.
+The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:233-259`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:83-109`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:276-298`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:261-274`, `sdks/python/omega_client/src/omega_client/deployments.py:300-302`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:304-323`. `delete` and `logs`: `sdks/python/omega_client/src/omega_client/deployments.py:325-352`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:64-81`, `sdks/python/omega_client/src/omega_client/deployments.py:410-421`. The bundler's exclusions and secret scan: `sdks/python/omega_client/src/omega_client/bundle.py:30-104`; its walk and limits: `sdks/python/omega_client/src/omega_client/bundle.py:272-342`.
 
 </details>
 

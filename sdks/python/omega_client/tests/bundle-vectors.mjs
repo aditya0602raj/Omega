@@ -38,6 +38,7 @@ const vectors = cases.map((item) => {
     const limits = {
       ...(item.max_bytes === undefined ? {} : { maxBytes: item.max_bytes }),
       ...(item.max_files === undefined ? {} : { maxFiles: item.max_files }),
+      ...(item.allow_secret_files === undefined ? {} : { allowSecretFiles: item.allow_secret_files }),
     };
     let bundle;
     try {
