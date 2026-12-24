@@ -14,7 +14,7 @@
       "packages/cli/src/chat/gateway-billed-cost.ts:61-89": [{ "text": "/** Future AGI AI Gateway per-turn exact cost header (US dollars, e.g. `0.001250`). */", "sha": "77d445de3746" }],
       "packages/cli/src/chat/help-text.ts:74-75": [{ "text": "...helpOption(\"--token-budget <n>\", \"Warn past this many tokens, every model call counted; stop new team-route/task-tree members, not the lead.\"),", "sha": "bd9dd9064f6b" }],
       "packages/cli/src/chat/model-call-meter.ts:93-213": [{ "text": "export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallMeter {", "sha": "1b68697bf9f1" }],
-      "packages/cli/src/chat/omega-runtime.ts:775": [{ "text": "() => activeRunIdentity.run(", "sha": "83bad9199de0" }],
+      "packages/cli/src/chat/omega-runtime.ts:774": [{ "text": "() => withGatewayRunBilling(() => run(agent, input, runOptions)), // each run's gateway calls priced as its own", "sha": "13cdc95fac15" }],
       "packages/cli/src/chat/reasoning-effort-provider.ts:88-99": [{ "text": "get toolResultMedia() { return inner.toolResultMedia; },", "sha": "fe79ac04ec22" }],
       "packages/cli/src/chat/tui/live-controller.ts:11257-11267": [{ "text": "const plannedElasticMembers = strictTaskToolCap ? Math.min(fanOutPlan.members, memberLimit) : memberLimit;", "sha": "b9535213ad44" }],
       "packages/cli/src/chat/turn-cost.ts:154-241": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "a38fff74e1f0" }],

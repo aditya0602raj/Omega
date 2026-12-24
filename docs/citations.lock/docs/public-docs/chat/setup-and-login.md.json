@@ -38,7 +38,7 @@
       "packages/cli/src/chat/help-text.ts:34": [{ "text": "\"  /getstarted                    connect a model\",", "sha": "bda6cc1402d7" }],
       "packages/cli/src/chat/model-surface.ts:229-233": [{ "text": "if (switched.ok) {", "sha": "aa1786d2bf41" }],
       "packages/cli/src/chat/model-surface.ts:296-297": [{ "text": "const requestedModel = requestedModelName(input.getModel(), input.requestedModel?.get());", "sha": "b9ff3519a98c" }],
-      "packages/cli/src/chat/omega-runtime.ts:981-1000": [{ "text": "return input;", "sha": "b04be3b5987e" }],
+      "packages/cli/src/chat/omega-runtime.ts:976-995": [{ "text": "return input;", "sha": "b04be3b5987e" }],
       "packages/cli/src/chat/onboarding-steps.ts:24-32": [{ "text": "/** The ordered onboarding steps — the one sequence both surfaces render. */", "sha": "85fe830cc068" }],
       "packages/cli/src/chat/one-shot-turn-failure.ts:87-155": [{ "text": "export function oneShotFailureDetail(message: string): string {", "sha": "c0fbb43f185a" }],
       "packages/cli/src/chat/pair-login.ts:6-24": [{ "text": "/**", "sha": "4c929a48aacc" }],
