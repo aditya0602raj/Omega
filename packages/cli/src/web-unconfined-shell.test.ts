@@ -208,7 +208,11 @@ describe("omega web where the shell has no mount namespace", () => {
   );
 
   it.each([
-    ...Object.entries(HOSTS_CHAT_DOES_NOT_ASK_ON).map(([name, shell]) => ({ name, shell })),
+    ...Object.entries(HOSTS_CHAT_DOES_NOT_ASK_ON).map(([name, shell]) => ({
+      name,
+      shell,
+      confineShell: undefined,
+    })),
     { name: "confinement turned off", shell: NO_MOUNT_NAMESPACE, confineShell: "off" as const },
   ])(
     "still refuses a protected file and a command it never runs: $name",
