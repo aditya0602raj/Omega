@@ -429,7 +429,7 @@ async function applyDoctorOnlineCredentialChecks(
 
   const store = savedKeyStore(env);
   const loaded = await store.load().catch(() => undefined);
-  const candidates: Array<{ readonly vendor: ConnectVendor; readonly key: string }> = [];
+  const candidates: Array<{ readonly vendor: ConnectVendor; readonly key: string; readonly file?: boolean }> = [];
   const seen = new Set<string>();
   for (const vendor of CONNECT_VENDORS) {
     const stored = loaded?.credentials[vendor];
@@ -441,24 +441,24 @@ async function applyDoctorOnlineCredentialChecks(
         continue;
       }
     }
-    const envKey = ownEnvKey(vendor, env)?.value.trim() ?? await keyFileBesideSharedKey(vendor, env, store.dir);
+    const ownKey = ownEnvKey(vendor, env)?.value.trim(), envKey = ownKey ?? await keyFileBesideSharedKey(vendor, env, store.dir);
     if (envKey !== undefined && envKey.length > 0 && !seen.has(vendor)) {
-      candidates.push({ vendor, key: envKey });
+      candidates.push({ vendor, key: envKey, file: ownKey === undefined });
       seen.add(vendor);
     }
   }
   if (candidates.length === 0) return results;
 
   const verified: string[] = [];
-  const rejected: Array<{ readonly vendor: ConnectVendor; readonly detail: string }> = [];
+  const rejected: Array<{ readonly vendor: ConnectVendor; readonly detail: string; readonly file: boolean }> = [];
   const offline: Array<{ readonly vendor: ConnectVendor; readonly reason: string }> = [];
-  for (const { vendor, key } of candidates) {
+  for (const { vendor, key, file = false } of candidates) {
     const verdict = await verifyVendorApiKey(vendor, key, { env, ...(customFetch !== undefined ? { fetch: customFetch } : {}) });
     if (verdict.status === "verified") {
       verified.push(vendor);
     } else if (verdict.status === "rejected") {
       const why = verdict.reason !== undefined ? `: ${maskEchoedSpan(verdict.reason)}` : "";
-      rejected.push({ vendor, detail: `${vendor} (HTTP ${verdict.httpStatus}${why})` });
+      rejected.push({ vendor, file, detail: `${vendor}${file ? " key file" : ""} (HTTP ${verdict.httpStatus}${why})` });
     } else if (verdict.status === "offline") {
       offline.push({ vendor, reason: verdict.reason });
     }
@@ -468,7 +468,7 @@ async function applyDoctorOnlineCredentialChecks(
   if (rejected.length > 0) {
     updated = {
       ...current,
-      status: "fail",
+      status: rejected.every((r) => r.file) ? "warn" : "fail", // a key file was never a reason for exit 1
       measured: `key rejected: ${rejected.map((r) => r.detail).join(", ")}`,
       fixCommand: `omega login ${rejected[0]!.vendor} --api-key`
     };

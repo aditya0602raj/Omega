@@ -291,8 +291,9 @@ describe("GOOGLE_API_KEY for the google provider", () => {
       workspace: at.workspace,
       fetch: (async (url, init) => {
         hosts.push(new URL(String(url)).host);
-        const sent = `${String(url)} ${JSON.stringify([...new Headers(init?.headers)])}`;
-        return sent.includes("shared-key")
+        let sent = String(url);
+        new Headers(init?.headers).forEach((value) => (sent += ` ${value}`));
+        return /shared-key|refused-key/u.test(sent)
           ? Response.json({ error: { message: "API key not valid" } }, { status: 400 })
           : Response.json({ data: [], models: [] });
       }) as typeof fetch,
@@ -325,6 +326,18 @@ describe("GOOGLE_API_KEY for the google provider", () => {
         credentials: { status: "ok", measured: "verified: google" },
       });
     }
+    // A refused key file is a warning: the doctor did not look at key files before, so a script goes on.
+    writeFileSync(path.join(file.home, "google.key"), "refused-key\n", { mode: 0o600 });
+    const refused = await doctor(file, "--online");
+    expect(refused).toMatchObject({ code: 0, credentials: { status: "warn" } });
+    expect(refused.credentials?.measured).toMatch(/^key rejected: google key file \(HTTP 400/);
+    const both = place({ GOOGLE_API_KEY: "shared-key", GROQ_API_KEY: "refused-key" });
+    writeFileSync(path.join(both.home, "google.key"), "refused-key\n", { mode: 0o600 });
+    expect(await doctor(both, "--online")).toMatchObject({
+      code: 1,
+      credentials: { status: "fail" },
+    });
+
     const other = place({ GOOGLE_API_KEY: "shared-key" });
     await save(other.home, "groq");
     expect(await doctor(other, "--online")).toMatchObject({ code: 0, hosts: ["api.groq.com"] });
