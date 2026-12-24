@@ -242,7 +242,7 @@ Deployed sample revision 9 to local Docker (replaced revision 8)
   Rollback targets  r4, r5, r6, r8
 ```
 
-The bundle is a deterministic tar.gz of the project: the same tree gives the same bytes. It leaves out `.omega/`, `node_modules/`, version control and secret files such as `.env`; `omega deploy bundle` and a local deploy name what they left out. A local deploy's summary names them on its `Left out` line and says what became of the project's own `.env`: `.env (may hold secrets; not sent: pass --env-file .env to send its values)` when the deploy sends no setting or secret from any source, and `(sent as secrets by --env-file, not bundled)` for a file inside the project that `--env-file` sent.
+The bundle is a deterministic tar.gz of the project: the same tree gives the same bytes. It leaves out `.omega/`, `node_modules/`, version control, secret files such as `.env`, and an earlier bundle (`--allow-secret-file <path>` sends one); any other archive is sent. Every deploy names what it left out. A local deploy's summary names them on its `Left out` line and says what became of the project's own `.env`: `.env (may hold secrets; not sent: pass --env-file .env to send its values)` when the deploy sends no setting or secret from any source, and `(sent as secrets by --env-file, not bundled)` for a file inside the project that `--env-file` sent.
 
 - **Name:** `--name`, else one made from the project's name. A deployment name is lowercase letters, digits and dashes, starts with a letter, and has at most 40 characters.
 - **Settings:** `--env NAME=value` (repeatable) reaches the served project's environment. With `--local-docker`, a redeploy also keeps the settings set with `omega deploy env set`, and `--reset-settings` drops them (see [Settings set with env set](#settings-set-with-env-set)). A project whose `.omega/chat.config.json` has `"telemetry": false`, or cannot be read, is deployed with `OMEGA_TELEMETRY=0`; give `--env OMEGA_TELEMETRY=1` with the deploy to turn telemetry on there. On a control plane give it with every deploy: a deploy there replaces all settings, those set with `omega deploy env set` too.
@@ -1026,7 +1026,7 @@ This is not [`omega deploy runs`](#omega-deploy-runs). That command reads the de
 
 `omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]`
 
-The usage line is `packages/cli/src/cli-main.ts:10133`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
+The usage line is `packages/cli/src/cli-main.ts:10322`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
 
 ### Flags
 
@@ -1122,7 +1122,7 @@ Prints a deployment's audit trail from the control plane, oldest first: who crea
 
 `omega deploy events --control-plane <url> --token-file <path> (--name <name> | --id <dep-id>) [--limit <n>] [--json] [--region <name>]`
 
-(`packages/cli/src/cli-main.ts:10132`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
+(`packages/cli/src/cli-main.ts:10321`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
 
 ### Flags
 
@@ -1222,7 +1222,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 
 | Flag | Used by | Description |
 | --- | --- | --- |
-| `--allow-secret-file <path>` | deploy, bundle | Explicitly allow a project-relative file past bundle content secret scanning (repeatable). |
+| `--allow-secret-file <path>` | deploy, bundle, build, dockerfile | Send this project-relative file without the check of its text, or although it is an earlier bundle (repeatable). |
 | `--image-uri <ref@sha256:digest>` | deploy with `--local-docker` or `--control-plane` | Start a new deployment from a digest-pinned Omega serving image. Requires `--name`; `--project` is then a state directory, not a project to inspect. |
 | `--image-credential <NAME>` | deploy with `--image-uri` and `--control-plane` | Name of the registry credential configured by the control-plane operator. Pass its name, not its value. |
 | `--project <dir\|omega.studio.json>`, `-p` | deploy, bundle, local status, teardown and rollback, rotate-token, build, dockerfile | The project (default: this directory). `build` and `dockerfile` also take it as a path, without the flag. |
@@ -1239,7 +1239,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 | `--env <NAME=value>` | deploy, rollback with `--local-docker` | A plain setting for the served project (repeatable). |
 | `--env-file <file>` | deploy and rollback with `--local-docker` | Secret values from a dotenv file; they do not reach an argument list. |
 | `--no-project-env` | deploy | Do not read or send the `langgraph.json` `env` (a dotenv file of secrets, or a map of settings). |
-| `--allow-secret-file <path>` | deploy, bundle | Explicitly allow a project-relative file past bundle content secret scanning (repeatable). |
+| `--allow-secret-file <path>` | deploy, bundle, build, dockerfile | Send this project-relative file without the check of its text, or although it is an earlier bundle (repeatable). |
 | `--secret <NAME>` | deploy, rollback with `--local-docker` | A secret by name (repeatable). With `--local-docker`, a rollback, scale or env set/unset also reads a recorded secret you did not name from the environment when it is set there and not empty. |
 | `--no-studio` | deploy, build, dockerfile | Do not serve the Studio page in the deployment or the image. |
 | `--port <n>` | deploy with `--local-docker` | The `127.0.0.1` port (default: the current one, else a free one). `env set`, `scale` and rollback keep the port and refuse `--port`. |

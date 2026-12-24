@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1294-1302`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1308-1316`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7167-7204`, `packages/cli/src/cli-main.ts:6841-6876`, `packages/cli/src/cli-main.ts:10234-10239`, `packages/cli/src/cli-main.ts:10737-10739`.
+`packages/cli/src/cli-main.ts:7312-7349`, `packages/cli/src/cli-main.ts:6986-7021`, `packages/cli/src/cli-main.ts:10423-10428`, `packages/cli/src/cli-main.ts:10929-10931`.
 
 </details>
 
@@ -1975,7 +1975,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:709-757`.
+`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:712-760`.
 
 </details>
 

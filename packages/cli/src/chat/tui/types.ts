@@ -387,7 +387,7 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Server or gate context that supplements the actionable command preview. */
   readonly detail?: string;
   /** Structured action kind when the approval source provides one. */
-  readonly kind?: string;
+  readonly kind?: string; /** Omega's own line about a command that runs in the background: for how long, and past what. */ readonly background?: string;
   /** Original request timestamp when available. */
   readonly requestedAt?: string;
   /** Explicit capabilities for this approval; omitted for the local once/session/always/deny flow. */
@@ -662,7 +662,7 @@ export interface ChatTuiController {
   showDiff?(argv: readonly string[]): void;
   /** UI-G1 — `/undo`: reverse-apply the last turn's file edits (git apply -R). */
   undoEdits?(force?: boolean): void;
-  /** UI-G1 — `/redo`: re-apply the last undone turn's file edits. */
+  /** UI-G1 — `/redo`: re-apply the last undone turn's file edits, or put back the files the last `/rewind` restored. */
   redoEdits?(force?: boolean): void;
   /**
    * Phase V — schedule a prompt to run later/recurring (persisted, fires through onScheduledFire). A
@@ -717,7 +717,7 @@ export interface ChatTuiController {
   setWorkflowMode?(mode: ChatWorkflowRouteOverride): void;
   /** The current society depth + agent budget (R17, `/society-config`) — see what the multi-agent run will use. */
   societyConfig?(): { readonly depth: number; readonly maxAgents?: number; readonly maxDepth?: number; readonly memberCopies?: boolean };
-  /** Set the society recursion depth (0–4) for future turns (R17); returns the clamped value applied. */
+  /** Set the society recursion depth (0 or more; Infinity for no limit) for future turns (R17); returns the value applied. */
   setSocietyDepth?(n: number): number;
   /** Set the society agent budget (max agents) for future turns (R17); returns the clamped value applied. */
   setSocietyAgents?(n: number): number;

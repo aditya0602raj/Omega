@@ -79,8 +79,10 @@ export const COMMAND_WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
  * shell tool can be configured to spawn is one the guard reads as a shell.
  */
 export function shellProgramName(program: string): string {
-  const base = program.slice(Math.max(program.lastIndexOf("/"), program.lastIndexOf("\\")) + 1);
-  return base.toLowerCase().replace(/\.(?:exe|cmd|bat)$/u, "");
+  const base = program.slice(Math.max(program.lastIndexOf("/"), program.lastIndexOf("\\")) + 1).toLowerCase();
+  // Windows also runs `.com` files, and drops the dots and spaces a name ends with.
+  if (process.platform === "win32") return base.replace(/(?<=[^. ])[. ]+$/u, "").replace(/\.(?:exe|cmd|bat|com)$/u, "");
+  return base.replace(/\.(?:exe|cmd|bat)$/u, "");
 }
 
 /**

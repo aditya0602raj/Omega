@@ -142,7 +142,7 @@ There is no setting to turn it off in this release. Line mode writes no history 
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:908-924`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:925-930` (called at `packages/cli/src/chat/tui/App.tsx:3227-3235`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2603-2614`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:908-924`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:925-930` (called at `packages/cli/src/chat/tui/App.tsx:3229-3237`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2605-2616`.
 
 </details>
 
@@ -171,7 +171,7 @@ For project instructions, adding files to context, several chats in one project 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:664-690`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1890-2152`.
+Title matching: `packages/cli/src/chat-command.ts:664-690`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1892-2154`.
 
 </details>
 
@@ -181,7 +181,7 @@ Title matching: `packages/cli/src/chat-command.ts:664-690`. Quarantine and index
 > **Limits.**
 > - Plain `/rewind` removes turns from the conversation, not their effects: add `--files` or `--both` to restore files, or use `/undo` to revert the agent's last file edit.
 > - `/undo` and `/redo` change nothing when the file is not as Omega left it, for example because you edited it since. `/undo --force` and `/redo --force` try it anyway, and first keep a copy of the current file in `.omega/undo-copies`.
-> - A file restore puts back the whole file: if you also edited a file the agent wrote, `/rewind --files` reverts your edit in it too. The confirmation shows the diff first.
+> - A file restore puts back the whole file. When that also removes a change this chat did not make, such as your own edit or another chat's, the preview, the approval card and the receipt name the file, unless a shell command in that turn may have made the change; `/redo` brings it back. The confirmation shows the diff first.
 > - Turn numbers restart at 1 in a resumed process; the session id and the restored turn count identify the session.
 > - With `--no-auto-compact` or a saved `/compact --auto off`, line mode prints no forecast, no 90% prompt and no `autoCompaction` JSON line; run `/compact` yourself.
 > - Project instruction files over the caps (8,000 characters each, or 24,000 together, by default) are cut.

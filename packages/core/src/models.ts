@@ -1161,7 +1161,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   /** The model this adapter names in every request body (`options.model`); the trace records it as the request model. */
   readonly requestModel: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private outputAllowanceLimit: number | undefined;
+  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private outputAllowanceLimit: number | undefined; private get outputTokenField(): string { return this.options.outputTokenParameter ?? "max_tokens"; }
 
   /**
    * `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is
@@ -1284,7 +1284,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, (limit) => { this.outputAllowanceLimit = limit; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl),
@@ -1389,7 +1389,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, (limit) => { this.outputAllowanceLimit = limit; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl)
@@ -1714,7 +1714,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...(() => {
         const cap = capDefaultModelOutputAllowance(request, isOwnOutputAllowance(request) ? this.outputAllowanceLimit : undefined).maxOutputTokens ?? this.options.defaultMaxOutputTokens;
         if (cap === undefined) return {};
-        const field = this.options.outputTokenParameter ?? "max_tokens";
+        const field = this.outputTokenField;
         return { [field]: positiveOutputTokenCap(cap, this.id) };
       })(),
       ...(stream
@@ -10405,6 +10405,7 @@ function oneKeyGatewayProviderFromModel(modelSpec: string, options: CreateProvid
     baseUrl: route.baseUrl,
     token: route.token,
     ...(limits !== undefined ? { limits } : {}),
+    ...reasoningOptionsOf(options),
     ...nativeStructuredOutputOption(options),
     ...modelCallDeadlineOptions(options),
     // A model that reads images gets a tool's screenshot through the user-message bridge, as on its own route.

@@ -126,7 +126,7 @@ describe("a diff with many new files", () => {
       await command.run("/review --uncommitted", ctx);
       return { out: out.join(""), err: err.join(""), prompt: String(ctx.pendingTurnInput) };
     };
-    const line = "4 new files are not in this review; `git add -N <file>` puts one in.";
+    const line = "2 new files are not in this review; `git add -N <file>` puts one in.";
 
     beforeEach(() => {
       writeFileSync(path.join(repo, "a.txt"), "after\n");
@@ -167,7 +167,7 @@ describe("a diff with many new files", () => {
       const { prompt, err } = await review(false, false);
       expect(prompt).toContain("b/plain.txt");
       expect(prompt.match(/not for the model/gu)).toHaveLength(1);
-      expect(err).toContain("3 new files are not in this review");
+      expect(err).toContain("1 new file is not in this review");
     });
 
     it("sends no new file when nothing else has changed", async () => {

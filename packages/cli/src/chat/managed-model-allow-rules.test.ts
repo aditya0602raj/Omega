@@ -114,4 +114,48 @@ describe("which models a rule of the admin's model policy is about", () => {
       }
     }
   });
+
+  it("permits a Claude Code model typed with its provider under a rule for that name, as in 1.9.0", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    for (const picked of ["claude-code/sonnet", `claude-code/${full}`]) {
+      for (const rule of ["claude-code/*", picked, "claude-*", "*"]) {
+        expect(allowed("allowlist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(true);
+        const models = { allowlist: [rule], denylist: [full] };
+        expect(checkManagedModelPolicy({ models }, picked, "claude-code").allowed, picked).toBe(
+          false,
+        );
+      }
+      expect(allowed("allowlist", "claude-code/opus", picked, "claude-code")).toBe(false);
+    }
+  });
+
+  it("does not permit the model a short name sends under a rule for another model of that name, as in 1.9.0", () => {
+    for (const [provider, typed, sent] of [
+      ["openai", "gpt-5", "gpt-5.5"],
+      ["perplexity", "sonar-reasoning", "sonar-reasoning-pro"],
+      ["moonshot", "kimi-k2", "kimi-k3.1-pro"],
+    ] as const) {
+      expect(canonicalizeModelAlias(provider, typed)).toBe(sent);
+      const check = (rule: string) =>
+        checkManagedModelPolicy({ models: { allowlist: [rule] } }, sent, provider, typed).allowed;
+      expect(check(typed), typed).toBe(false);
+      expect(check(`${provider}/${typed}`), typed).toBe(false);
+      expect(check(sent), typed).toBe(true);
+      expect(allowed("allowlist", typed, typed, provider), typed).toBe(true);
+    }
+  });
+
+  it("does not permit a short name at Claude Code under a rule for a full ID, as in 1.9.0", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    for (const rule of [full, `anthropic/${full}`, `anthropic:${full}`, "claude-sonnet-*"]) {
+      for (const typed of ["sonnet", "Sonnet", "claude-code/sonnet"]) {
+        expect(allowed("allowlist", rule, typed, "claude-code"), `${rule}, ${typed}`).toBe(false);
+        expect(allowed("denylist", rule, typed, "claude-code"), `${rule}, ${typed}`).toBe(false);
+      }
+    }
+    for (const rule of ["sonnet", "claude-code/*", "claude-code:*", "anthropic/*", "*"]) {
+      expect(allowed("allowlist", rule, "sonnet", "claude-code"), rule).toBe(true);
+    }
+    expect(allowed("allowlist", full, full, "claude-code")).toBe(true);
+  });
 });

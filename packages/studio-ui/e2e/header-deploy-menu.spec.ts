@@ -3,6 +3,7 @@
 //   1. At 1440 inside support-tools the header has one Deploy menu where Home's Deploy and Schedules were (they stay out of the
 //      row); it opens its Deployment list, its Deploy opens the Deploy sheet, Escape closes the list and gives focus back, and
 //      the whole flow works from the keyboard. At 390 the menu is not drawn (the ☰ menu's Deployment items are the way there).
+//      Monitor is an item of the same menu, and of the ☰ menu below 900 px.
 //   2. A support-tools turn: its agent step (assist) calls write_file, which waits for a person. The map draws the call under the
 //      assist card (Waiting for you), and once approved, Done; the card's name and the outline say it. Selecting the tool card
 //      opens assist's step on its Calls. The graph document is unchanged (one card per declared node). Light and dark shots.
@@ -123,6 +124,34 @@ describe("the Deploy menu inside an agent", () => {
     expect(await menu.getAttribute("aria-expanded")).toBe("false");
     await finish(watched);
   }, 120_000);
+
+  it.each([
+    [1440, 900, "header-deploy-menu"],
+    [800, 900, "header-menu"],
+    [390, 844, "header-menu"],
+  ])(
+    "lists Monitor inside an agent at %i px, out of the header's row, and gives focus back",
+    async (width, height, menuId) => {
+      const { watched, page } = await open("#/e/support-tools", width, height);
+      const menu = page.locator(`[data-testid="${menuId}"]`);
+      await menu.waitFor();
+      expect(await page.locator('[data-testid="monitor-open"]').isVisible()).toBe(false);
+      await menu.click();
+      const item = page.locator(`[data-testid="${menuId}-monitor"]`);
+      expect(await item.isVisible()).toBe(true);
+      await shot(page, `monitor-item-${String(width)}`);
+      await item.click();
+      await page.locator('[data-testid="monitor-sheet"]').waitFor();
+      expect(await menu.getAttribute("aria-expanded")).toBe("false");
+      await page.keyboard.press("Escape");
+      await page.locator('[data-testid="monitor-sheet"]').waitFor({ state: "detached" });
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-testid")))
+        .toBe(menuId);
+      await finish(watched);
+    },
+    60_000,
+  );
 
   it("is not drawn on Home (Deploy is its own button there) nor on a phone inside an agent (the ☰ menu has it)", async () => {
     const home = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });

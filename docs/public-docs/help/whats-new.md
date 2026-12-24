@@ -163,7 +163,7 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 Source:
 
 - `packages/core/src/models.ts:5286-5295`
-- `packages/core/src/models.ts:10423-10428`
+- `packages/core/src/models.ts:10424-10429`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:2391-2392`
-- `packages/memory/src/stores/memory.ts:2464-2474`
+- `packages/memory/src/stores/memory.ts:2394-2395`
+- `packages/memory/src/stores/memory.ts:2467-2477`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:47-56`
-- `packages/cli/src/society-run-command.ts:243-386`
+- `packages/cli/src/society-run-command.ts:55-64`
+- `packages/cli/src/society-run-command.ts:251-398`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-139`
-- `packages/cli/src/cli-main.ts:1507`
+- `packages/cli/src/cli-main.ts:1521`
 
 </details>
 
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7098-7172`
+- `packages/core/src/sandbox.ts:7093-7167`
 
 </details>
 

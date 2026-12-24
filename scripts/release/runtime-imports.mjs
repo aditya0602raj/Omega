@@ -150,21 +150,21 @@ export const REVIEWED_COMPUTED_IMPORTS = Object.freeze([
     "artifact": "@omega/studio",
     "file": "dist/module-scope.js",
     "module": "dist/module-scope.js",
-    "line": 487,
+    "line": 521,
     "call": "import",
     "argument": "url",
     "count": 1,
-    "reason": "loads Studio's own native worker core via a verified file: URL"
+    "reason": "loads Studio's own native worker core: core-origin.ts, the one caller, passes the file: URL its own import.meta.resolve gave for a fixed name"
   },
   {
     "artifact": "@omega/studio",
     "file": "dist/module-scope.js",
     "module": "dist/module-scope.js",
-    "line": 871,
+    "line": 905,
     "call": "import",
     "argument": "publishedUrl",
     "count": 1,
-    "reason": "loads a verified file: URL for the published core package namespace inside the admitted worker"
+    "reason": "loads the published core package of the admitted project: the file: URL is built here from the package folder whose real path was checked to be inside the project, never from a name or path the project's code gives"
   },
   {
     "artifact": "@omega/studio",

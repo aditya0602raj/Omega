@@ -2,7 +2,7 @@ import { Box, Text, useInput, type Key } from "ink";
 import { useEffect, useRef, useState } from "react";
 import { useShownAt } from "../use-shown-at.js";
 import type { WithTheme } from "../types.js";
-import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { carriesPasteMarker, keptTextErase, sanitizeStrayPromptText } from "../terminal-input.js";
 import { reusableLoginEntryHint, reusableLoginEntryLabel, reusableLoginLabel, type ReusableLoginEntry } from "../../reusable-login.js";
 import {
   AUTH_MENU_REUSABLE_LOGINS,
@@ -206,6 +206,8 @@ export interface AuthOverlayProps extends WithTheme {
   readonly detectedReusables?: readonly ReusableLoginEntry[];
   /** Text typed here that the menu does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
+  /** Backspace or Delete: drop the last character of that same text. */
+  readonly onStrayErase?: () => void;
   /**
    * The menu opened without being asked for (first run, or a sign-in that ended), so the person may be typing a
    * message. A digit or Enter chooses only when it stands alone: the menu was on screen for
@@ -231,6 +233,7 @@ export function AuthOverlay({
   reusableOffer,
   detectedReusables,
   onStrayInput,
+  onStrayErase,
   onKeyText,
   openedItself = false,
   typedBefore = false,
@@ -293,6 +296,26 @@ export function AuthOverlay({
     };
     waitingRef.current = waiting;
   };
+  /** Backspace: a digit that has not chosen yet is gone, and nothing is chosen. Of text, it takes the last character. */
+  const takeBack = (held: typeof waitingRef.current, erase: { readonly erased: number; readonly text: string }): void => {
+    const waiting = held?.text ?? "";
+    const typedHere = typedRef.current;
+    if (held !== undefined && waiting.length === 0) { settle.current(true); }
+    const rest = waiting.slice(0, Math.max(0, waiting.length - erase.erased)) + erase.text;
+    if (waiting.length > 0) {
+      stopWaiting();
+      // It may still be a key, so it waits on. A digit that is left is no choice any more, but for the row of the key
+      // field: what comes next may be the key, which the message box would show.
+      const keyRow = held?.choice.kind === "choose" && held.choice.method === "apikey";
+      if (held !== undefined && rest.length > (keyRow ? 0 : 1)) { wait(held.choice, rest); return; }
+    } else if (typedHere) {
+      for (let left = erase.erased; left > 0; left -= 1) { onStrayErase?.(); }
+    }
+    if (rest.length > 0) {
+      navigatedRef.current = false;
+      act.current({ kind: "stray", text: rest });
+    }
+  };
   handleKey.current = (ch, key) => {
     const marker = carriesPasteMarker(ch);
     const pastePayload = pastingRef.current || marker;
@@ -308,6 +331,11 @@ export function AuthOverlay({
       return;
     }
     const held = waitingRef.current;
+    const erase = pastePayload ? undefined : keptTextErase(ch, key);
+    if (erase !== undefined) {
+      takeBack(held, erase);
+      return;
+    }
     if (held !== undefined && held.text.length > 0 && text !== undefined) {
       wait(held.choice, held.text + text);
       if (/\s/u.test(text)) { settle.current(true); }

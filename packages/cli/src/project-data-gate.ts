@@ -6,14 +6,19 @@
  * No `@omega/core` import: the chat fast start reads this before it loads anything else.
  */
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
   accessSync,
+  closeSync,
   constants,
   existsSync,
+  fstatSync,
   lstatSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
 } from "node:fs";
 import path from "node:path";
 import { isatty } from "node:tty";
@@ -303,6 +308,22 @@ export function chatMemoryWay(filePath: string, env: NodeJS.ProcessEnv = process
   const project = path.basename(projectFolderOf(file, env) ?? path.dirname(path.dirname(file)));
   return `start the chat with \`--memory-store ${shellWord(shownPath(file))} --project ${shellWord(project)}\`, which opens only this memory, or with \`--trust-directory trusted\`, which trusts the whole folder`;
 }
+/** Whether the disk of `file` cannot keep a file private (FAT, NTFS). A new empty file beside it is asked, and removed again. */
+function rightsAreFixed(file: string): boolean {
+  let probe: string | undefined;
+  let opened: number | undefined;
+  try {
+    const name = path.join(path.dirname(file), `.omega-rights-${randomBytes(12).toString("hex")}`);
+    opened = openSync(name, "wx", 0o600);
+    probe = name;
+    return (fstatSync(opened).mode & 0o077) !== 0;
+  } catch {
+    return false; // it cannot be told: the usual line
+  } finally {
+    if (opened !== undefined) closeSync(opened);
+    if (probe !== undefined) rmSync(probe, { force: true });
+  }
+}
 /** The one line about a memory whose key file other users can read: the store does not use such a key. Undefined for any other memory. */
 export function openMemoryKeyNotice(
   filePath: string,
@@ -319,6 +340,8 @@ export function openMemoryKeyNotice(
       return undefined;
     if (existsSync(file) && !/^\s*\{\s*"omegaMemoryEncrypted"/u.test(readFileSync(file, "utf8")))
       return undefined; // clear text needs no key
+    if (rightsAreFixed(key))
+      return `[omega] The memory in ${shownPath(file)} is not used, and nothing is saved in it, because this disk gives every file the same rights, so other users of this computer can read its key file, and chmod does not change that. Nothing is lost. To use it, start Omega with \`OMEGA_MEMORY_FILE_KEY="$(cat ${shellWord(shownPath(key))})"\`, or move both files to an ordinary disk and run chmod 600 on the key file there.`;
     return `[omega] The memory in ${shownPath(file)} is not used, and nothing is saved in it, because other users of this computer can read its key file. Run \`chmod 600 ${shellWord(shownPath(key))}\` and start again.`;
   } catch {
     return undefined;

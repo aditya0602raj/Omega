@@ -216,7 +216,7 @@ export async function runDoctorCommand(
   const problem = doctorArgumentProblem(args);
   if (problem !== undefined) {
     (io.stderr ?? process.stderr).write(`omega doctor: ${maskEchoedSpan(problem)}\n${DOCTOR_USAGE}`);
-    return 2;
+    return exitFor("usage", 2);
   }
   const env = io.env ?? process.env;
   const workspaceRoot = io.workspace ?? process.cwd();
@@ -232,9 +232,9 @@ export async function runDoctorCommand(
   if (fix && fixable.length > 0) {
     for (const r of fixable) {
       if (r.fix.kind === "set-chat-backend") {
-        const outcome = applyChatBackendFix(chatConfigPath, r.fix.vendor);
+        const outcome = applyChatBackendFix(chatConfigPath, r.fix.vendor, readChatConfigScopes(workspaceRoot, env).user);
         fixLines.push(outcome.ok
-          ? `  ✓ fixed: ${r.fix.description} → wrote ${r.fix.vendor}/${outcome.model}${outcome.backupPath !== undefined ? ` (backed up to ${outcome.backupPath})` : ""}`
+          ? `  ✓ fixed: ${r.fix.description} → wrote ${r.fix.vendor}${outcome.model !== undefined ? `/${outcome.model}` : ", no model saved"}${outcome.backupPath !== undefined ? ` (backed up to ${outcome.backupPath})` : ""}`
           : `  ✗ could not fix: ${r.fix.description} — ${outcome.error ?? "unknown error"}`);
       }
     }
@@ -253,7 +253,7 @@ export async function runDoctorCommand(
   }
   if (json) {
     writeOut(io, `${JSON.stringify(buildDoctorReport(results))}\n`);
-    return results.some((r) => r.status === "fail") ? 1 : 0;
+    return verdictCode(results.some((r) => r.status === "fail") ? 1 : 0);
   }
 
   writeOut(io, "omega doctor — checking your setup\n\n");
@@ -272,7 +272,7 @@ export async function runDoctorCommand(
   const unverified = results.some((r) => r.id === "credentials" && r.status === "ok" && r.measured.includes("not checked"));
   const summary = failed ? "✗ problems found" : warned ? warningsFooter(results) : unverified ? "✓ local checks passed (API key unverified — run `omega doctor --online` to verify)" : "✓ all good";
   writeOut(io, `\n  ${summary}\n`);
-  return failed ? 1 : 0;
+  return verdictCode(failed ? 1 : 0);
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
@@ -322,7 +322,7 @@ async function runDoctorMachineOrServer(
       return 1;
     }
     writeOut(io, out);
-    return ok ? 0 : 1;
+    return verdictCode(ok ? 0 : 1);
   } catch (error) {
     if (error instanceof UsageError) return refuse(error.message);
     throw error;
@@ -589,6 +589,7 @@ function checkStartCache(env: NodeJS.ProcessEnv): DoctorCheckResult | undefined 
     ...(inHome && below !== "" ? { fixHint: `delete ${path.join(shown.slice(0, shown.length - below.length), "compile-cache")}; the next chat makes it again` } : {})
   };
 }
+import { exitFor, verdictCode } from "../telemetry/exit-reason.js";
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../json-file.js";

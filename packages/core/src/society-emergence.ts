@@ -357,7 +357,7 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
   const assignments: EmergenceRoleAssignment[] = [];
   const blockedReasons: string[] = [];
   let rolesBelowMinimumFit = 0;
-
+  const { bidsFor } = bidsByRole(allBids);
   const spreadOut = input.distinctMembers === true && input.candidates.length >= input.roles.length;
   const bestOf = (bids: readonly EmergenceBidRecord[]): EmergenceBidRecord =>
     bids.reduce((champion, challenger) => (challenger.fitScore > champion.fitScore ? challenger : champion), bids[0]!);
@@ -419,7 +419,7 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
     const membersOf = (roleName: string): number => assignments.filter((assignment) => assignment.roleName === roleName).length;
     // The unseated candidate with the highest valid bid for the role at or above the seat score (roster order breaks ties).
     const seatFor = (role: (typeof input.roles)[number]): boolean => {
-      const open = allBids.filter((bid) => bid.roleName === role.name && bid.providerOk && !seated.has(bid.candidateId) && bid.fitScore >= seatScore);
+      const open = bidsFor(role.name).filter((bid) => bid.providerOk && !seated.has(bid.candidateId) && bid.fitScore >= seatScore);
       if (open.length === 0) return false;
       const best = bestOf(open);
       seated.add(best.candidateId);
@@ -499,6 +499,21 @@ function blockedPlan(
     assignments: [],
     bids,
     providerId,
+  };
+}
+
+/** The bids of each role, sorted out once: looking through every bid for every role costs roles x roles x members steps. */
+function bidsByRole(allBids: readonly EmergenceBidRecord[]): {
+  readonly bidsFor: (roleName: string) => readonly EmergenceBidRecord[];
+} {
+  const groups = new Map<string, EmergenceBidRecord[]>();
+  for (const bid of allBids) {
+    const group = groups.get(bid.roleName);
+    if (group === undefined) groups.set(bid.roleName, [bid]);
+    else group.push(bid);
+  }
+  return {
+    bidsFor: (roleName) => groups.get(roleName) ?? [],
   };
 }
 

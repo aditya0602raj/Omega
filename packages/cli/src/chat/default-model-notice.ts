@@ -76,7 +76,8 @@ function lastDefaultModel(key: string, env: NodeJS.ProcessEnv): string | undefin
   const usedBefore = existsSync(
     path.join(connectHomeDir(env), "trajectories", "trajectories.jsonl"),
   );
-  return usedBefore ? defaultModelIn190(key) : undefined;
+  if (!usedBefore) return undefined;
+  return key === "gateway" ? "openai/gpt-5-mini" : defaultModelIn190(key);
 }
 
 /**
@@ -131,6 +132,17 @@ export function defaultModelNotice(input: {
   )
     return undefined;
   return `Your saved model ${requested} was Omega's default for ${label}; the default is now ${standard}. To switch: /model ${standard}`;
+}
+
+/** What to tell a person in an interactive chat on the Future AGI gateway whose default model is not the one of the last time. */
+export function gatewayDefaultModelNotice(
+  model: string,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const last = lastDefaultModel("gateway", env);
+  rememberDefaultModel("gateway", model, env);
+  if (last === undefined || last === model) return undefined;
+  return `Omega's default for the Future AGI gateway is now ${model}; /model changes it`;
 }
 
 /** Whether both list prices are known and `model` is not dearer than `than`: an offer must not raise a bill unsaid. */

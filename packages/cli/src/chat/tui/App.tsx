@@ -25,7 +25,7 @@ import { usePromptClock } from "./components/use-shown-ms.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
-import { createFormInputHold, FORM_QUIET_MS, FORM_TEXT_DROPPED, formOpening } from "./form-command.js";
+import { createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening, KEY_LEFT_OUT, maskSecretsWith } from "./form-command.js";
 import { joinedLines } from "./joined-lines.js";
 import { switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
 import { QuickHelp } from "./components/QuickHelp.js";
@@ -165,7 +165,7 @@ import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from 
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
 import { formatBackgroundExitNotice } from "../background-tasks.js";
 import { isFileWriterTool } from "./tool-diff-evidence.js";
-import { safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
+import { safeToolLineText, safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { signInFailureText } from "./sign-in-failure.js";
 // W3-11 — first-touch hints (fire once at the behavior fork, from capabilities never exercised) +
 // rotating welcome tips generated from the palette registry (can't rot). Pure logic + a durable
@@ -190,7 +190,7 @@ import {
 import { slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { parseMcpAddArgs } from "../mcp-add.js";
 import { formatMcpBridgeOfferToolList, mcpBridgeOfferAnswer } from "../mcp-probe.js";
-import { parseScheduleCommand, nextFireOf, scheduledLineRefusal, type ScheduledTask, type ScheduledWorkflowTarget } from "../scheduler.js";
+import { parseScheduleCommand, nextFireOf, isActiveScheduledTask, scheduledLineRefusal, type ScheduledTask, type ScheduledWorkflowTarget } from "../scheduler.js"; import { droppedSchedulesNotice } from "../scheduler-store.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../../schedule-daemon.js";
 import { detectImportSources, describeImportSource } from "../import-config.js";
 import {
@@ -274,7 +274,7 @@ import type { ChatActiveTurnQueueItem } from "../active-turn-command-queue.js";
 import type { ChatTuiController, TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, TuiStatus } from "./types.js";
 import { TranscriptPager } from "./components/TranscriptPager.js";
 import { MOUSE_ENABLE, MOUSE_DISABLE, parseMouseEvent } from "./mouse.js";
-import { terminalInputAt } from "./terminal-input-guard.js";
+import { afterQuietInput } from "./form-command.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { resolveTypedModelTarget } from "./model-query.js";
 import { focusMessages } from "./focus-view.js";
@@ -466,8 +466,8 @@ interface ConfiguratorSession {
 function safeProcessRow(process: RunningProcess): RunningProcess {
   return {
     ...process,
-    label: safeTuiText(process.label),
-    ...(process.detail !== undefined ? { detail: safeTuiText(process.detail) } : {}),
+    label: safeToolLineText(process.label),
+    ...(process.detail !== undefined ? { detail: safeToolLineText(process.detail) } : {}),
     ...(process.output !== undefined ? { output: safeTuiText(process.output) } : {})
   };
 }
@@ -2272,6 +2272,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (backgroundExitNotice.length > 0) {
       parts.push(backgroundExitNotice);
     }
+      const droppedSchedules = workspaceRoot === undefined ? undefined : droppedSchedulesNotice(workspaceRoot, env);
+      if (droppedSchedules !== undefined) { parts.push(`${droppedSchedules}\n`); }
       // W1-12 — exit epilogue: a paste-ready resume hint for the saved LIVE session (post-/resume·
       // /fork switch truth). Printed only when a real backend session was bound this process
       // (never for --demo/mock runs) AND a durable record with at least one saved turn exists —
@@ -3799,19 +3801,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
 
   /** Text typed at a card goes to the message box. Its line breaks may be Enters typed before the card was seen. */
-  const keepStrayText = (add: (text: string) => void, text: string): void => {
-    if (formHold.active()) {
-      formHold.add(() => undefined, text); // it came with the command that opened the card, so it is no message
-      return;
-    }
+  const keepStrayText = (add: (text: string) => void, text: string, at: "card" | "key form" = "card"): void => {
+    if (formHold.active()) { formHold.add(undefined, text); return; } // it goes to the box with what was typed before the card
+    const rest = formHold.withoutKey(liveInput(), liveInput().length, text, undefined, at); if (rest !== undefined) { composerDraft.edit(rest.draft); return; }
     const before = liveInput().length;
     add(text);
     const added = liveInput().length - before;
     joinedLines.add(added, added);
   };
   const captureOverlayDraft = (text: string): void => keepStrayText(composerDraft.capture, text);
-  const appendStrayText = (text: string): void => keepStrayText(composerDraft.append, text);
-  const eraseOverlayDraft = (): void => composerDraft.edit(withoutLastCharacter(composerDraft.editable()));
+  const appendStrayText = (text: string): void => keepStrayText(composerDraft.append, text); const eraseStrayText = (): void => { if (formHold.active()) formHold.add(undefined, ERASED); else composerDraft.edit(withoutLastCharacter(composerDraft.editable())); };
   const submitWizardCommand = (line: string): void => {
     if (liveSlashAnswer() !== undefined) return;
     composerDraft.stageCommand(line);
@@ -5421,7 +5420,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (cmd.kind === "list") {
-          const tasks = controller.listScheduledTasks().filter((t) => t.status === "pending" || t.status === "recurring" || t.status === "monitoring" || t.status === "waiting");
+          const tasks = controller.listScheduledTasks().filter(isActiveScheduledTask);
           dispatch({ type: "system", text: tasks.length === 0 ? "no scheduled tasks." : tasks.map((t) => `${t.id} · ${describeScheduledTask(t)}`).join("\n") });
           return;
         }
@@ -5608,12 +5607,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const slashQuestionIdRef = useRef(slashQuestion?.id);
   slashQuestionIdRef.current = slashQuestion?.id;
 
+  const [earlyText] = useState(() => createEarlyText(() => dispatch({ type: "system", text: EARLY_TEXT_KEPT })));
+  const holdsEnter = useCallback((draft: string) => trustEnterHold.holds(draft) || (earlyText.holds(draft) && "line"), []);
   const stableComposerChange = useCallback((next: string) => {
     const live = liveSlashAnswer();
     if (live?.question.id !== slashQuestionIdRef.current) return;
     if (live !== undefined) {
       setSlashAnswer({ ...live, draft: next });
     } else {
+      earlyText.edited(next, composerDraft.read());
       composerDraft.edit(next);
     }
   }, [composerDraft]);
@@ -5624,29 +5626,27 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // The message box is not the place for text now: a form, a card or a question has the keys.
   const formOpenRef = useRef((): boolean => false);
   formOpenRef.current = () => overlayActive || liveSlashAnswer() !== undefined || modelRegistrySlash.pending();
-  const [formHold] = useState(() => createFormInputHold());
+  const [formHold] = useState(() => createFormInputHold(nextLaterLine));
+  const formOpenNow = formOpenRef.current();
   useEffect(() => {
     const [next, ...rest] = laterLinesRef.current;
     if (next === undefined) {
       // The command that can open a form has run and is drawn. What came with it is not for the model.
       if (formHold.opening() === undefined) return;
-      if (formHold.opening() === "may-open" && !formOpenRef.current()) {
-        for (const again of formHold.end().again) again();
+      formHold.drawn(formOpenNow);
+      if (formHold.opening() === "may-open" && !formHold.wasOpen()) {
+        const held = formHold.end(); for (const again of held.again) again();
+        if (held.dropped) dispatch({ type: "system", text: liveInput().trim() === "" ? FORM_TEXT_DROPPED : KEY_LEFT_OUT });
         return;
       }
-      const end = (): void => {
-        if (Date.now() - terminalInputAt() < FORM_QUIET_MS) nextLaterLine();
-        else if (formHold.end().hadText) dispatch({ type: "system", text: FORM_TEXT_DROPPED });
-      };
-      let afterReads: NodeJS.Immediate | undefined;
-      // What already waits in the terminal is read before the immediate runs, however late the timer was.
-      const timer = setTimeout(() => {
-        afterReads = setImmediate(end);
-      }, FORM_QUIET_MS - Math.min(FORM_QUIET_MS, Date.now() - terminalInputAt()));
-      return () => {
-        clearTimeout(timer);
-        clearImmediate(afterReads);
-      };
+      return afterQuietInput(nextLaterLine, () => {
+        if (formHold.readsKey()) { nextLaterLine(); return; } formHold.drawn(formOpenRef.current());
+        const held = formHold.end();
+        if (held.ofKey) for (const again of held.again) again(); else if (!formOpenRef.current()) earlyText.start(held.secondEnter, held.again);
+        const lost = held.text !== "" && liveSlashAnswer() !== undefined; // the box is a question's now
+        if (held.text !== "" && !lost) { appendStrayText(held.text); earlyText.keptBefore(held.textWaits); }
+        if (lost || held.dropped || held.text !== "") dispatch({ type: "system", text: lost || (held.dropped && liveInput().trim() === "") ? FORM_TEXT_DROPPED : held.dropped ? KEY_LEFT_OUT : FORM_TEXT_KEPT });
+      });
     }
     if (pendingTurnSubmitRef.current) return;
     if (formOpenRef.current()) {
@@ -5662,10 +5662,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     for (const paste of line.pastes) addPasteRef.current(paste);
     submitRef.current(line.text, next.options);
     if (rest.length > 0 || formHold.active()) nextLaterLine();
-  }, [laterLines, pendingTurnSubmit]);
+  }, [laterLines, pendingTurnSubmit, formOpenNow]);
   const stableComposerSubmit = useCallback((text: string, options?: ComposerSubmitOptions) => {
-    const opening = options?.asMessage === true ? undefined : formOpening(joinedLines.split(text)?.command ?? text);
-    if (opening !== undefined) formHold.start(opening);
+    const command = joinedLines.split(text)?.command ?? text; const opening = options?.asMessage === true ? undefined : formOpening(command);
+    if (opening !== undefined) formHold.start(opening, command); else formHold.forget();
     if (options?.later !== true && laterLinesRef.current.length === 0) {
       submitRef.current(text, options);
       if (opening !== undefined) nextLaterLine();
@@ -5836,7 +5836,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           <Box flexDirection="column" marginTop={1} marginBottom={1}>
             <Box borderStyle="round" borderColor={theme.highlight} paddingX={1} flexDirection="column" backgroundColor={theme.panel}>
               {env?.OMEGA_SOCIETY_TREE === "nested"
-                ? <SocietyTreePanel theme={theme} tree={state.societyTree} />
+                ? <SocietyTreePanel theme={theme} tree={state.societyTree} maxRows={streamingBodyLineBudget} />
                 : <SocietyActivityPanel theme={theme} tree={state.societyTree} frames={spinnerFrames} motion={motionLevel} maxRows={streamingBodyLineBudget} />}
             </Box>
           </Box>
@@ -5932,7 +5932,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // used to be destroyed by it (and its letters used to make the security decision). Stray
           // typing now accumulates into the draft, which is waiting once the approval clears.
           onStrayInput={captureOverlayDraft}
-          onStrayErase={eraseOverlayDraft}
+          onStrayErase={eraseStrayText}
         />
       ) : termsCard !== undefined ? (
         // X03 — asked here, over the wizard and every menu, before anything says a browser is opening.
@@ -5971,8 +5971,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn, keysWereTaken })}
           // The card replaces the composer, so text typed at it goes to the draft (shown under the card) and Backspace
           // edits that draft. `onKeyState` keeps the footer row below to the keys that work now.
-          onStrayInput={appendStrayText} onKeyState={setTrustKeyState} draftKept={composerDraft.hasNonWhitespace}
-          onStrayErase={eraseOverlayDraft}
+          onStrayInput={(text) => keepStrayText(composerDraft.append, text, state.onboarding ? "key form" : "card")} onKeyState={setTrustKeyState} draftKept={composerDraft.hasNonWhitespace}
+          onStrayErase={eraseStrayText}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
         <OnboardingWizard
@@ -5986,8 +5986,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onStepChange={() => setOnboardingNotice(undefined)}
           {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : fromTerminal ? { openedItself: true } : {})}
           onStateChange={(next) => { wizardStateRef.current = next; }}
-          onStrayInput={captureOverlayDraft}
-          onStrayErase={eraseOverlayDraft}
+          onStrayInput={(text) => keepStrayText(composerDraft.capture, text, "key form")}
+          onStrayErase={eraseStrayText}
           onCommand={submitWizardCommand}
           onPickModel={(vendor) => {
             // TUI-B06 (FR-03): a provider with no key opens the key field for it; saving the key completes
@@ -6429,7 +6429,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setAuthOverlayOpen(false);
             setApiKeyPick(undefined);
           }}
-          onStrayInput={appendStrayText}
+          onStrayInput={(text) => keepStrayText(composerDraft.append, text, "key form")}
+          onStrayErase={eraseStrayText}
           onKeyText={(text) => { keyFieldTextRef.current += text; }}
           onChoose={(method: AuthMethod) => {
             keyFieldUnaskedRef.current = loginMenuUnaskedRef.current;
@@ -6952,7 +6953,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           inputHold={formHold}
           value={slashAnswer?.draft ?? ""}
           onChange={stableComposerChange}
-          onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={trustEnterHold.holds}
+          onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={slashQuestion === undefined ? holdsEnter : trustEnterHold.holds}
           onHistorySearchActive={stableHistorySearchActive}
           onEscapeConsumed={stableEscapeConsumed}
           onSuspend={suspendToShell}
@@ -7051,8 +7052,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
 // NT03: render a value-free command outcome plus the registry-owned refusal, never its cause.
 // Kept below the component so the unrelated model-picker hunk keeps its citation lines.
-import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, sanitizeUserMessageText } from "@omega/core"; import { memoryFileProblem } from "../../memory-file-problem.js";
+import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, redactSecretsInText, sanitizeUserMessageText } from "@omega/core"; import { memoryFileProblem } from "../../memory-file-problem.js";
 import { assertHeldSecretAdmission } from "../../connect/known-secret-values.js";
+
+maskSecretsWith(redactSecretsInText);
 
 function mcpCommandFailureText(error: unknown, code: string, action: string): string {
   if (isMcpCredentialAdmissionError(error)) {

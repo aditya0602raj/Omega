@@ -966,14 +966,14 @@ function withoutCredentials(entry: McpServerEntry): McpServerEntry {
     ...(typeof command === "string" ? { command: secrets.command(command) } : {}),
     ...(Array.isArray(args) ? { args: secrets.args(args.map(String)) } : {}),
     ...(typeof url === "string" ? { url: secrets.url(url) } : {})
-  });
+  }), shownUrl = ownField(shown, "url");
   return {
     ...entry,
     ...(shown.command !== undefined ? { command: masked(shown.command) } : {}),
     ...(Array.isArray(args)
       ? { args: args.map((arg, index) => unlessMasked(arg, masked(shown.args![index]!))) }
       : {}),
-    ...(ownField(shown, "url") !== undefined ? { url: masked(ownField(shown, "url")!) } : {})
+    ...(shownUrl !== undefined ? { url: masked(shownUrl) } : {})
   };
 }
 
