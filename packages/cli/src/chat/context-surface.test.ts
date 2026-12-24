@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LocalSandbox } from "@omega/core";
+import { InMemoryMemoryStore, LocalSandbox } from "@omega/core";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { LOAD_PROMPT_MAX_LINES, type ChatPinnedContext } from "./context-files.js";
@@ -33,6 +33,8 @@ function contextSurface(root: string, options: {
   readonly copyText?: boolean;
   readonly snapshot?: ChatContextSnapshot;
   readonly workflow?: ChatWorkflowTurnReceipt;
+  readonly home?: string;
+  readonly memory?: InMemoryMemoryStore;
 } = {}) {
   const out = capture();
   const copied: string[] = [];
@@ -45,12 +47,14 @@ function contextSurface(root: string, options: {
         copied.push(text);
       };
   const io = copyText === undefined
-    ? { stdout: out.stdout }
-    : { stdout: out.stdout, copyText };
+    ? { stdout: out.stdout, ...(options.home !== undefined ? { env: { HOME: options.home } } : {}) }
+    : { stdout: out.stdout, copyText, ...(options.home !== undefined ? { env: { HOME: options.home } } : {}) };
   const commands = createContextSlashCommands<TestContext>({
     io,
     json: options.json ?? false,
     sandbox,
+    ...(options.home !== undefined ? { workspaceRoot: root, projectId: fixtureContextSnapshot(root).projectId } : {}),
+    ...(options.memory !== undefined ? { memory: options.memory } : {}),
     pinnedContexts,
     persistPinnedContexts: async () => { persisted += 1; },
     getSnapshot: () => options.snapshot ?? fixtureContextSnapshot(root),
@@ -877,6 +881,48 @@ describe("context chat surface", () => {
       expect(imported.out.text()).toBe("");
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("lists and imports Claude/Codex auto-memory through the governed memory store", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-auto-memory-"));
+    const home = mkdtempSync(path.join(tmpdir(), "omega-auto-memory-home-"));
+    try {
+      const encoded = root.replaceAll(path.sep, "-");
+      const claudeMemory = path.join(home, ".claude", "projects", encoded, "memory");
+      mkdirSync(claudeMemory, { recursive: true });
+      writeFileSync(path.join(claudeMemory, "MEMORY.md"), [
+        "- Prefer the smallest safe patch.",
+        "- Run the targeted check before handoff.",
+        ""
+      ].join("\\n"));
+      const codexMemory = path.join(home, ".codex", "memories");
+      mkdirSync(codexMemory, { recursive: true });
+      writeFileSync(path.join(codexMemory, "MEMORY.md"), "- Keep local memory private.\\n");
+      const memory = new InMemoryMemoryStore();
+      const status = contextSurface(root, { home, memory });
+      await expect(status.registry.dispatch("/import status --json", status.ctx)).resolves.toBe(true);
+      const statusReceipt = parseJsonLine(status.out.text()) as {
+        importStatus: { autoMemory: { claude: { fileCount: number; files: Array<{ path: string }> }; codex: { fileCount: number } } }
+      };
+      expect(statusReceipt.importStatus.autoMemory.claude.fileCount).toBe(1);
+      expect(statusReceipt.importStatus.autoMemory.claude.files[0]?.path).toContain("MEMORY.md");
+      expect(statusReceipt.importStatus.autoMemory.codex.fileCount).toBe(1);
+
+      const imported = contextSurface(root, { home, memory });
+      await expect(imported.registry.dispatch("/import claude memory --json", imported.ctx)).resolves.toBe(true);
+      const result = parseJsonLine(imported.out.text()) as {
+        importMemory: { imported: number; readBack: number; skipped: unknown[]; safety: { writeGate: boolean } }
+      };
+      expect(result.importMemory).toMatchObject({ imported: 2, readBack: 2, skipped: [], safety: { writeGate: true } });
+      const records = await memory.list();
+      expect(records).toHaveLength(2);
+      expect(records.every((record) => record.tags.includes("pending-review"))).toBe(true);
+      expect(records.every((record) => (record.metadata?.import as { status?: string } | undefined)?.status === "pending")).toBe(true);
+      expect(records.every((record) => typeof (record.metadata?.import as { sourceFile?: unknown } | undefined)?.sourceFile === "string")).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
     }
   });
 
