@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path"; import { ShellResolutionError, resolveShell } from "@omega/core";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/vendor-metadata.js";
-import { connectStorePath } from "../connect/store.js";
+import { noteSavedProfileHome, savedKeyStore } from "../chat/key-stores.js";
 import { resolveGatewayAuthPath } from "../gateway-auth-store.js";
 import { providerStorePath } from "../providers/provider-store.js";
 import { updateCheckCachePath } from "../update/start-notice.js";
@@ -98,9 +98,9 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   // W2-16 moved the update-notice cache to the per-user `~/.omega/update-check.json` (start-notice
   // owns the path); measuring the old workspace copy would always report "none yet".
   const updateCacheFile = readJsonFile(updateCheckCachePath(env));
-  const connectPath = connectStorePath(env);
+  const connectPath = savedKeyStore(env).file;
   const connectStore = readJsonFile(connectPath);
-  const providerPath = providerStorePath(env);
+  const providerPath = env["OMEGA_PROVIDERS_FILE"]?.trim() ? providerStorePath(env) : path.join(path.dirname(connectPath), "providers.json");
   const providerStore = readJsonFile(providerPath);
   const authPath = resolveGatewayAuthPath(env);
   const authStore = readJsonFile(authPath);
@@ -224,6 +224,7 @@ export async function runDoctorCommand(
   const online = hasFlag(args, "--online");
   const json = hasFlag(args, "--json");
 
+  noteSavedProfileHome(env, io.stderr ?? process.stderr);
   let { results, chatConfigPath } = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env));
   const fixable = results.filter((r): r is DoctorCheckResult & { fix: NonNullable<DoctorCheckResult["fix"]> } => r.fix !== undefined);
 
@@ -412,7 +413,7 @@ export async function runDoctorCli(
   return args[0] === "sandbox" ? runDoctorSandboxCommand(args.slice(1), io) : runDoctorMachineOrServer(args, io);
 }
 
-import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
+import type { ConnectVendor } from "../connect/store.js";
 import { verifyVendorApiKey } from "../providers/live-key-check.js";
 
 /** Verify configured/env API keys online for `omega doctor --online` without leaking secrets. */
@@ -426,7 +427,7 @@ async function applyDoctorOnlineCredentialChecks(
   const current = results[idx]!;
   if (current.status === "fail" || current.measured === "none connected") return results;
 
-  const store = new OmegaConnectStore({ env });
+  const store = savedKeyStore(env);
   const loaded = await store.load().catch(() => undefined);
   const candidates: Array<{ readonly vendor: ConnectVendor; readonly key: string }> = [];
   const seen = new Set<string>();

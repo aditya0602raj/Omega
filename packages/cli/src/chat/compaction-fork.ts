@@ -448,7 +448,7 @@ export async function compactionCacheFork(
   const text = partsText(response.content).trim();
   const toolCalls = response.toolCalls?.length ?? 0;
   const usable =
-    !response.truncation &&
+    !cutShort(response) &&
     !response.decline &&
     !response.handoff &&
     text.length >= (toolCalls > 0 ? COMPACT_FORK_MIN_TEXT_BESIDE_TOOL_CALLS : 1);
@@ -462,4 +462,36 @@ export async function compactionCacheFork(
     response: { ...textOnly, content: text, ...(usage !== undefined ? { usage } : {}) },
     renderedMessages: plan.renderedMessages,
   };
+}
+
+/** Stop reasons that mean the reply was cut at the output limit or at the context window, on every route. */
+const CUT_SHORT_REASONS: ReadonlySet<string> = new Set([
+  "max_tokens",
+  "length",
+  "max_output_tokens",
+  "model_context_window_exceeded",
+]);
+
+/**
+ * True when the provider cut the reply short, so its text is only the start of a summary. A streamed reply
+ * reports that in `raw` alone.
+ */
+function cutShort(response: ModelResponse): boolean {
+  if (response.truncation !== undefined) return true;
+  const field = (value: unknown, key: string): unknown =>
+    typeof value === "object" && value !== null && Object.hasOwn(value, key)
+      ? (value as Record<string, unknown>)[key]
+      : undefined;
+  const items = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+  const { raw } = response;
+  const choices = [...items(field(raw, "choices")), ...items(field(raw, "candidates"))];
+  return [
+    ...items(field(raw, "finishReasons")),
+    field(field(raw, "incomplete_details"), "reason"),
+    ...[raw, ...choices].flatMap((value) =>
+      ["stopReason", "stop_reason", "finishReason", "finish_reason", "done_reason"].map((key) =>
+        field(value, key),
+      ),
+    ),
+  ].some((reason) => typeof reason === "string" && CUT_SHORT_REASONS.has(reason.toLowerCase()));
 }

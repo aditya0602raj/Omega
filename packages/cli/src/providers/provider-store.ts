@@ -89,9 +89,9 @@ export class OmegaProviderStore {
   readonly file: string;
   private readonly lockFile: string;
   private readonly env: NodeJS.ProcessEnv;
-  private readonly connectStore: OmegaConnectStore;
+  private readonly connectStore: Pick<OmegaConnectStore, "load" | "markQuotaExhausted">;
 
-  constructor(options: { env?: NodeJS.ProcessEnv; dir?: string; connectStore?: OmegaConnectStore } = {}) {
+  constructor(options: { env?: NodeJS.ProcessEnv; dir?: string; connectStore?: Pick<OmegaConnectStore, "load" | "markQuotaExhausted"> } = {}) {
     this.env = options.env ?? process.env;
     if (options.dir !== undefined) {
       this.dir = options.dir;

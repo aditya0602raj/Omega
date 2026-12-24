@@ -27,7 +27,8 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   tools: "Message failed: this model can't use tools, and Omega works with them.",
   toolsOff: "Message failed: the model server has tool calls turned off.",
   modelPrivacy: "Message failed: the privacy settings of your OpenRouter account block this model.",
-  modelRequest: "Message failed: this model cannot take the request."
+  modelRequest: "Message failed: this model cannot take the request.",
+  format: "Message failed: Claude's reply did not match the required format, so nothing in it was used."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -182,6 +183,11 @@ export function isSafetyRefusalError(message: string): boolean {
     m.includes("blocked by safety") ||
     /\brefusal\s*\(/i.test(message)
   );
+}
+
+/** True when Claude's reply missed the format it was asked for, and the one resend (when allowed) did too. */
+export function isReplyFormatError(message: string): boolean {
+  return message.includes("schema_enforcement_failed");
 }
 
 /** True when a streaming model response stalled before completing (M10K-005). */
@@ -662,6 +668,8 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
       `Fix: ${managedAdvice}`
     ], undefined, status);
   }
+  if (isReplyFormatError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.format, message.includes("check what it did")
+    ? "Fix: a tool that runs at the provider already ran; check what it did, then send the message again." : "Fix: send the message again."], undefined, status);
   if (isRevokedOAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,
@@ -778,7 +786,7 @@ import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-win
  * nothing about the account. A quoted JSON string goes alone; anything else is cut to the end of the text.
  */
 export function withoutQuotedText(reply: string): string {
-  return regExpReplace(reply, /\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
+  return regExpReplace(reply, /(?<!\\)\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
 }
 
 /** Why a request with tools was refused: the `model` has none (Ollama's words), or its `server` was started without them (vLLM, llama.cpp). */

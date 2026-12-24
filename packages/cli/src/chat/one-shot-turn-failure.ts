@@ -48,16 +48,32 @@ export interface OneShotTurnFailure {
 
 const NOT_FOUND = /(^|[^0-9])404([^0-9]|$)|not[_ ]found|unknown model|no such model|does not exist|invalid model|decommissioned|reached its end of life/iu;
 
+/** The longest error text read with one pattern; a longer one is cut at its brackets. */
+const PATTERN_CHARS = 16_384;
+
+/** The status, the JSON body and the note after it in `Model provider x failed: 401 {"error":{...}} Note`. */
+function statusAndJson(flat: string): { readonly status: string; readonly json: string; readonly note: string } | undefined {
+  if (flat.length <= PATTERN_CHARS) {
+    const body = /(?:^|\s)(\d{3})\s*(\{.*\}|\[.*\])(\s+[A-Z].*)?\s*$/u.exec(flat);
+    return body === null ? undefined : { status: body[1]!, json: body[2]!, note: (body[3] ?? "").trim() };
+  }
+  const last = Math.max(flat.lastIndexOf("}"), flat.lastIndexOf("]"));
+  const start = (flat[last] === "}" ? /(?:^|\s)(\d{3})\s*(?=\{)/u : /(?:^|\s)(\d{3})\s*(?=\[)/u).exec(flat);
+  const note = flat.slice(last + 1);
+  if (start === null || !/^(?:\s+[A-Z]|\s*$)/u.test(note)) return undefined;
+  return { status: start[1]!, json: flat.slice(start.index + start[0].length, last + 1), note: note.trim() };
+}
+
 /** The provider's own words: `401 Incorrect API key provided: ...` from `Model provider x failed: 401 {"error":{...}}`. */
 export function oneShotFailureDetail(message: string): string {
   const flat = oneLine(message);
-  const body = /(?:^|\s)(\d{3})\s*(\{.*\}|\[.*\])(\s+[A-Z].*)?\s*$/u.exec(flat);
-  if (body !== null) {
+  const body = statusAndJson(flat);
+  if (body !== undefined) {
     try {
-      const parsed = JSON.parse(body[2]!) as { error?: { message?: unknown } | string; message?: unknown };
+      const parsed = JSON.parse(body.json) as { error?: { message?: unknown } | string; message?: unknown };
       const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message ?? vendorReplyMessage(parsed);
       if (typeof text === "string" && text.trim().length > 0) {
-        return truncateText(safeTuiDetailText(`${body[1]} ${oneLine(text)}${body[3] === undefined ? "" : ` (${body[3].trim()})`}`, Number.MAX_SAFE_INTEGER), 300);
+        return truncateText(safeTuiDetailText(`${body.status} ${oneLine(text)}${body.note === "" ? "" : ` (${body.note})`}`, Number.MAX_SAFE_INTEGER), 300);
       }
     } catch {
       // Not JSON after all: the whole line below.

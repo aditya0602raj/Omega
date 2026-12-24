@@ -6,6 +6,7 @@ import {
   withChatConfigFileLock,
   writeChatConfigFileAtomicallyWhileLocked,
 } from "./config.js";
+import { chatProviderBackendId } from "./provider-catalog.js";
 
 export interface OnboardingProviderChoicePersistence {
   readonly backend: string;
@@ -34,6 +35,8 @@ interface PersistOnboardingProviderChoiceInput {
   readonly workspaceRoot: string;
   readonly backend: string;
   readonly model: string;
+  /** Somebody named `model` for this chat: it is used and not saved, and what the settings name for `backend` stays. */
+  readonly modelNamed?: boolean;
   readonly now?: () => Date;
   /**
    * Whether the chosen provider actually has a usable credential (env key or stored login).
@@ -64,8 +67,10 @@ export function persistOnboardingProviderChoice(
     const raw = readChatConfigFileForWrite(file);
     const target = chatSectionOf(raw);
     const currentSetup = setupSectionOf(target);
+    const otherProvider = typeof target.backend === "string" && chatProviderBackendId(target.backend) !== chatProviderBackendId(backend);
     target.backend = backend;
-    setModelUnlessDefault(target, backend, input.model);
+    if (input.modelNamed !== true) setModelUnlessDefault(target, backend, input.model);
+    else if (otherProvider) delete target.model;
     if (configured) {
       const completedAt = typeof currentSetup.completedAt === "string" && currentSetup.completedAt.length > 0
         ? currentSetup.completedAt

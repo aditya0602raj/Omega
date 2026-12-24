@@ -23,6 +23,7 @@ import { SPINNER_STYLE_NAMES, TUI_THEME_NAMES } from "./theme.js";
 import { TUI_THEME_OPERATOR_GLOSSES } from "./theme-operator-copy.js";
 import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
+import { isOwnSlashCommand } from "./slash-newer-commands.js";
 import { fuzzyMatch, prefixPositions } from "./slash-fuzzy.js";
 
 export interface SlashArgChoice {
@@ -280,6 +281,7 @@ export function slashArgSourcesWithOverrides(
 /** All choices for a command (empty when the command has no picker). */
 export function slashArgChoices(command: string, sources?: SlashArgSources): readonly SlashArgChoice[] {
   const key = command.toLowerCase();
+  if (isOwnSlashCommand(key)) return []; // the values are the built-in's
   return sources?.(key) ?? SLASH_ARG_CHOICES[key] ?? [];
 }
 

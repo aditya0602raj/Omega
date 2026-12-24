@@ -35,8 +35,9 @@ const HELD: Readonly<Record<MemoryFileHeldUntil, string>> = {
 /** A read or a write of a memory file that waits for the trust decision of its folder. */
 export class MemoryFileHeldError extends Error {
   readonly code = "MEMORY_FILE_HELD";
-  constructor(until: MemoryFileHeldUntil) {
-    super(HELD[until]);
+  /** `words`: a command's own, for a person at a shell and not for a chat. */
+  constructor(until: MemoryFileHeldUntil, words = HELD[until]) {
+    super(words);
     this.name = "MemoryFileHeldError";
   }
 }

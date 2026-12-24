@@ -29,7 +29,7 @@ import type { ChatTuiController, TuiEventHandlers } from "./tui/types.js";
 const PART = "Part of an answer";
 const WHOLE = "All of it.";
 const MORE = " and more of it";
-type Point = "headers" | "start" | "text" | "more text";
+type Point = "headers" | "start" | "thinking" | "text" | "more text";
 /**
  * One reply: a status; a connection reset before any; the whole answer; or a stream that ends cleanly (`end`), by a dropped connection (`drop`) or by
  * going silent (`stall`) after the named point.
@@ -50,7 +50,10 @@ type Refusal = {
   readonly code?: string;
   readonly wait?: string;
 };
-type Frames = Record<"start" | "stop", readonly Uint8Array[]> & { text(text: string): Uint8Array };
+type Frames = Record<"start" | "stop", readonly Uint8Array[]> & {
+  readonly thinking?: readonly Uint8Array[];
+  text(text: string): Uint8Array;
+};
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 const aws = (type: string, payload: object): Uint8Array =>
@@ -98,6 +101,7 @@ const VENDORS: Record<"bedrock" | "openrouter" | "anthropic", Vendor> = {
     contentType: "text/event-stream",
     frames: {
       start: [chunk({ role: "assistant", content: "" })],
+      thinking: [chunk({ role: "assistant", content: "", reasoning: "Let me see." })],
       text: (content) => chunk({ content }),
       stop: [chunk({}, "stop"), utf8("data: [DONE]\n\n")],
     },
@@ -121,6 +125,29 @@ const VENDORS: Record<"bedrock" | "openrouter" | "anthropic", Vendor> = {
           },
         }),
         sse({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
+      ],
+      thinking: [
+        sse({
+          type: "message_start",
+          message: {
+            id: "m",
+            type: "message",
+            role: "assistant",
+            model: "claude",
+            content: [],
+            usage: { input_tokens: 5, output_tokens: 1 },
+          },
+        }),
+        sse({
+          type: "content_block_start",
+          index: 0,
+          content_block: { type: "thinking", thinking: "", signature: "" },
+        }),
+        sse({
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "thinking_delta", thinking: "Let me see." },
+        }),
       ],
       text: (text) =>
         sse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }),
@@ -153,7 +180,7 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
     const cause = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
     throw new TypeError("fetch failed", { cause });
   }
-  const { start, text, stop } = vendor.frames;
+  const { start, thinking, text, stop } = vendor.frames;
   const pending =
     reply === "whole"
       ? [...start, text(WHOLE), ...stop]
@@ -161,7 +188,9 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
         ? []
         : reply.endsWith("start")
           ? [...start]
-          : [...start, text(PART), ...(reply.endsWith("more text") ? [text(MORE)] : [])];
+          : reply.endsWith("thinking")
+            ? [...thinking!]
+            : [...start, text(PART), ...(reply.endsWith("more text") ? [text(MORE)] : [])];
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       const next = pending.shift();
@@ -231,8 +260,17 @@ function world(name: VendorName, replies: readonly Reply[]) {
     return respond(vendor, replies[Math.min(sent, replies.length) - 1]!, init.signal);
   }) as typeof fetch;
   vi.stubGlobal("fetch", fetchStub);
-  /** Line mode: a one-shot run, or a session that reads `typed`. */
-  const line = async (args: readonly string[], typed?: readonly string[], isTty = false) => {
+  /**
+   * Line mode: a one-shot run, or a session that reads `typed`. `isTty` is about its output. Only a `lean` chat prints
+   * an answer as it comes; the others print it once it is whole.
+   */
+  const line = async (
+    args: readonly string[],
+    typed?: readonly string[],
+    isTty = false,
+    stdinIsTty?: boolean,
+    lean = true,
+  ) => {
     let out = "";
     let err = "";
     async function* stdin() {
@@ -245,13 +283,14 @@ function world(name: VendorName, replies: readonly Reply[]) {
         ...args,
         "--no-tui",
         "--no-onboarding",
-        "--lean",
+        ...(lean ? ["--lean"] : []),
       ],
       {
-        stdout: { write: (text: string) => ((out += text), true) },
+        stdout: { isTTY: isTty, write: (text: string) => ((out += text), true) },
         stderr: { write: (text: string) => ((err += text), true) },
         ...(typed !== undefined ? { stdin: stdin() } : {}),
         isTty,
+        ...(stdinIsTty !== undefined ? { stdinIsTty } : {}),
         workspace,
         fetch: fetchStub,
         sleep: async (ms) => void waits.push(ms),
@@ -367,6 +406,120 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
         });
       }
 
+  for (const vendor of VENDOR_NAMES.filter((name) => name !== "bedrock"))
+    for (const [surface, ask] of Object.entries(LINE_SURFACES)) {
+      const cut = "drop after thinking";
+      it(`${vendor}, ${surface}: ${cut}, before any text, is sent again up to --max-retries times`, async () => {
+        for (const retries of [0, 1, 2, 3]) {
+          const chat = world(vendor, [cut]);
+          const { code } = await ask(chat, ["--max-retries", String(retries)]);
+          expect(chat.sent(), `--max-retries ${retries}`).toBe(retries + 1);
+          expect(code).toBe(1);
+        }
+        for (const replies of [
+          [cut, "whole"],
+          [cut, cut, "whole"],
+          [cut, cut, cut, "whole"],
+          [cut, 503, cut, "whole"],
+          [503, cut, 429, "whole"],
+          [cut, "drop after text", cut, "whole"],
+        ] as const) {
+          const chat = world(vendor, replies);
+          const { code, out } = await ask(chat, []);
+          expect(chat.sent(), replies.join(", then ")).toBe(replies.length);
+          expect(code).toBe(0);
+          expect(out).toContain(WHOLE);
+        }
+      });
+    }
+
+  for (const vendor of VENDOR_NAMES.filter((name) => name !== "bedrock"))
+    it(`${vendor}, a line chat at a terminal: an answer cut before any text is sent again up to --max-retries times`, async () => {
+      const cut = "drop after thinking";
+      const typed = ["one\n"];
+      for (const retries of [0, 1, 2, 3]) {
+        const chat = world(vendor, [cut]);
+        await chat.line(["--max-retries", String(retries)], typed, true, true);
+        expect(chat.sent(), `--max-retries ${retries}`).toBe(retries + 1);
+      }
+      for (const replies of [
+        [cut, cut, cut, "whole"],
+        [cut, 503, cut, "whole"],
+      ] as const) {
+        const chat = world(vendor, replies);
+        const { out } = await chat.line([], typed, true, true);
+        expect(chat.sent(), replies.join(", then ")).toBe(4);
+        expect(out).toContain(WHOLE);
+      }
+      // Text that was printed cannot be taken back.
+      const chat = world(vendor, [cut, "drop after text", "whole"]);
+      await chat.line([], typed, true, true);
+      expect(chat.sent()).toBe(2);
+    });
+
+  it("a request that went silent does not use up one of the default tries, only one of a number", async () => {
+    const replies = ["stall after headers", 503, 503, 503, "whole"] as const;
+    for (const isTty of [false, true]) {
+      const chat = world("openrouter", replies);
+      const { out } = await chat.line([], ["one\n"], isTty, isTty);
+      expect(chat.sent()).toBe(5);
+      expect(out).toContain(WHOLE);
+      const counted = world("openrouter", replies);
+      await counted.line(["--max-retries", "3"], ["one\n"], isTty, isTty);
+      expect(counted.sent()).toBe(4);
+    }
+  });
+
+  // Anthropic runs its own web search in these chats, and the retry wrapper sends no such request again.
+  for (const vendor of ["anthropic", "openrouter"] as const)
+    for (const isTty of [false, true])
+      it(`${vendor}, ${isTty ? "a line chat at a terminal" : "piped input"}: a request that brought nothing is sent again`, async () => {
+        const silent = "stall after headers";
+        const ask = async (replies: readonly Reply[], args: readonly string[] = []) => {
+          const chat = world(vendor, replies);
+          const { out } = await chat.line(args, ["one\n"], isTty, isTty);
+          return [chat.sent(), out.includes(WHOLE)];
+        };
+        expect(await ask([silent, "whole"])).toEqual([2, true]);
+        expect(await ask([silent, 503, 503, 503, "whole"])).toEqual([5, true]);
+        expect(await ask([503, silent, 503, silent, "whole"])).toEqual([5, true]);
+        expect(await ask(["drop after thinking", silent, "whole"])).toEqual([3, true]);
+        // Two in a row end the message, as in 1.9.0.
+        expect(await ask([silent, silent, "whole"])).toEqual([2, false]);
+        for (const retries of [0, 1, 2, 3])
+          for (const replies of [[silent], [silent, 503], [503, silent, 503, silent]] as const) {
+            const [sent] = await ask(replies, ["--max-retries", String(retries)]);
+            expect(sent, `${retries}: ${replies.join(", ")}`).toBeLessThanOrEqual(retries + 1);
+          }
+        expect(await ask([silent, "whole"], ["--max-retries", "0"])).toEqual([1, false]);
+        expect(await ask([silent, "whole"], ["--max-retries", "1"])).toEqual([2, true]);
+      });
+
+  it("openrouter, full screen: an answer cut while thinking, then a request that brought nothing: both are asked again", async () => {
+    const replies = ["drop after thinking", "stall after headers", "whole"] as const;
+    const chat = world("openrouter", replies);
+    expect((await chat.fullScreen([])).out).toContain(WHOLE);
+    expect(chat.sent()).toBe(3);
+    for (const retries of [0, 1]) {
+      const counted = world("openrouter", replies);
+      await counted.fullScreen(["--max-retries", String(retries)]);
+      expect(counted.sent(), `--max-retries ${retries}`).toBeLessThanOrEqual(retries + 1);
+    }
+  });
+
+  it("a rate limit after a cut answer is waited out as long as the vendor asks, up to a minute", async () => {
+    const limited = (wait: string) => ({ status: 429, message: "slow down", wait });
+    for (const vendor of ["anthropic", "openrouter"] as const) {
+      const chat = world(vendor, ["drop after thinking", limited("4"), "whole"]);
+      expect((await chat.line([])).code).toBe(0);
+      expect(chat.sent()).toBe(3);
+      expect(chat.waits.at(-1)).toBeGreaterThanOrEqual(4_000);
+      const tooLong = world(vendor, ["drop after thinking", limited("3600"), "whole"]);
+      expect((await tooLong.line([])).code).toBe(1);
+      expect(tooLong.sent()).toBe(2);
+    }
+  });
+
   it("piped input: each question is asked again on its own", async () => {
     const cut = "drop after text";
     const chat = world("openrouter", [cut, "whole", cut, "whole"]);
@@ -420,8 +573,43 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
     const chat = world("openrouter", ["drop after text", "whole"]);
     const { out } = await chat.line([], ["one\n"], true);
     expect(chat.sent()).toBe(1);
+    expect(out).toContain(PART);
     expect(out).toContain("The connection dropped before the answer was complete.");
   });
+
+  for (const vendor of ["openrouter", "anthropic"] as const)
+    it(`${vendor}, a line chat at a terminal: a cut answer of which nothing was printed is asked for again`, async () => {
+      const cut = "drop after more text";
+      const ask = async (args: readonly string[], replies: readonly Reply[], sent: number) => {
+        const chat = world(vendor, replies);
+        const { out } = await chat.line(args, ["one\n"], true, true, false);
+        const what = [...args, ...replies].join(" ");
+        expect(chat.sent(), what).toBe(sent);
+        expect(times(out, WHOLE), what).toBe(replies[sent - 1] === "whole" ? 1 : 0);
+        expect(out, what).not.toContain(PART);
+      };
+      await ask([], [cut, "whole"], 2);
+      await ask([], [cut, 503, cut, "whole"], 4);
+      await ask([], [cut], 4);
+      await ask(["--max-retries", "0"], [cut, "whole"], 1);
+      await ask(["--max-retries", "1"], [cut, "whole"], 2);
+      await ask(["--max-retries", "1"], [cut, cut, "whole"], 2);
+    });
+
+  for (const [ends, stdoutIsTty, stdinIsTty, sent] of [
+    ["typed at a terminal, its output in a pipe or a file", false, true, 2],
+    ["piped input, shown at a terminal", true, false, 2],
+    ["typed and shown at a terminal", true, true, 1],
+  ] as const)
+    it(`a line chat ${ends}: a cut answer is ${sent === 2 ? "asked for again" : "kept as it is"}`, async () => {
+      for (const vendor of ["openrouter", "anthropic"] as const) {
+        const chat = world(vendor, ["drop after text", "whole"]);
+        const typed = ["one\n"];
+        const { out } = await chat.line(["--max-retries", "1"], typed, stdoutIsTty, stdinIsTty);
+        expect(chat.sent(), vendor).toBe(sent);
+        expect(out.includes(WHOLE), vendor).toBe(sent === 2);
+      }
+    });
 
   it("the --json record holds only the whole answer, and --events withdraws the part", async () => {
     const replies = ["drop after more text", "whole"] as const;

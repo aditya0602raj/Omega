@@ -1662,7 +1662,7 @@ export function createChatLifecycleHooksMiddleware(
     editsArguments: (_call, context) => {
       if (excluded?.has(context.agent.id) === true) return false;
       const { trusted, hooksByEvent } = loadWorkspaceLifecycleHooks(options);
-      return trusted && (["PreToolUse", "PostToolUse"] as const).some((event) =>
+      return trusted && (["PreToolUse", "PostToolUse", "PostToolUseFailure"] as const).some((event) =>
         hooksByEvent?.get(event)?.some((hook) => hook.enabled) === true);
     },
     async beforeTool(call, context) {

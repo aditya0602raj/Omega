@@ -213,10 +213,14 @@ describe("the guard reads each path once for a command", () => {
     ).refusal;
 
   const into = deep.map((name) => `cd ${name}`).join(" && ");
+  const back = deep.map(() => "..").join("/");
   const rounds = Array.from({ length: 20 }, () => "cd src && npm test && cd ..").join(" && ");
   const files = `cd src && rm -f ${Array.from({ length: 400 }, (_, k) => `old/file${k}.ts`).join(" ")}`;
   const behindSeparators = `cd src && tool ${Array.from({ length: 400 }, (_, k) => `x@old/file${k}.ts:1,'old/part${k}'`).join(" ")}`;
   const inline = `cd d0 && cd d1 && cd d2 && python3 -c "${"ratio = 1/2 # see a/b/c\n".repeat(330)}"`; // 8 KB
+  // Local: twelve changes are followed to the end, so the answer is about the file the line names.
+  const kept = /protected path: keys/u;
+  // In a container every directory counts, so twelve changes are still more than are checked.
   const unchecked =
     /unknown, because the line names more paths or directories than can be checked/u;
 
@@ -226,12 +230,26 @@ describe("the guard reads each path once for a command", () => {
       "twelve directory changes, then a file",
       `${into} && cat value.txt`,
       3_000,
-      unchecked,
+      undefined,
+    ],
+    [
+      "local",
+      "twelve directory changes and back",
+      `${into} && cat ${back}/keys/value.txt`,
+      3_000,
+      kept,
     ],
     [
       "docker",
       "twelve directory changes, then a file",
       `${into} && cat value.txt`,
+      3_000,
+      unchecked,
+    ],
+    [
+      "docker",
+      "twelve directory changes and back",
+      `${into} && cat ${back}/keys/value.txt`,
       3_000,
       unchecked,
     ],
@@ -307,12 +325,9 @@ describe("the guard reads each path once for a command", () => {
   );
 
   it("a git write after twelve directory changes", async () => {
-    const refused = await inspect(
-      "local",
-      `${into}; git -C ${deep.map(() => "..").join("/")} commit -m x`,
-      [".git"],
-    );
-    expect(refused).toMatch(/protected path/u);
+    const refused = await inspect("local", `${into}; git -C ${back} commit -m x`, [".git"]);
+    // Twelve changes are followed to the end, so the answer is the one for a git write after a single change.
+    expect(refused).toBe(await inspect("local", "cd d0; git -C .. commit -m x", [".git"]));
     expect(reads.count).toBeLessThan(3_000);
   });
 

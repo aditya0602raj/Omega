@@ -214,7 +214,7 @@ export interface ChatSlashCompositionInput {
    * `/help all` lists them and `/help <name>` describes them in that surface's words.
    */
   readonly surfaceCommands?: readonly ChatSurfaceCommand[];
-  readonly pr?: PrSlashCommandInput;
+  readonly pr?: PrSlashCommandInput; /** Given for a script: a memory command that could not use the memory says so there (memory-command-problem.ts). */ readonly sayMemoryUnusable?: (error: unknown, line: string) => boolean;
   readonly rich: boolean;
   readonly activityIndicatorEnabled?: boolean;
   readonly workspaceRoot: string;
@@ -863,7 +863,7 @@ export function createChatSlashComposition(
     workspaceRoot: input.workspaceRoot,
     currentModel: input.getModel(),
     ...(io.env !== undefined ? { env: io.env } : {}),
-    switchModel: (target) => { void input.setModel(target); },
+    switchModel: (target) => { void input.setModel(target); }, namedModel: (backend) => modelNamedFor(backend, input.args, input.workspaceRoot, input.io.env ?? process.env),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   };
   const onboardingSlashCommands = createOnboardingSlashCommands<ChatSlashContext>(onboardingWizardInput);
@@ -1314,7 +1314,7 @@ export function createChatSlashComposition(
     agentId: input.getAgent().spec.id,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     json: input.json,
-    io: io,
+    io: io, ...(input.sayMemoryUnusable !== undefined ? { sayMemoryUnusable: input.sayMemoryUnusable } : {}),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
   });
@@ -2911,3 +2911,4 @@ import { dropRefusedEnvKeys } from "./unnamed-model.js";
 
 // Declared last so the lines above keep their numbers (docs cite them). Imports are hoisted.
 import { compactionCacheFork } from "./compaction-fork.js";
+import { modelNamedFor } from "./named-setup-model.js";

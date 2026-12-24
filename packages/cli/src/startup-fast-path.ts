@@ -452,9 +452,10 @@ export function inspectFastAuthStatus(
   env: NodeJS.ProcessEnv = process.env,
   homeDir?: string, alsoVendors: readonly string[] = [] // looked up in the stores too, for a caller that asks about one vendor
 ): FastAuthStatusReport {
-  const omegaHome = resolveOmegaHome(env, homeDir);
+  const mainHome = resolveOmegaHome(env, homeDir);
+  const omegaHome = savedProfileKeyHome(env, mainHome) ?? mainHome; // keys; everything else stays in the main home
   const storePath = path.join(omegaHome, "connect.json");
-  const authPath = path.join(omegaHome, "auth.json");
+  const authPath = path.join(mainHome, "auth.json");
   const connectRead = readJsonFileChecked(storePath, { requirePrivatePerms: true });
   const authRead = readJsonFileChecked(authPath);
   const explicitProvidersFile = ownEnv(env, "OMEGA_PROVIDERS_FILE")?.trim();
@@ -661,6 +662,7 @@ export function runFastAuthStatus(args: readonly string[], io: FastPathIo): numb
   } else {
     io.stdout.write(formatFastAuthStatus(report, fastFoundNotUsedYetLabels(report, env, io.homeDir)));
   }
+  noteFastKeyHome(env, io);
   return (report.credentialStoreErrors?.length ?? (report.storeError !== undefined ? 1 : 0)) > 0 ? 1 : 0;
 }
 
@@ -694,3 +696,36 @@ export function tryRunStartupFastPath(
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "./json-file.js";
+
+/** The home of the profile that `omega profiles use` saved, when `OMEGA_PROFILE` names none (connect/store.ts savedProfileHomeDir). */
+function savedProfileKeyHome(env: NodeJS.ProcessEnv, mainHome: string): string | undefined {
+  if (ownEnv(env, "OMEGA_PROFILE")?.trim()) return undefined;
+  const doc = readJsonFileChecked(path.join(mainHome, "profiles.json")).doc;
+  const name = doc === undefined ? undefined : ownField(doc, "activeName");
+  return typeof name === "string" && name !== "default" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(name)
+    ? path.join(mainHome, "profiles", name)
+    : undefined;
+}
+
+/** With a saved profile: the line on stderr that names the home whose keys the status lists. */
+function noteFastKeyHome(env: NodeJS.ProcessEnv, io: FastPathIo): void {
+  const mainHome = resolveOmegaHome(env, io.homeDir);
+  const home = savedProfileKeyHome(env, mainHome);
+  if (home === undefined) return;
+  const shown = (text: string): string => text.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?");
+  io.stderr.write(`omega: keys in the home ${shown(home)} of the profile "${path.basename(home)}", which \`omega profiles use\` saved.\n`);
+  const vendorsIn = (dir: string): readonly string[] => {
+    const signedIn = objectRecord(ownField(readJsonFileChecked(path.join(dir, "connect.json")).doc ?? {}, "credentials")) ?? {};
+    const added = ownField(readJsonFileChecked(path.join(dir, "providers.json")).doc ?? {}, "accounts");
+    const accounts = (Array.isArray(added) ? added : []).map((account) => objectRecord(account) ?? {}).filter((account) => ownField(account, "status") !== "revoked");
+    return FAST_VENDORS.map(([vendor]) => vendor).filter((vendor) => Object.hasOwn(signedIn, vendor) ||
+      accounts.some((account) => ownField(account, "providerId") === vendor) || readKeyFileChecked(path.join(dir, `${vendor}.key`)));
+  };
+  const has = vendorsIn(home);
+  const left = vendorsIn(mainHome).filter((vendor) => !has.includes(vendor));
+  if (left.length > 0) {
+    io.stderr.write(
+      `omega: A key for ${left.join(", ")} is still saved in the home ${shown(mainHome)}; \`omega chat --model ${left[0]}/<model>\` uses it.\n`,
+    );
+  }
+}

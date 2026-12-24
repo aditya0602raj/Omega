@@ -29,6 +29,7 @@ import { installCrashHook } from "../../telemetry/crash-hook.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { inputTurn, loadChatApp } from "./load-app.js";
+import { openChatWorkspace } from "../workspace-root.js";
 
 /**
  * Text for a failed start. The wording lives in turn-error-copy.ts, which loads `@omega/core`, so it is loaded
@@ -644,6 +645,12 @@ export async function tryRunFastChatTui(
   if (CONNECT_VENDORS.some((vendor) => vendorEnvApiKey(vendor, env) !== undefined)) {
     const { envKeyToAsk } = await import("../../chat-command/env-key-question.js");
     if (await envKeyToAsk(expandedArgs, { env }) !== undefined) return false;
+  }
+
+  const workspaceNote = openChatWorkspace(expandedArgs);
+  if (workspaceNote !== undefined) {
+    stopStartupProgress(); // or the note lands on the end of its line
+    process.stderr.write(workspaceNote);
   }
 
   // The fast path IS the bin: claim process ownership so `/cd` relaunch and `omega sessions --live`

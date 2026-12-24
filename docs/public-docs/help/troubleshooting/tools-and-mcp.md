@@ -99,7 +99,7 @@ lookup_order ok=false error=tool 'lookup_order' is not permitted for agent 'orde
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:7199-7208`.
+`packages/core/src/runtime.ts:7200-7209`.
 
 </details>
 
@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4846-4856`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:7001-7017` and `packages/core/src/nested-tool-call.ts:181-192`.
+Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4847-4857`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:7002-7018` and `packages/core/src/nested-tool-call.ts:181-192`.
 
 </details>
 
@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:210-228` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7868-7873`, `packages/cli/src/chat/tui/live-controller.ts:7881-7889`, `packages/cli/src/chat/tui/live-controller.ts:7905-7913`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7431`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:210-228` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7916-7921`, `packages/cli/src/chat/tui/live-controller.ts:7929-7937`, `packages/cli/src/chat/tui/live-controller.ts:7953-7961`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7479`.
 
 </details>
 
@@ -228,7 +228,7 @@ Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-START
 
 <details><summary>Source</summary>
 
-The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3283`, `packages/cli/src/chat/tui/live-controller.ts:6514-6525`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16489-16503`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1123-1135`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:630`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3281`, `packages/cli/src/chat/tui/live-controller.ts:3285-3296`, `packages/cli/src/chat/tui/live-controller.ts:6489-6505`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2165`.
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3284`, `packages/cli/src/chat/tui/live-controller.ts:6560-6571`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16594-16608`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1123-1135`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:630`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3282`, `packages/cli/src/chat/tui/live-controller.ts:3286-3297`, `packages/cli/src/chat/tui/live-controller.ts:6535-6551`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2176`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7814-7821`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8162-8179`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7862-7869`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8210-8227`.
 
 </details>
 
@@ -304,7 +304,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:582-589`, `packages/cli/src/chat/tui/live-controller.ts:7798-7801`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:582-589`, `packages/cli/src/chat/tui/live-controller.ts:7846-7849`.
 
 </details>
 
@@ -388,7 +388,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11822-11826`); with no handler, the call is refused (`packages/core/src/runtime.ts:11035-11051`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11822-11826`); with no handler, the call is refused (`packages/core/src/runtime.ts:11038-11054`).
 
 </details>
 

@@ -40,6 +40,7 @@
  *   `resumeReplaySafe: false`, the journal is NOT threaded into `runtime.run`, and resume stays a
  *   tested-but-dormant path — no live receipt ever claims a resume that did not happen.
  */
+import { isTransientModelError, modelErrorHttpStatus, modelStreamStalledEnvelopeOf } from "@omega/core";
 import type {
   OmegaDurableTaskJournalStore,
   OmegaDurableTaskJournalStatus
@@ -615,4 +616,20 @@ export function paidRouteCardDetail(target: string, switchBack: string): string 
 
 function paidRouteStays(target: string, switchBack: string): string {
   return `every later message also goes to ${target}, which may charge for it; type ${switchBack} to go back to the subscription`;
+}
+
+/**
+ * The error a failed model call is judged by when the chat chooses between ending the turn and asking another vendor.
+ *
+ * A vendor that limits the rate, is overloaded or answers with a server error is asked again first. `said` is that
+ * earlier error of the same call. If the call then ends in another way (the vendor goes silent, the connection drops, a
+ * refusal for another reason), the vendor's trouble is still the reason, and another vendor may answer. An error that is
+ * not the vendor's, such as a spend limit, stays what it is.
+ */
+export function vendorTroubleOf(error: unknown, said: unknown): unknown {
+  if (said === undefined || isVendorBrownout(error) || isModelFamilyFailure(error)) return error;
+  const ofVendor = modelStreamStalledEnvelopeOf(error) !== undefined
+    || isTransientModelError(error)
+    || modelErrorHttpStatus(error) !== undefined;
+  return ofVendor ? said : error;
 }
