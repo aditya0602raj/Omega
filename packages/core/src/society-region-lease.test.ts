@@ -11,7 +11,7 @@ import {
   InMemoryRegionLeaseTransport,
   OMEGA_SOCIETY_REGION_LEASE_PROTOCOL,
   parseUnifiedDiffHunks,
-  RegionLeaseProtocol
+  RegionLeaseProtocol,
 } from "./society-region-lease.js";
 
 const tempDirs: string[] = [];
@@ -29,7 +29,7 @@ describe("FileRegionLeaseCoordinator", () => {
 
     const r1 = coord.acquire("agent1", [
       { path: "./src/router.ts", range: { startLine: 10, endLine: 25 }, placement: "top" },
-      { path: "src/utils.ts", symbols: ["formatDate"] }
+      { path: "src/utils.ts", symbols: ["formatDate"] },
     ]);
     expect(r1.ok).toBe(true);
 
@@ -37,7 +37,7 @@ describe("FileRegionLeaseCoordinator", () => {
     const r2 = coord.acquire("agent2", [
       { path: "src/router.ts", range: { startLine: 31, endLine: 50 }, placement: "bottom" },
       { path: "src/utils.ts", symbols: ["parseDuration"] },
-      { path: "src/new_helper.ts" }
+      { path: "src/new_helper.ts" },
     ]);
     expect(r2.ok).toBe(true);
     expect(coord.activeLeases()).toHaveLength(5);
@@ -47,14 +47,14 @@ describe("FileRegionLeaseCoordinator", () => {
     const coord = new FileRegionLeaseCoordinator({ contextMarginLines: 5, now: () => 1_000 });
 
     const r1 = coord.acquire("agent1", [
-      { path: "src/app.py", range: { startLine: 10, endLine: 20 }, placement: "top" }
+      { path: "src/app.py", range: { startLine: 10, endLine: 20 }, placement: "top" },
     ]);
     expect(r1.ok).toBe(true);
 
     // Direct overlap (18..30) + safe second file (should NOT be partially granted!)
     const direct = coord.acquire("agent2", [
       { path: "src/other.py", range: { startLine: 1, endLine: 5 } },
-      { path: "src/app.py", range: { startLine: 18, endLine: 30 } }
+      { path: "src/app.py", range: { startLine: 18, endLine: 30 } },
     ]);
     expect(direct.ok).toBe(false);
     if (!direct.ok) {
@@ -68,7 +68,7 @@ describe("FileRegionLeaseCoordinator", () => {
 
     // Adjacent context-window overlap: line 23 is within 5 lines of line 20
     const adjacent = coord.acquire("agent2", [
-      { path: "src/app.py", range: { startLine: 23, endLine: 30 } }
+      { path: "src/app.py", range: { startLine: 23, endLine: 30 } },
     ]);
     expect(adjacent.ok).toBe(false);
     if (!adjacent.ok) {
@@ -78,7 +78,7 @@ describe("FileRegionLeaseCoordinator", () => {
 
     // Accepting the suggested disjoint range succeeds immediately
     const negotiated = coord.acquire("agent2", [
-      { path: "src/app.py", range: { startLine: 26, endLine: 33 }, placement: "bottom" }
+      { path: "src/app.py", range: { startLine: 26, endLine: 33 }, placement: "bottom" },
     ]);
     expect(negotiated.ok).toBe(true);
   });
@@ -86,7 +86,9 @@ describe("FileRegionLeaseCoordinator", () => {
   it("rejects symbol-level and whole-file conflicts cleanly", () => {
     const coord = new FileRegionLeaseCoordinator({ now: () => 5_000 });
 
-    expect(coord.acquire("agent1", [{ path: "src/auth.ts", symbols: ["verifyToken", "signJwt"] }]).ok).toBe(true);
+    expect(
+      coord.acquire("agent1", [{ path: "src/auth.ts", symbols: ["verifyToken", "signJwt"] }]).ok,
+    ).toBe(true);
     expect(coord.acquire("agent1", [{ path: "src/config.ts" }]).ok).toBe(true);
 
     const symClash = coord.acquire("agent2", [{ path: "src/auth.ts", symbols: ["signJwt"] }]);
@@ -97,7 +99,7 @@ describe("FileRegionLeaseCoordinator", () => {
     }
 
     const wholeFileClash = coord.acquire("agent2", [
-      { path: "src/config.ts", range: { startLine: 1, endLine: 10 } }
+      { path: "src/config.ts", range: { startLine: 1, endLine: 10 } },
     ]);
     expect(wholeFileClash.ok).toBe(false);
     if (!wholeFileClash.ok) {
@@ -109,7 +111,9 @@ describe("FileRegionLeaseCoordinator", () => {
     let clock = 10_000;
     const coord = new FileRegionLeaseCoordinator({ defaultTtlMs: 5_000, now: () => clock });
 
-    const r1 = coord.acquire("agent1", [{ path: "src/index.ts", range: { startLine: 1, endLine: 20 } }]);
+    const r1 = coord.acquire("agent1", [
+      { path: "src/index.ts", range: { startLine: 1, endLine: 20 } },
+    ]);
     expect(r1.ok).toBe(true);
 
     // Renew at t=14_000 -> new expiry 19_000
@@ -121,11 +125,15 @@ describe("FileRegionLeaseCoordinator", () => {
 
     // Still locked at t=18_999
     clock = 18_999;
-    expect(coord.acquire("agent2", [{ path: "src/index.ts", range: { startLine: 1, endLine: 20 } }]).ok).toBe(false);
+    expect(
+      coord.acquire("agent2", [{ path: "src/index.ts", range: { startLine: 1, endLine: 20 } }]).ok,
+    ).toBe(false);
 
     // Expired at t=19_000 -> agent2 takes over cleanly
     clock = 19_000;
-    const takeover = coord.acquire("agent2", [{ path: "src/index.ts", range: { startLine: 1, endLine: 20 } }]);
+    const takeover = coord.acquire("agent2", [
+      { path: "src/index.ts", range: { startLine: 1, endLine: 20 } },
+    ]);
     expect(takeover.ok).toBe(true);
     expect(coord.activeLeases({ agentId: "agent1" })).toHaveLength(0);
     expect(coord.activeLeases({ agentId: "agent2" })).toHaveLength(1);
@@ -148,7 +156,7 @@ describe("FileRegionLeaseCoordinator", () => {
       "--- /dev/null",
       "+++ b/src/helper_a.ts",
       "@@ -0,0 +1,3 @@",
-      "+export const ok = true;"
+      "+export const ok = true;",
     ].join("\n");
 
     const okCheck = coord.verifyDiffBoundaries("agent1", cleanDiff);
@@ -166,12 +174,15 @@ describe("FileRegionLeaseCoordinator", () => {
       "--- a/src/unleased.ts",
       "+++ b/src/unleased.ts",
       "@@ -1,1 +1,2 @@",
-      "+oops"
+      "+oops",
     ].join("\n");
 
     const badCheck = coord.verifyDiffBoundaries("agent1", badDiff);
     expect(badCheck.ok).toBe(false);
-    expect(badCheck.violations.map((v) => v.reason)).toEqual(["overlaps_peer_lease", "unleased_file"]);
+    expect(badCheck.violations.map((v) => v.reason)).toEqual([
+      "overlaps_peer_lease",
+      "unleased_file",
+    ]);
     expect(parseUnifiedDiffHunks(badDiff)).toHaveLength(2);
   });
 
@@ -179,7 +190,7 @@ describe("FileRegionLeaseCoordinator", () => {
     const coord = new FileRegionLeaseCoordinator();
     expect(() => coord.acquire("agent1", [{ path: "../etc/passwd" }])).toThrow(TypeError);
     expect(() =>
-      coord.acquire("agent1", [{ path: "src/a.ts", range: { startLine: 10, endLine: 5 } }])
+      coord.acquire("agent1", [{ path: "src/a.ts", range: { startLine: 10, endLine: 5 } }]),
     ).toThrow(RangeError);
   });
 });
@@ -190,36 +201,46 @@ describe("RegionLeaseProtocol & Transports", () => {
     const transport = new InMemoryRegionLeaseTransport();
     const proto = new RegionLeaseProtocol(coord, transport, { now: () => 2_000 });
 
-    await proto.publishPlan("agent1", ["agent2"], [
-      { path: "src/shared.ts", range: { startLine: 1, endLine: 10 }, placement: "top" }
-    ]);
-    const a1 = await proto.negotiateAndAcquire("agent1", ["agent2"], [
-      { path: "src/shared.ts", range: { startLine: 1, endLine: 10 }, placement: "top" }
-    ]);
+    await proto.publishPlan(
+      "agent1",
+      ["agent2"],
+      [{ path: "src/shared.ts", range: { startLine: 1, endLine: 10 }, placement: "top" }],
+    );
+    const a1 = await proto.negotiateAndAcquire(
+      "agent1",
+      ["agent2"],
+      [{ path: "src/shared.ts", range: { startLine: 1, endLine: 10 }, placement: "top" }],
+    );
     expect(a1.result.ok).toBe(true);
 
     // Agent 2 tries overlapping region -> receives inbox plan+lease, gets negotiate rejection
-    const a2First = await proto.negotiateAndAcquire("agent2", ["agent1"], [
-      { path: "src/shared.ts", range: { startLine: 12, endLine: 20 } }
-    ]);
+    const a2First = await proto.negotiateAndAcquire(
+      "agent2",
+      ["agent1"],
+      [{ path: "src/shared.ts", range: { startLine: 12, endLine: 20 } }],
+    );
     expect(a2First.inbox).toHaveLength(2);
     expect(a2First.result.ok).toBe(false);
 
     // Agent 2 shifts to suggested disjoint region (16..24) -> succeeds
-    const a2Second = await proto.negotiateAndAcquire("agent2", ["agent1"], [
-      { path: "src/shared.ts", range: { startLine: 16, endLine: 24 }, placement: "bottom" }
-    ]);
+    const a2Second = await proto.negotiateAndAcquire(
+      "agent2",
+      ["agent1"],
+      [{ path: "src/shared.ts", range: { startLine: 16, endLine: 24 }, placement: "bottom" }],
+    );
     expect(a2Second.result.ok).toBe(true);
 
     // Agent 1 verifies diff and releases
     const done = await proto.completeAndVerify(
       "agent1",
       ["agent2"],
-      "diff --git a/src/shared.ts b/src/shared.ts\n--- a/src/shared.ts\n+++ b/src/shared.ts\n@@ -2,2 +2,3 @@\n+x\n"
+      "diff --git a/src/shared.ts b/src/shared.ts\n--- a/src/shared.ts\n+++ b/src/shared.ts\n@@ -2,2 +2,3 @@\n+x\n",
     );
     expect(done.ok).toBe(true);
     expect(coord.activeLeases({ agentId: "agent1" })).toHaveLength(0);
-    expect(transport.history().every((e) => e.protocol === OMEGA_SOCIETY_REGION_LEASE_PROTOCOL)).toBe(true);
+    expect(
+      transport.history().every((e) => e.protocol === OMEGA_SOCIETY_REGION_LEASE_PROTOCOL),
+    ).toBe(true);
   });
 
   it("integrates directly with Omega's native SocietyMeshBus", async () => {
@@ -228,10 +249,16 @@ describe("RegionLeaseProtocol & Transports", () => {
     const coord = new FileRegionLeaseCoordinator({ now: () => 3_000 });
     const proto = new RegionLeaseProtocol(coord, transport, { now: () => 3_000 });
 
-    await proto.publishPlan("worker-a", ["worker-b"], [{ path: "lib/core.ts", range: { startLine: 1, endLine: 12 } }]);
-    const { inbox, result } = await proto.negotiateAndAcquire("worker-b", ["worker-a"], [
-      { path: "lib/core.ts", range: { startLine: 30, endLine: 45 } }
-    ]);
+    await proto.publishPlan(
+      "worker-a",
+      ["worker-b"],
+      [{ path: "lib/core.ts", range: { startLine: 1, endLine: 12 } }],
+    );
+    const { inbox, result } = await proto.negotiateAndAcquire(
+      "worker-b",
+      ["worker-a"],
+      [{ path: "lib/core.ts", range: { startLine: 30, endLine: 45 } }],
+    );
     expect(inbox).toHaveLength(1);
     expect(inbox[0]?.phase).toBe("plan");
     expect(result.ok).toBe(true);
@@ -257,19 +284,26 @@ describe("RegionLeaseProtocol & Transports", () => {
           GIT_AUTHOR_NAME: "Test",
           GIT_AUTHOR_EMAIL: "test@example.com",
           GIT_COMMITTER_NAME: "Test",
-          GIT_COMMITTER_EMAIL: "test@example.com"
-        }
+          GIT_COMMITTER_EMAIL: "test@example.com",
+        },
       });
 
     git(["init", "-b", "main"]);
-    const baseLines = Array.from({ length: 40 }, (_, i) => `export const line_${i + 1} = ${i + 1};`);
+    const baseLines = Array.from(
+      { length: 40 },
+      (_, i) => `export const line_${i + 1} = ${i + 1};`,
+    );
     writeFileSync(join(repoDir, "shared.ts"), `${baseLines.join("\n")}\n`);
     git(["add", "shared.ts"]);
     git(["commit", "-m", "base"]);
 
     const coord = new FileRegionLeaseCoordinator({ contextMarginLines: 5, now: () => 1_000 });
-    expect(coord.acquire("agent1", [{ path: "shared.ts", range: { startLine: 1, endLine: 10 } }]).ok).toBe(true);
-    expect(coord.acquire("agent2", [{ path: "shared.ts", range: { startLine: 30, endLine: 40 } }]).ok).toBe(true);
+    expect(
+      coord.acquire("agent1", [{ path: "shared.ts", range: { startLine: 1, endLine: 10 } }]).ok,
+    ).toBe(true);
+    expect(
+      coord.acquire("agent2", [{ path: "shared.ts", range: { startLine: 30, endLine: 40 } }]).ok,
+    ).toBe(true);
 
     // Branch 1: agent1 edits line 3 (within 1..10)
     git(["checkout", "-b", "branch-agent1"]);

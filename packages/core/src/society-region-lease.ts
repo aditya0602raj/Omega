@@ -71,10 +71,7 @@ export interface FileRegionLease {
 
 /** Machine-readable reason why a requested claim conflicted with an existing lease. */
 export type RegionConflictReason =
-  | "whole_file"
-  | "line_overlap"
-  | "adjacent_context_overlap"
-  | "symbol_overlap";
+  "whole_file" | "line_overlap" | "adjacent_context_overlap" | "symbol_overlap";
 
 /** Structured conflict report with deterministic disjoint-region suggestion. */
 export interface RegionConflict {
@@ -151,7 +148,9 @@ export interface RegionLeaseEnvelope {
 /** Minimal transport contract (implemented by in-memory, `SocietyMeshBus`, Redis, or Swarm Board). */
 export interface RegionLeaseTransport {
   send(envelope: RegionLeaseEnvelope): Promise<void> | void;
-  receive(agentId: string): Promise<readonly RegionLeaseEnvelope[]> | readonly RegionLeaseEnvelope[];
+  receive(
+    agentId: string,
+  ): Promise<readonly RegionLeaseEnvelope[]> | readonly RegionLeaseEnvelope[];
 }
 
 /** Minimal subset of Omega's `SocietyMeshBus` required by `createMeshBusRegionLeaseTransport`. */
@@ -186,9 +185,14 @@ export function normalizeFileRegionClaim(claim: FileRegionClaim): NormalizedFile
   let range: FileLineRange | undefined;
   if (claim.range !== undefined) {
     const { startLine, endLine } = claim.range;
-    if (!Number.isInteger(startLine) || !Number.isInteger(endLine) || startLine < 1 || endLine < startLine) {
+    if (
+      !Number.isInteger(startLine) ||
+      !Number.isInteger(endLine) ||
+      startLine < 1 ||
+      endLine < startLine
+    ) {
       throw new RangeError(
-        `Invalid line range [${startLine}, ${endLine}] for "${path}": expected integers with 1 <= startLine <= endLine.`
+        `Invalid line range [${startLine}, ${endLine}] for "${path}": expected integers with 1 <= startLine <= endLine.`,
       );
     }
     range = { startLine, endLine };
@@ -206,7 +210,7 @@ export function normalizeFileRegionClaim(claim: FileRegionClaim): NormalizedFile
     symbols,
     wholeFile,
     placement: claim.placement ?? "inline",
-    ...(claim.note !== undefined ? { note: claim.note } : {})
+    ...(claim.note !== undefined ? { note: claim.note } : {}),
   };
 }
 
@@ -254,7 +258,7 @@ export function parseUnifiedDiffHunks(unifiedDiff: string): readonly ParsedDiffH
         path: currentPath,
         startLine: baseStart,
         endLine: baseEnd,
-        isNewFile
+        isNewFile,
       });
     }
   }
@@ -265,7 +269,7 @@ export function parseUnifiedDiffHunks(unifiedDiff: string): readonly ParsedDiffH
 function detectClaimConflict(
   requested: NormalizedFileRegionClaim,
   existing: FileRegionLease,
-  contextMarginLines: number
+  contextMarginLines: number,
 ): RegionConflict | undefined {
   if (requested.path !== existing.claim.path) return undefined;
 
@@ -275,7 +279,7 @@ function detectClaimConflict(
       requested,
       conflictingLease: existing,
       reason: "whole_file",
-      suggestedPlacement: "helper_module"
+      suggestedPlacement: "helper_module",
     };
   }
 
@@ -288,7 +292,7 @@ function detectClaimConflict(
         requested,
         conflictingLease: existing,
         reason: "symbol_overlap",
-        suggestedPlacement: "helper_module"
+        suggestedPlacement: "helper_module",
       };
     }
   }
@@ -312,9 +316,9 @@ function detectClaimConflict(
         reason: directOverlap ? "line_overlap" : "adjacent_context_overlap",
         suggestedRange: {
           startLine: suggestedStart,
-          endLine: suggestedStart + span
+          endLine: suggestedStart + span,
         },
-        suggestedPlacement: existing.claim.placement === "top" ? "bottom" : "helper_module"
+        suggestedPlacement: existing.claim.placement === "top" ? "bottom" : "helper_module",
       };
     }
   }
@@ -365,7 +369,9 @@ export class FileRegionLeaseCoordinator {
     }
     const contextMarginLines = options.contextMarginLines ?? DEFAULT_REGION_CONTEXT_MARGIN_LINES;
     if (!Number.isInteger(contextMarginLines) || contextMarginLines < 0) {
-      throw new RangeError(`contextMarginLines must be a non-negative integer, got ${contextMarginLines}`);
+      throw new RangeError(
+        `contextMarginLines must be a non-negative integer, got ${contextMarginLines}`,
+      );
     }
     this.defaultTtlMs = defaultTtlMs;
     this.contextMarginLines = contextMarginLines;
@@ -392,7 +398,10 @@ export class FileRegionLeaseCoordinator {
   }
 
   /** Return all currently active leases, optionally filtered by `agentId` and/or `path`. */
-  activeLeases(filter?: { readonly agentId?: string; readonly path?: string }): readonly FileRegionLease[] {
+  activeLeases(filter?: {
+    readonly agentId?: string;
+    readonly path?: string;
+  }): readonly FileRegionLease[] {
     this.sweepExpired();
     const normPath = filter?.path !== undefined ? normalizeLeasePath(filter.path) : undefined;
     const out: FileRegionLease[] = [];
@@ -430,7 +439,7 @@ export class FileRegionLeaseCoordinator {
   acquire(
     agentId: string,
     claims: readonly FileRegionClaim[],
-    options?: { readonly ttlMs?: number }
+    options?: { readonly ttlMs?: number },
   ): LeaseAcquireResult {
     const cleanAgent = agentId.trim();
     if (!cleanAgent) throw new TypeError("agentId must be a non-empty string.");
@@ -456,7 +465,7 @@ export class FileRegionLeaseCoordinator {
       return {
         ok: false,
         conflicts,
-        suggestion: formatConflictSuggestion(conflicts)
+        suggestion: formatConflictSuggestion(conflicts),
       };
     }
 
@@ -470,7 +479,7 @@ export class FileRegionLeaseCoordinator {
         claim,
         acquiredAtMs,
         expiresAtMs,
-        renewedCount: 0
+        renewedCount: 0,
       };
       this.leases.set(lease.leaseId, lease);
       granted.push(lease);
@@ -498,7 +507,7 @@ export class FileRegionLeaseCoordinator {
       const updated: FileRegionLease = {
         ...lease,
         expiresAtMs: nowMs + duration,
-        renewedCount: lease.renewedCount + 1
+        renewedCount: lease.renewedCount + 1,
       };
       this.leases.set(id, updated);
       renewed.push(updated);
@@ -546,7 +555,7 @@ export class FileRegionLeaseCoordinator {
             hunk,
             reason: "overlaps_peer_lease",
             conflictingLease: peer,
-            message: `Hunk ${hunk.path}:${hunk.startLine}-${hunk.endLine} overlaps whole-file lease held by ${peer.agentId}.`
+            message: `Hunk ${hunk.path}:${hunk.startLine}-${hunk.endLine} overlaps whole-file lease held by ${peer.agentId}.`,
           });
           peerViolation = true;
           break;
@@ -561,7 +570,7 @@ export class FileRegionLeaseCoordinator {
               hunk,
               reason: "overlaps_peer_lease",
               conflictingLease: peer,
-              message: `Hunk ${hunk.path}:${hunk.startLine}-${hunk.endLine} collides with ${peer.agentId}'s lease (${b.startLine}-${b.endLine} +/- ${this.contextMarginLines} lines).`
+              message: `Hunk ${hunk.path}:${hunk.startLine}-${hunk.endLine} collides with ${peer.agentId}'s lease (${b.startLine}-${b.endLine} +/- ${this.contextMarginLines} lines).`,
             });
             peerViolation = true;
             break;
@@ -579,20 +588,22 @@ export class FileRegionLeaseCoordinator {
         violations.push({
           hunk,
           reason: "unleased_file",
-          message: `Hunk modifies unleased file ${hunk.path}:${hunk.startLine}-${hunk.endLine}.`
+          message: `Hunk modifies unleased file ${hunk.path}:${hunk.startLine}-${hunk.endLine}.`,
         });
         continue;
       }
 
       const covered = ownForFile.some((lease) => {
         if (lease.claim.wholeFile || lease.claim.range === undefined) return true;
-        return hunk.startLine >= lease.claim.range.startLine && hunk.endLine <= lease.claim.range.endLine;
+        return (
+          hunk.startLine >= lease.claim.range.startLine && hunk.endLine <= lease.claim.range.endLine
+        );
       });
       if (!covered) {
         violations.push({
           hunk,
           reason: "outside_leased_range",
-          message: `Hunk ${hunk.path}:${hunk.startLine}-${hunk.endLine} extends outside ${cleanAgent}'s leased line ranges.`
+          message: `Hunk ${hunk.path}:${hunk.startLine}-${hunk.endLine} extends outside ${cleanAgent}'s leased line ranges.`,
         });
       }
     }
@@ -600,7 +611,7 @@ export class FileRegionLeaseCoordinator {
     return {
       ok: violations.length === 0,
       hunks,
-      violations
+      violations,
     };
   }
 }
@@ -655,7 +666,7 @@ export function createMeshBusRegionLeaseTransport(bus: RegionLeaseMeshBus): Regi
         }
       }
       return envelopes;
-    }
+    },
   };
 }
 
@@ -671,7 +682,7 @@ export class RegionLeaseProtocol {
   constructor(
     coordinator: FileRegionLeaseCoordinator,
     transport: RegionLeaseTransport,
-    options?: { readonly now?: () => number }
+    options?: { readonly now?: () => number },
   ) {
     this.coordinator = coordinator;
     this.transport = transport;
@@ -683,7 +694,7 @@ export class RegionLeaseProtocol {
     agentId: string,
     peers: readonly string[],
     claims: readonly FileRegionClaim[],
-    summary?: string
+    summary?: string,
   ): Promise<readonly RegionLeaseEnvelope[]> {
     const normalized = claims.map(normalizeFileRegionClaim);
     const timestampMs = this.now();
@@ -701,7 +712,7 @@ export class RegionLeaseProtocol {
         to: peer,
         timestampMs,
         claims: normalized,
-        summary: text
+        summary: text,
       };
       await this.transport.send(env);
       sent.push(env);
@@ -717,7 +728,7 @@ export class RegionLeaseProtocol {
     agentId: string,
     peers: readonly string[],
     claims: readonly FileRegionClaim[],
-    options?: { readonly ttlMs?: number }
+    options?: { readonly ttlMs?: number },
   ): Promise<{
     readonly inbox: readonly RegionLeaseEnvelope[];
     readonly result: LeaseAcquireResult;
@@ -737,7 +748,7 @@ export class RegionLeaseProtocol {
           to: peer,
           timestampMs,
           claims: normalized,
-          summary: `LEASE (${agentId}): acquired ${result.leases.length} disjoint region(s).`
+          summary: `LEASE (${agentId}): acquired ${result.leases.length} disjoint region(s).`,
         });
       } else {
         await this.transport.send({
@@ -748,7 +759,7 @@ export class RegionLeaseProtocol {
           timestampMs,
           claims: normalized,
           conflicts: result.conflicts,
-          summary: `NEGOTIATE (${agentId}): ${result.suggestion}`
+          summary: `NEGOTIATE (${agentId}): ${result.suggestion}`,
         });
       }
     }
@@ -764,7 +775,7 @@ export class RegionLeaseProtocol {
     agentId: string,
     peers: readonly string[],
     unifiedDiff: string,
-    options?: { readonly releaseOnSuccess?: boolean }
+    options?: { readonly releaseOnSuccess?: boolean },
   ): Promise<DiffBoundaryCheckResult> {
     const check = this.coordinator.verifyDiffBoundaries(agentId, unifiedDiff);
     const timestampMs = this.now();
@@ -781,7 +792,7 @@ export class RegionLeaseProtocol {
           timestampMs,
           claims: ownClaims,
           diffHunks: check.hunks,
-          summary: `DONE (${agentId}): verified ${check.hunks.length} diff hunk(s) within leased boundaries.`
+          summary: `DONE (${agentId}): verified ${check.hunks.length} diff hunk(s) within leased boundaries.`,
         });
       }
       if (options?.releaseOnSuccess !== false) {
@@ -795,7 +806,7 @@ export class RegionLeaseProtocol {
             to: peer,
             timestampMs,
             claims: ownClaims,
-            summary: `RELEASE (${agentId}): released ${count} lease(s).`
+            summary: `RELEASE (${agentId}): released ${count} lease(s).`,
           });
         }
       }
@@ -846,6 +857,6 @@ export function buildRegionLeasePrompt(options: RegionLeasePromptOptions): strin
     "3. **Phase 3 — Verify & Final Diff Handshake:**",
     "   - Implement your changes strictly inside your leased regions and run unit tests.",
     `   - Run \`git diff --stat\` and send \`${sendCmd} ${firstPeer} "DONE (${agentId}): <files & line ranges touched>"\`.`,
-    `   - Check \`${recvCmd}\` one final time; if a peer touched adjacent lines in a shared file, move your insertion cleanly to avoid a 3-way merge conflict.`
+    `   - Check \`${recvCmd}\` one final time; if a peer touched adjacent lines in a shared file, move your insertion cleanly to avoid a 3-way merge conflict.`,
   ].join("\n");
 }
