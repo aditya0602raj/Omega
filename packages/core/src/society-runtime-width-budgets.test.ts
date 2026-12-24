@@ -186,11 +186,16 @@ describe("runSociety: maxMessages above maxConcurrentSubtasks 1", () => {
   it("names maxMessages in terminatedBy when members' own asks took a wave past the budget, even if every part completed", async () => {
     // Three parts, maxMessages 4. Part 2 asks a peer (2 messages) once part 1 has returned. At width 1, part 3 is refused
     // at its dispatch (4 of 4 used). At width 2, part 3 was admitted while part 2 was still working, so the wave ends
-    // with 5 messages: every part completed and the run says the budget was passed.
+    // with 5 messages: every part completed and the run says the budget was passed. Above width 1 the answer waits until
+    // part 3 has started, so part 3 is always admitted before the reply is counted, however slow the machine.
     const outcome = async (width: number | undefined) => {
       let partOneReturned: () => void = () => {};
       const partOneDone = new Promise<void>((resolve) => {
         partOneReturned = resolve;
+      });
+      let partThreeStarted: () => void = () => {};
+      const partThreeRunning = new Promise<void>((resolve) => {
+        partThreeStarted = resolve;
       });
       const ran: string[] = [];
       const answers: ModelProvider = {
@@ -198,7 +203,7 @@ describe("runSociety: maxMessages above maxConcurrentSubtasks 1", () => {
         supports: ["text"],
         billing: "free",
         async generate() {
-          await sleep(20);
+          await (width === undefined ? sleep(20) : partThreeRunning);
           return { content: "the answer" };
         },
       };
@@ -212,6 +217,7 @@ describe("runSociety: maxMessages above maxConcurrentSubtasks 1", () => {
           workerProvider: answers,
           workerExecutor: async ({ subtaskId, context }) => {
             ran.push(subtaskId);
+            if (subtaskId === "subtask-3") partThreeStarted();
             if (subtaskId === "subtask-1") {
               partOneReturned();
               return "part 1";
