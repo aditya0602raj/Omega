@@ -1184,7 +1184,7 @@ function movesProgramSearch({ texts, literals }: OmegaShellCommandWordDetails, c
 
 // The commands Windows has under names of its own, read only on Windows: other systems have no such programs, and grade
 // every line as before.
-import { shellProgramName } from "./shell-line-wrappers.js";
+import { givesNoInput, isPowerShell, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 
 /** Windows runs `git.exe` for `git`. The line with those endings dropped, so the rules above read both spellings alike. */
 function withoutProgramEndings(command: string): string {
@@ -1206,11 +1206,29 @@ function isEncodedCommandFlag(word: string): boolean {
   return name !== undefined && (name === "ec" || "encodedcommand".startsWith(name));
 }
 
+/**
+ * Whether PowerShell gets no line of its own from these words: they name a script file, ask for its version or help, or start
+ * it bare in a line that hands it no input. It then runs as any program does: words after a script file are its arguments.
+ */
+function runsNoPowerShellLine(words: readonly string[], noInput: boolean): boolean {
+  if (!isPowerShell(shellProgramName(words[0] ?? ""))) return false;
+  const scan = scanShellInvocation(words, 1);
+  return scan.command === undefined && !scan.uncertain && (!scan.stdin || (scan.idle === true && noInput));
+}
+
+/** Words split at spaces, without `> file`, `>file` and `2>&1`: the shell keeps those for itself. */
+function withoutRedirections(words: readonly string[]): string[] {
+  return words.filter((word, index) => !/^\d?(?:<|>>?(?:&\d|[^&]*))$/u.test(word) && !/^\d?(?:<|>>?)$/u.test(words[index - 1] ?? ""));
+}
+
 /** The risks of a line that runs a Windows command: a delete, a disk format, or a line given to `cmd` or PowerShell. */
 function windowsCommandRisks(command: string): Omit<RiskRule, "pattern">[] {
   const risks: Omit<RiskRule, "pattern">[] = [];
-  const lines = [...new Set([command, withPlainPrograms(command)])];
-  for (const words of [...lines.flatMap((line) => omegaShellCommandWords(line).map(({ words }) => words)), ...whitespaceCommands(command)]) {
+  const lines = [...new Set([command, withPlainPrograms(command, /\.(?:exe|cmd|bat|com)\.*(?=["'\s]|$)/gi)])]; // `.ps1` stays: it says that a word is a script
+  const spaced = new Set<readonly string[]>(whitespaceCommands(command));
+  const noInput = givesNoInput(command);
+  for (const words of [...lines.flatMap((line) => omegaShellCommandWords(line).map(({ words }) => words)), ...spaced]) {
+    if (runsNoPowerShellLine(spaced.has(words) ? withoutRedirections(words) : words, noInput)) continue;
     const name = shellProgramName(words[0] ?? "");
     const shell = WINDOWS_SHELLS.has(name);
     const written = withoutProgramEndings([name, ...words.slice(1)].join(" "));
@@ -1231,8 +1249,8 @@ function windowsCommandRisks(command: string): Omit<RiskRule, "pattern">[] {
 }
 
 /** `C:\npm\omega.cmd` as `C:/npm/omega`: npm starts `omega` on Windows through `omega.cmd` or `omega.ps1`. */
-function withPlainPrograms(command: string): string {
-  return command.replace(/(?<=[\w.:~%-])\\+(?=[\w.@-])/g, "/").replace(/\.(?:exe|cmd|bat|com|ps1)\.*(?=["'\s]|$)/gi, "");
+function withPlainPrograms(command: string, endings = /\.(?:exe|cmd|bat|com|ps1)\.*(?=["'\s]|$)/gi): string {
+  return command.replace(/(?<=[\w.:~%-])\\+(?=[\w.@-])/g, "/").replace(endings, "");
 }
 
 /**
