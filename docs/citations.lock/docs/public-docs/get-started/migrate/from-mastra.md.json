@@ -33,7 +33,7 @@
       "packages/core/src/society-runtime.ts:2092-2101": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2958-2962": [{ "text": "for (const provider of providers) {", "sha": "3c3b3e785382" }],
       "packages/core/src/society-runtime.ts:3133": [{ "text": "const maxConcurrentSubtasks = options.maxConcurrentSubtasks ?? 1;", "sha": "9d6f2b9c33b7" }],
-      "packages/core/src/society-runtime.ts:3414-3456": [{ "text": "// the caller's own goal text, so honouring it here would let the goal string replace the gated plan.", "sha": "253d163de26f" }],
+      "packages/core/src/society-runtime.ts:3423-3469": [{ "text": "const planned = from !== undefined && from.replan.size === 0 ? undefined : await onRunTurn(decompositionModel !== undefined, (blocked) => abortableSocietyOperation(societySpendIn(spendRun, { kind: \"planner\" }, () => decomposeSocietyGoal({", "sha": "c7a625509d5e" }],
       "packages/core/src/society-runtime.ts:4278-4324": [{ "text": "if (waiter !== undefined) {", "sha": "fe81581ddb3b" }],
       "packages/core/src/society-runtime.ts:4297-4324": [{ "text": "const existing = activeDeliveries.get(subtaskId);", "sha": "e0f170a0edd6" }],
       "packages/core/src/society-runtime.ts:4440-4470": [{ "text": "dependencyContext.length > 0 ? `PRIOR SUBTASK HANDOFF:\\n${dependencyContext}` : \"\",", "sha": "63d423730c4d" }],
