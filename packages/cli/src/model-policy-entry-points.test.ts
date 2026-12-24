@@ -93,7 +93,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/startup-runtime.ts > resolveChatStartupRuntime": [1, "passes"],
   // The start, /model, setup, a summary on another model, and three rebinds after a key changed.
   "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked", 7],
-  "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [5, "passes"],
+  "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [6, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [3, "passes"], // the default, the key's own route, or the gateway
   "chat/tui/provider-rebind.ts > resolveTuiVertexProviderRebind": [1, "passes"],

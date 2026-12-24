@@ -1,6 +1,9 @@
 import { parseJsonText, readTextFileSync } from "../json-file.js";
 import path from "node:path";
-import { type OutputJsonSchema, compileOutputSchema, outputSchemaErrors } from "./output-schema.js";
+import { cutForDisplay } from "../display-cut.js";
+import { schemaErrorsOf1x } from "./output-schema-1x.js";
+import { type OutputJsonSchema, compileOutputSchema, namedSchemaErrors } from "./output-schema.js";
+import { printableLine } from "./terminal-text-sanitizer.js";
 
 export type ChatInputFormat = "text" | "jsonl";
 
@@ -52,10 +55,21 @@ export function parseChatInputFormatFlag(args: readonly string[]): {
   };
 }
 
+type ParsedJsonlLine =
+  | { readonly ok: true; readonly text: string; readonly speaker?: string }
+  | { readonly ok: false; readonly error: string };
+
+/** What stderr says once when a line has another speaker's role: its text still goes out as what the user says next. */
+export function jsonlSpeakerLine(lineNumber: number, speaker: string): string {
+  const role = printableLine(JSON.stringify(cutForDisplay(speaker, 40)));
+  return `omega chat: input line ${lineNumber} has the role ${role}, and its text was sent as the user's own, as every line is. Write {"role":"user","content":"..."}. To go on from an earlier conversation, use --session or --continue.\n`;
+}
+
+/** Reads one input line. `speaker` is there when the line has a role other than "user". */
 export function parseJsonlChatLine(
   rawLine: string,
   lineNumber: number,
-): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly error: string } {
+): ParsedJsonlLine {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawLine);
@@ -85,13 +99,7 @@ export function parseJsonlChatLine(
       error: `Invalid JSONL input on line ${lineNumber}: role must be a string when present.`,
     };
   }
-  // Every line is sent as what the user says next, so another speaker's words must not pass as the user's.
-  if (role !== undefined && role !== "user") {
-    return {
-      ok: false,
-      error: `Invalid JSONL input on line ${lineNumber}: role must be "user" (received ${JSON.stringify(role)}). Earlier turns come from --session or --continue, not from input lines.`,
-    };
-  }
+  const speaker = role === undefined || role.trim().toLowerCase() === "user" ? {} : { speaker: role };
   for (const key of ["content", "input", "prompt", "message", "text"] as const) {
     const value = own(parsed, key);
     if (typeof value === "string") {
@@ -101,7 +109,7 @@ export function parseJsonlChatLine(
           error: `Invalid JSONL input on line ${lineNumber}: ${key} must not be empty.`,
         };
       }
-      return { ok: true, text: value };
+      return { ok: true, text: value, ...speaker };
     }
     if (key === "content" && Array.isArray(value)) {
       const parts: string[] = [];
@@ -122,7 +130,7 @@ export function parseJsonlChatLine(
           error: `Invalid JSONL input on line ${lineNumber}: content blocks must not be empty.`,
         };
       }
-      return { ok: true, text: joined };
+      return { ok: true, text: joined, ...speaker };
     }
   }
   return {
@@ -136,7 +144,13 @@ export type { OutputJsonSchema } from "./output-schema.js";
 export function loadOutputSchemaFlag(
   args: readonly string[],
   baseDir: string,
-): { readonly schema?: OutputJsonSchema; readonly schemaPath?: string; readonly error?: string } {
+): {
+  readonly schema?: OutputJsonSchema;
+  readonly schemaPath?: string;
+  readonly error?: string;
+  /** What stderr says of the parts that no answer is checked against. */
+  readonly notice?: string;
+} {
   const found = readFlagValue(args, "--output-schema");
   if (!found.present) return {};
   if (found.value === undefined || found.value.trim().length === 0) {
@@ -172,13 +186,25 @@ export function loadOutputSchemaFlag(
     };
   }
   const schema = parsed as OutputJsonSchema;
-  const compiled = compileOutputSchema(schema);
-  if (!compiled.ok) {
-    return {
-      error: `omega chat did not start: --output-schema file ${resolved} cannot be enforced: ${compiled.problem}.`,
-    };
-  }
-  return { schema, schemaPath: resolved };
+  const notice = uncheckedSchemaLine(compileOutputSchema(schema).unchecked);
+  return { schema, schemaPath: resolved, ...(notice === undefined ? {} : { notice }) };
+}
+
+const MOST_NAMED = 5;
+function uncheckedSchemaLine(unchecked: readonly string[]): string | undefined {
+  if (unchecked.length === 0) return undefined;
+  return `omega chat: --output-schema: Omega cannot check ${listed(unchecked)}. The rest of the schema is checked.\n`;
+}
+
+/** What stderr says of an answer that is printed although it breaks what 1.9 did not check yet. */
+export function brokenSchemaLine(broken: readonly string[]): string {
+  return `omega chat: --output-schema: the answer is printed, but it breaks ${listed(broken)}.\n`;
+}
+
+function listed(parts: readonly string[]): string {
+  const named = parts.slice(0, MOST_NAMED).map((part) => cutForDisplay(printableLine(part), 200));
+  const more = parts.length > MOST_NAMED ? `; and ${parts.length - MOST_NAMED} more` : "";
+  return `${named.join("; ")}${more}`;
 }
 
 export function formatOutputSchemaPromptInstruction(schema: OutputJsonSchema): string {
@@ -189,11 +215,15 @@ export function formatOutputSchemaPromptInstruction(schema: OutputJsonSchema): s
   );
 }
 
+/**
+ * What 1.9 refused is refused, also where it misread the schema. `broken` names the rest of what does not fit: the answer
+ * counts, and stderr says so.
+ */
 export function validateJsonAgainstOutputSchema(
   rawText: string,
   schema: OutputJsonSchema,
 ):
-  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: true; readonly value: unknown; readonly broken?: readonly string[] }
   | { readonly ok: false; readonly errors: readonly string[] } {
   const trimmed = rawText.trim();
   let parsed: unknown;
@@ -203,6 +233,8 @@ export function validateJsonAgainstOutputSchema(
     const detail = err instanceof Error ? err.message : "invalid JSON";
     return { ok: false, errors: [`Output is not valid JSON (${detail}).`] };
   }
-  const errors = outputSchemaErrors(parsed, schema);
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: parsed };
+  const errors = schemaErrorsOf1x(parsed, schema);
+  if (errors.length > 0) return { ok: false, errors };
+  const broken = namedSchemaErrors(parsed, schema);
+  return broken.length > 0 ? { ok: true, value: parsed, broken } : { ok: true, value: parsed };
 }

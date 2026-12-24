@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { constants, existsSync, realpathSync, rmSync } from "node:fs";
+import { constants, existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -256,6 +256,15 @@ export async function prepareBackgroundWorktree(input: {
       ...(input.base !== undefined ? { baseFrom: input.base.from } : {})
     }
   };
+}
+
+/** Whether any repository has a lane checkout on this machine. Without one there is nothing to sweep, so git is not asked. */
+export function hasBackgroundCheckouts(): boolean {
+  try {
+    return readdirSync(worktreeBucket()).length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /** The directory that holds every lane checkout of this repository, or undefined outside a git repository. */

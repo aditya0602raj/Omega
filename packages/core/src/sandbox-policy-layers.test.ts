@@ -2,7 +2,16 @@
  * `policyLayers` against the host: a program that a command starts tries each thing for real, and what it could do must be what
  * the report says. The command line names none of it, so the text guard has nothing to refuse.
  */
-import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";

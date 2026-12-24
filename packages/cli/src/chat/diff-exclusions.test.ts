@@ -157,8 +157,16 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
     const root = changed(path.join(tmpdir(), "omega-chat-worktrees"));
     git(root, "rm", "-q", "-f", ".env");
     git(root, "commit", "-qm", "without");
-    write(root, { ".env": "MARK env\n", "pkg/.ssh/id": "MARK id\n", "secrets/new.txt": "MARK new\n" });
-    write(root, { "pkg/new.ts": "fresh\n", "pkg/.env.example": "sample\n", "pkg/.env.new": "MARK variant\n" });
+    write(root, {
+      ".env": "MARK env\n",
+      "pkg/.ssh/id": "MARK id\n",
+      "secrets/new.txt": "MARK new\n",
+    });
+    write(root, {
+      "pkg/new.ts": "fresh\n",
+      "pkg/.env.example": "sample\n",
+      "pkg/.env.new": "MARK variant\n",
+    });
     const lane = { path: root, branch: "lane", baseRef: "HEAD" } as ChatBackgroundWorktree;
     const summary = await summarizeBackgroundWorktree(lane);
     expect(summary.diffSummary).toContain("+sample"); // a tracked template

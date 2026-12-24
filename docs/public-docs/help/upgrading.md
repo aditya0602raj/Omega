@@ -27,7 +27,7 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 <details><summary>Source</summary>
 
 - `packages/core/src/connectors.ts:1150`
-- `packages/agent-server/src/serve/agent-server.ts:322`
+- `packages/agent-server/src/serve/agent-server.ts:323`
 - `packages/studio-adapter-bridge/src/events.ts:367`
 - `packages/core/src/runtime.ts:2742-2744`
 - `packages/core/src/contexts.ts:167`
@@ -423,7 +423,7 @@ On macOS the old code's `mktemp` fails and it returns an empty string. Off macOS
 
 <details><summary>Source</summary>
 
-The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:776-780`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:210-283`); the read-only restore (`packages/core/src/sandbox.ts:7445-7491`); the output cap (`packages/core/src/sandbox-output-capture.ts:167-171`).
+The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:776-780`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:210-283`); the read-only restore (`packages/core/src/sandbox.ts:7440-7486`); the output cap (`packages/core/src/sandbox-output-capture.ts:167-171`).
 
 </details>
 
@@ -473,7 +473,7 @@ The override changes only the tools you hold, such as those `importMcpTools` and
 
 <details><summary>Source</summary>
 
-The defaults and how each hint is read: `packages/core/src/mcp.ts:5363-5393`. The annotations made from them: `packages/core/src/mcp.ts:4609-4652`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4654-4683`.
+The defaults and how each hint is read: `packages/core/src/mcp.ts:5365-5395`. The annotations made from them: `packages/core/src/mcp.ts:4611-4654`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4656-4685`.
 
 </details>
 
@@ -499,7 +499,7 @@ Case does not matter. The check reads the name the tool would get, with the serv
 
 <details><summary>Source</summary>
 
-The check: `packages/core/src/mcp.ts:5395-5418`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:111-166`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
+The check: `packages/core/src/mcp.ts:5397-5420`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:116-187`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
 
 </details>
 
@@ -595,7 +595,7 @@ The pair uses the same local fixture tool, code, test, publish request and sandb
 
 <details><summary>Source</summary>
 
-The marker: `packages/core/src/society-capability-code.ts:246-282`, the option's default: `packages/core/src/society-runtime.ts:1410-1411`. The tests: `packages/core/src/forge-tests-cannot-fail.test.ts` and `examples/docs/help/hl3/upgrading/capability-marker/capability-marker.test.ts`.
+The marker: `packages/core/src/society-capability-code.ts:246-282`, the option's default: `packages/core/src/society-runtime.ts:1411-1412`. The tests: `packages/core/src/forge-tests-cannot-fail.test.ts` and `examples/docs/help/hl3/upgrading/capability-marker/capability-marker.test.ts`.
 
 </details>
 
@@ -617,7 +617,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:11296-11317`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6741-6744`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:312-321`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:169-246`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:290-322`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:11356-11377`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6785-6788`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
@@ -650,7 +650,7 @@ What to do: a tool that needs your environment, a host module or code evaluation
 
 <details><summary>Source</summary>
 
-The context and the JSON envelope: `packages/core/src/forged-context.ts:1-44` and `packages/core/src/forged-context.ts:190-271`; the compile every in-process path uses: `packages/core/src/forge-compile.ts:28-58`; node's flags: `packages/core/src/forge-sandbox-runtime.ts:156` and `packages/core/src/forge-sandbox-runtime.ts:259-262`, and for a team-written tool `packages/cli/src/chat/forged-tools.ts:227`, with its permission model (no `--allow-child-process`) at `packages/cli/src/chat/forged-tools.ts:114-120`; the `--jitless` check and the refusal for a node that rejects `--no-expose-wasm`: `packages/core/src/forge-sandbox-runtime.ts:361-423`; the writer's and the diagnosis's guidance: `packages/core/src/iterative-codegen-from-provider.ts:221` and `packages/core/src/iterative-codegen-from-provider.ts:337`. `packages/core/src/forged-tool-context.test.ts` checks each path.
+The context and the JSON envelope: `packages/core/src/forged-context.ts:1-44` and `packages/core/src/forged-context.ts:190-271`; the compile every in-process path uses: `packages/core/src/forge-compile.ts:28-58`; node's flags: `packages/core/src/forge-sandbox-runtime.ts:156` and `packages/core/src/forge-sandbox-runtime.ts:259-262`, and for a team-written tool `packages/cli/src/chat/forged-tools.ts:228`, with its permission model (no `--allow-child-process`) at `packages/cli/src/chat/forged-tools.ts:117-123`; the `--jitless` check and the refusal for a node that rejects `--no-expose-wasm`: `packages/core/src/forge-sandbox-runtime.ts:361-423`; the writer's and the diagnosis's guidance: `packages/core/src/iterative-codegen-from-provider.ts:221` and `packages/core/src/iterative-codegen-from-provider.ts:337`. `packages/core/src/forged-tool-context.test.ts` checks each path.
 
 </details>
 
@@ -744,7 +744,7 @@ A tool defined in code or imported from OpenAPI takes the same branch, rated by 
 
 <details><summary>Source</summary>
 
-The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2601-2625`, plan mode: `packages/cli/src/chat/approval-gate.ts:565-576`, `omega web`: `packages/cli/src/web-approval-gate.ts:214-230`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
+The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2642-2666`, plan mode: `packages/cli/src/chat/approval-gate.ts:566-577`, `omega web`: `packages/cli/src/web-approval-gate.ts:242-258`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
 
 </details>
 
@@ -884,7 +884,7 @@ To call forged tools in an unattended worker, run it without `--forge-governed` 
 
 <details><summary>Source</summary>
 
-A composite's annotations: `packages/core/src/attached-tool-annotations.ts:78-101`; its steps: `packages/core/src/agent-toolkit-compose.ts:41-75`. The runtime's checks of each step: `packages/core/src/runtime.ts:8292` and `packages/core/src/nested-tool-call.ts:168-293`; the MCP tool server: `packages/core/src/mcp-server.ts:527-549`; with no run, the tool's own policy decides: `packages/core/src/nested-tool-call.ts:82-97`. The proposal composer: `packages/core/src/tool-composition.ts:755-814`. The forged tools' policy: `packages/core/src/agent-toolkit.ts:239-248` and `packages/core/src/attached-tool-annotations.ts:52-63`; the registry that refuses a tool with no annotations: `packages/core/src/agent-toolkit.ts:250` and `packages/core/src/attached-tool-annotations.ts:108-138`. The forge's policy and the code's SHA-256 on each tool it attaches: `packages/core/src/runtime-tool-forge.ts:1006-1007`, `packages/core/src/runtime-tool-forge.ts:882` and `packages/core/src/runtime-tool-forge.ts:1038-1041`. `omega code-worker` passes the forge's approver to its runtime: `packages/cli/src/code-worker-chat-runtime.ts:465-468` and `packages/cli/src/code-worker-chat-runtime.ts:562-563`; the approver, the profile's policy and the `forge_tool` and `improve_tool` check: `packages/cli/src/code-worker-forged-tool-approval.ts:62-148`; the prompt and how it ends: `packages/cli/src/code-worker-forged-tool-approval.ts:159-205`; the notice at start: `packages/cli/src/code-worker-tool-forge.ts:103-117`. `sync_tools`: `packages/core/src/agent-toolkit.ts:265-270`. An earlier composite is refused: `packages/core/src/forged-composite-stub.ts:12-14`, `packages/core/src/agent-toolkit-compose.ts:92-95` and `packages/core/src/forged-tool-persistence.ts:240`.
+A composite's annotations: `packages/core/src/attached-tool-annotations.ts:78-101`; its steps: `packages/core/src/agent-toolkit-compose.ts:41-75`. The runtime's checks of each step: `packages/core/src/runtime.ts:8293` and `packages/core/src/nested-tool-call.ts:168-293`; the MCP tool server: `packages/core/src/mcp-server.ts:527-549`; with no run, the tool's own policy decides: `packages/core/src/nested-tool-call.ts:82-97`. The proposal composer: `packages/core/src/tool-composition.ts:755-814`. The forged tools' policy: `packages/core/src/agent-toolkit.ts:239-248` and `packages/core/src/attached-tool-annotations.ts:52-63`; the registry that refuses a tool with no annotations: `packages/core/src/agent-toolkit.ts:250` and `packages/core/src/attached-tool-annotations.ts:108-138`. The forge's policy and the code's SHA-256 on each tool it attaches: `packages/core/src/runtime-tool-forge.ts:1006-1007`, `packages/core/src/runtime-tool-forge.ts:882` and `packages/core/src/runtime-tool-forge.ts:1038-1041`. `omega code-worker` passes the forge's approver to its runtime: `packages/cli/src/code-worker-chat-runtime.ts:465-468` and `packages/cli/src/code-worker-chat-runtime.ts:562-563`; the approver, the profile's policy and the `forge_tool` and `improve_tool` check: `packages/cli/src/code-worker-forged-tool-approval.ts:62-148`; the prompt and how it ends: `packages/cli/src/code-worker-forged-tool-approval.ts:159-205`; the notice at start: `packages/cli/src/code-worker-tool-forge.ts:103-117`. `sync_tools`: `packages/core/src/agent-toolkit.ts:265-270`. An earlier composite is refused: `packages/core/src/forged-composite-stub.ts:12-14`, `packages/core/src/agent-toolkit-compose.ts:92-95` and `packages/core/src/forged-tool-persistence.ts:240`.
 
 </details>
 
@@ -986,7 +986,7 @@ The first prints `omega code-worker has no provider: the --provider name given (
 
 <details><summary>Source</summary>
 
-The code worker's names and refusal: `packages/cli/src/code-worker-provider-names.ts:16-67`. Which names a refusal shows: `packages/cli/src/provider-name-refusal.ts:73-104`. `createProvider` and the model smoke kinds: `packages/cli/src/provider-name-refusal.ts:145-177`, mapped to exit 2 at `packages/cli/src/cli-main.ts:10807-10813`. The smoke suite's check before any check runs: `packages/cli/src/model-command.ts:382`. The chat's `--provider`: `packages/cli/src/chat-command/provider-flag-refusal.ts:37-75`. An interactive or piped chat: `packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60`; a one-shot chat: `packages/cli/src/chat/startup-runtime.ts:737-744`, its card's name: `packages/cli/src/chat/startup-runtime.ts:746-754`. `--backend` of `omega run`, `omega web` and `omega mcp serve`: `packages/cli/src/backend-provider.ts:51-57`, and none after it: `packages/cli/src/backend-provider.ts:36`. The code worker's `--provider=<name>`: `packages/cli/src/code-worker-equals-form.ts:132-133`, and with no subcommand `packages/cli/src/code-worker-equals-form.ts:129`. The vendor refusal and its closest names: `packages/cli/src/connect/vendor-argument.ts:128-153`, with `--provider=<name>` at `packages/cli/src/connect/vendor-argument.ts:105-111`; `omega connect` and `omega setup`: `packages/cli/src/setup-command.ts:194-198`; a vendor's setup, `packages/cli/src/setup-command.ts:233-437`, and its refusals, `packages/cli/src/connect/setup-provider-flag.ts:78-140`. `omega models --provider`: `packages/cli/src/model-catalog-list.ts:72-75`.
+The code worker's names and refusal: `packages/cli/src/code-worker-provider-names.ts:16-67`. Which names a refusal shows: `packages/cli/src/provider-name-refusal.ts:73-104`. `createProvider` and the model smoke kinds: `packages/cli/src/provider-name-refusal.ts:145-177`, mapped to exit 2 at `packages/cli/src/cli-main.ts:10993-10999`. The smoke suite's check before any check runs: `packages/cli/src/model-command.ts:382`. The chat's `--provider`: `packages/cli/src/chat-command/provider-flag-refusal.ts:37-75`. An interactive or piped chat: `packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60`; a one-shot chat: `packages/cli/src/chat/startup-runtime.ts:737-744`, its card's name: `packages/cli/src/chat/startup-runtime.ts:746-754`. `--backend` of `omega run`, `omega web` and `omega mcp serve`: `packages/cli/src/backend-provider.ts:51-57`, and none after it: `packages/cli/src/backend-provider.ts:36`. The code worker's `--provider=<name>`: `packages/cli/src/code-worker-equals-form.ts:132-133`, and with no subcommand `packages/cli/src/code-worker-equals-form.ts:129`. The vendor refusal and its closest names: `packages/cli/src/connect/vendor-argument.ts:128-153`, with `--provider=<name>` at `packages/cli/src/connect/vendor-argument.ts:105-111`; `omega connect` and `omega setup`: `packages/cli/src/setup-command.ts:198-202`; a vendor's setup, `packages/cli/src/setup-command.ts:258-465`, and its refusals, `packages/cli/src/connect/setup-provider-flag.ts:103-165`. `omega models --provider`: `packages/cli/src/model-catalog-list.ts:72-75`.
 
 </details>
 
@@ -1014,7 +1014,7 @@ On the command line:
 
 <details><summary>Source</summary>
 
-The provider's headers in both modes, with no Claude Code user-agent or system block: `packages/core/src/models.ts:5216-5245`; `clientVersion` ignored: `packages/core/src/models.ts:3482-3487`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4842-4845`. `omega login anthropic --oauth`: `packages/cli/src/connect/providers.ts:131-153`; the beta `omega chat` adds for a stored subscription token: `packages/cli/src/connect/backend.ts:1514`, `packages/cli/src/connect/providers.ts:1058`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:69-169`. A stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/store.ts:596-599`, `packages/cli/src/connect/backend.ts:1498-1520`; counted as set up: `packages/cli/src/connect/store.ts:601-606`, `packages/cli/src/setup-command.ts:1231`; removed with the rest of the `anthropic` entry by `omega auth logout --anthropic`: `packages/cli/src/auth-command.ts:1570-1601`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:289-337`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:168-177`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:75-201`.
+The provider's headers in both modes, with no Claude Code user-agent or system block: `packages/core/src/models.ts:5198-5227`; `clientVersion` ignored: `packages/core/src/models.ts:3482-3487`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4774-4777`. `omega login anthropic --oauth`: `packages/cli/src/connect/providers.ts:131-153`; the beta `omega chat` adds for a stored subscription token: `packages/cli/src/connect/backend.ts:1527`, `packages/cli/src/connect/providers.ts:1058`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:69-169`. A stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/store.ts:596-599`, `packages/cli/src/connect/backend.ts:1511-1533`; counted as set up: `packages/cli/src/connect/store.ts:601-606`, `packages/cli/src/setup-command.ts:1289`; removed with the rest of the `anthropic` entry by `omega auth logout --anthropic`: `packages/cli/src/auth-command.ts:1762-1793`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:289-337`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:172-181`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:75-201`.
 
 </details>
 
@@ -1137,7 +1137,7 @@ A script that matched `coming-soon` or `unavailable-coming-soon` matches nothing
 
 <details><summary>Source</summary>
 
-The chat's answer: `packages/cli/src/chat/command-palette.ts:3454-3470`. The backend status: `packages/cli/src/chat/external-platform-surface.ts:1864-1872`. The two backend boundaries: `packages/cli/src/chat/component-release.ts:929-946`.
+The chat's answer: `packages/cli/src/chat/command-palette.ts:3466-3482`. The backend status: `packages/cli/src/chat/external-platform-surface.ts:1864-1872`. The two backend boundaries: `packages/cli/src/chat/component-release.ts:929-946`.
 
 </details>
 
@@ -1310,7 +1310,7 @@ The trace bound: `packages/core/src/default-trace-sink.ts:57` and `packages/core
 
 <details><summary>Source</summary>
 
-Under `--confine-shell off`, `omega web` refuses a command that names a home credential directory (`packages/cli/src/surface-shell-confinement.test.ts:152-166`), and a script that command starts still reads it (`packages/cli/src/surface-shell-confinement.test.ts:137-147`). On macOS the kernel denies that script's read under `auto` (the same case) and under `required` (`packages/cli/src/surface-shell-confinement.test.ts:170-179`); on Linux `auto` confines nothing (`packages/core/src/sandbox-shell-confinement.test.ts:89-99`).
+Under `--confine-shell off`, `omega web` refuses a command that names a home credential directory (`packages/cli/src/surface-shell-confinement.test.ts:152-166`), and a script that command starts still reads it (`packages/cli/src/surface-shell-confinement.test.ts:137-147`). On macOS the kernel denies that script's read under `auto` (the same case) and under `required` (`packages/cli/src/surface-shell-confinement.test.ts:170-179`); on Linux `auto` confines nothing (`packages/core/src/sandbox-shell-confinement.test.ts:91-101`).
 
 </details>
 
@@ -1350,7 +1350,7 @@ This app does not see a tool added there: it was built from `toolkit.tools`, a c
 
 <details><summary>Source</summary>
 
-In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:11035-11051`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5515-5527`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
+In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:11038-11054`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5515-5527`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
 
 </details>
 
@@ -1409,7 +1409,7 @@ omega gateway --platform telegram --allow 111 --allow 222 --session mine
 
 <details><summary>Source</summary>
 
-The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:50-85`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:122-124` and `packages/cli/src/chat/backend-resolution.ts:389-398`. The gate's exit code: `packages/cli/src/cli-main.ts:7161-7202`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
+The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:50-85`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:122-124` and `packages/cli/src/chat/backend-resolution.ts:407-416`. The gate's exit code: `packages/cli/src/cli-main.ts:7307-7348`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
 
 </details>
 

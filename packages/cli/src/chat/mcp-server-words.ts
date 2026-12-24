@@ -32,6 +32,9 @@ const FILE_NAME =
   /\.(?:[cm]?[jt]sx?|py|json|toml|ya?ml|env|sh|exe|dll|cmd|bat|ps1|jar|whl|tgz|db|sqlite3?|txt|log|md)$/i;
 
 const tails = new WeakMap<McpClient, () => string>();
+/** A file written by hand may hold a number or null in place of a text. */
+const asText = (value: unknown): string =>
+  value === null || value === undefined ? "" : String(value);
 
 function isCredentialName(name: string): boolean {
   return (
@@ -56,7 +59,8 @@ function isCredentialShaped(word: string): boolean {
  * `X-Api-Key: V`), the password of an address, and words that read as generated. A plain word with no such name is
  * not one, so files and packages stay readable.
  */
-export function credentialsGiven(texts: readonly string[]): string[] {
+export function credentialsGiven(given: readonly unknown[]): string[] {
+  const texts = [given].flat().map(asText);
   const found: string[] = [];
   const add = (value: string): void => {
     found.push(value, regExpReplace(value, /^(?:Bearer|Basic|Token)\s+/i, ""));
@@ -92,7 +96,7 @@ export function credentialsGiven(texts: readonly string[]): string[] {
 
 /** Every spelling to mask, longest first; also each line of a value that has several, such as a private key. */
 function spellingsToMask(env: Readonly<Record<string, string>>, args: readonly string[]): string[] {
-  const settings = Object.values(env);
+  const settings = Object.values(env).map(asText);
   const values = [
     ...settings,
     ...settings.flatMap((setting) => credentialsGiven([setting])),

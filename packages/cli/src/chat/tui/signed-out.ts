@@ -17,6 +17,21 @@ export function takesItsPlace(
 }
 
 /**
+ * Whether the person chose `next` with /login in this chat, wherever `removed` was saved (one of several accounts, say): it is
+ * the one that /login writes. An API key after a sign-in is billed for each request, so that is still asked.
+ */
+export function chosenByLogin(
+  removed: ProviderCredential,
+  next: ProviderCredential | undefined,
+): boolean {
+  return (
+    next?.source === "store" &&
+    next.place === "connect" &&
+    !(removed.authMode === "oauth" && next.authMode === "apiKey")
+  );
+}
+
+/**
  * What is left after `removed` is gone, and how to choose it. Another key or account may be paid for by somebody else, or
  * for each request, so the chat never changes to it by itself. `variable` holds the key when it is in the environment.
  */

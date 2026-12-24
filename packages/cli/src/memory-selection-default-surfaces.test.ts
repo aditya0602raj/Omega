@@ -61,7 +61,7 @@ describe("direct surfaces stay default-off and byte-identical", () => {
     };
     const pinned: Record<string, string> = {
       "memory-command.ts: if (command === \"search\") {": "39dca63d4ffa09a390754df5859a3ef7d9d43f6cbc3c939c0fa0e89f41725af7",
-      "memory-command.ts: async function memorySearch(": "8145b4a8cc5cc58f772996427e19e3197db2b85fab670a512ffc6137498f1cba",
+      "memory-command.ts: async function memorySearch(": "f9306dfc1bd747e074e6ac38c236eb1319e2fd3b509d54b19b5f437e6406b334",
       "web-command.ts: if (req.method === \"GET\" && url.pathname === \"/api/memory\") {": "681281945011b892689a21f5d70822c38c2dbe9f371b08c8abc652169f589ee1",
       "web-command.ts: async function handleMemory(": "952c52f83702365afc06eca634c062b4bff55116ce4d19de9cb0240bbe8572b1"
     };

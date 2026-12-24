@@ -67,7 +67,7 @@ import {
   type ChatBackgroundTaskSettlementStatus,
 } from "./background-task-events.js";
 import {
-  backgroundWorktreeBucket,
+  backgroundWorktreeBucket, hasBackgroundCheckouts,
   backgroundWorktreeSessionDirName,
   compareLaneWithWorkspace,
   compareRecordWithWorkspace,
@@ -151,7 +151,7 @@ import { modelCallChild } from "./turn-cost.js";
 import { createSteerRegistry, formatSteerRegisteredReceipt, type SteerTarget } from "./steer-delivery.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundTaskStatus } from "./background-tasks.js";
-import { pendingChatRelaunch } from "./chat-relaunch.js";
+import { pendingChatRelaunch } from "./chat-relaunch-request.js";
 
 export interface ChatBackgroundRuntimeInput {
   readonly app: Pick<OmegaApp, "runtime">;
@@ -572,7 +572,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           if (typeof sessionId === "string") sessions.add(backgroundWorktreeSessionDirName(sessionId));
         }
       }
-      const bucketDir = worktreeBucketDir = await backgroundWorktreeBucket(input.workspaceRoot);
+      const bucketDir = worktreeBucketDir = hasBackgroundCheckouts() ? await backgroundWorktreeBucket(input.workspaceRoot) : undefined;
       const fs = input.worktreeSweepFs ?? (bucketDir === undefined ? undefined : createWorktreeSweepFsIo({ bucketDir, sessions, workspaceRoot: input.workspaceRoot }));
       if (fs === undefined) return;
       const candidates = fs.listCandidates();
@@ -920,7 +920,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     pendingWorktreeLaunches.add(preparing);
     let worktreeResult: Awaited<typeof preparing>;
     try {
-      worktreeResult = await preparing;
+      worktreeResult = await preparing; if (worktreeResult.ok) worktreeBucketDir ??= await backgroundWorktreeBucket(input.workspaceRoot);
     } finally {
       pendingWorktreeLaunches.delete(preparing);
     }

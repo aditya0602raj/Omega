@@ -216,7 +216,7 @@ export interface ChatSlashCompositionInput {
    * `/help all` lists them and `/help <name>` describes them in that surface's words.
    */
   readonly surfaceCommands?: readonly ChatSurfaceCommand[];
-  readonly pr?: PrSlashCommandInput;
+  readonly pr?: PrSlashCommandInput; /** Given for a script: a memory command that could not use the memory says so there (memory-command-problem.ts). */ readonly sayMemoryUnusable?: (error: unknown, line: string) => boolean;
   readonly rich: boolean;
   readonly activityIndicatorEnabled?: boolean;
   readonly workspaceRoot: string;
@@ -881,6 +881,7 @@ export function createChatSlashComposition(
     get currentModel() { return input.getModel(); },
     ...(io.env !== undefined ? { env: io.env } : {}),
     // `use` saves a choice for the next launch: the running chat's model label and saved route stay where its requests go.
+    namedModel: (backend) => modelNamedFor(backend, input.args, input.workspaceRoot, input.io.env ?? process.env),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   };
   const onboardingSlashCommands = createOnboardingSlashCommands<ChatSlashContext>(onboardingWizardInput);
@@ -1333,7 +1334,7 @@ export function createChatSlashComposition(
     agentId: input.getAgent().spec.id,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     json: input.json,
-    io: io,
+    io: io, ...(input.sayMemoryUnusable !== undefined ? { sayMemoryUnusable: input.sayMemoryUnusable } : {}),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
   });
@@ -2010,6 +2011,24 @@ export function createChatSlashComposition(
           const id = randomUUID();
           return { id, traceId: id, content: response.content };
         };
+        // On a route that caches prompts, an automatic fold first asks the active model in a fork of the session's last
+        // request: the same prefix (a cache read), then any earlier turns that request left out and the same summary
+        // prompt (compaction-fork.ts). Undefined sends the helper request. A fork that was sent is session spend too.
+        const forkSummary = async (room: SummaryRoom): Promise<SummaryRun | undefined> => {
+          const route = input.app.runtime.providers.get(provider.id);
+          const model = provider.route?.modelId ?? provider.requestModel ?? input.getModel();
+          const fork = await runAsSessionSpend(input.getSessionSpend?.(), "compaction", { id: "compaction", model }, () => compactionCacheFork({
+            dispatchProvider: route, agentId: agent.id, snapshot, plan, prompt, window: room.window, maxOutputTokens: room.maxOutputTokens,
+            stream: spendBudgetLedgerForProvider(route) === undefined, enabled: compactionSettings.cacheFork !== false,
+            ...(signal !== undefined ? { signal } : {})
+          }), (outcome) => ("response" in outcome ? reportedUsageForSpendResponse(outcome.response) : undefined));
+          if (fork.kind === "skipped") return undefined;
+          summaryModel = model;
+          if ("response" in fork) summaryUsage = usageTotal(summaryUsage, reportedUsageForSpendResponse(fork.response));
+          if (fork.kind !== "summary") return undefined;
+          const id = randomUUID();
+          return { id, traceId: id, content: fork.response.content };
+        };
         const runSummary = async (source: readonly Message[], prompt: string, room: SummaryRoom): Promise<SummaryRun | undefined> => {
           const request = makeSummaryRequest(source, prompt);
           if (!fitsSummary(source, prompt, room)) return undefined;
@@ -2070,7 +2089,11 @@ export function createChatSlashComposition(
           const refuseActive = (reason: string) => summaryModel === undefined ? refuseBeforeCall(reason) : foldedNothing("refused", reason);
           const room = summaryRoom(input.getModel(), provider);
           if (room === undefined) return refuseActive("the model window leaves no room for a summary");
-          if (fitsSummary(plan.toSummarize, prompt, room)) {
+          // An automatic fold tries the cache-safe fork first (forkSummary above); the helper request follows if it gives no summary.
+          if (automatic) summaryRun = await forkSummary(room);
+          if (summaryRun !== undefined) {
+            // The fork wrote the summary.
+          } else if (fitsSummary(plan.toSummarize, prompt, room)) {
             summaryRun = await runSummary(plan.toSummarize, prompt, room);
           } else {
             const chunks = splitSummarySource(plan.toSummarize, room);
@@ -2907,3 +2930,7 @@ import { isBuiltInBedrockProvider } from "./bedrock-backend.js";
 import { resolveTypedBedrockModel } from "./bedrock-model-switch.js";
 import { saveSwitchedModel } from "./model-switch-save.js";
 import { dropRefusedEnvKeys } from "./unnamed-model.js";
+
+// Declared last so the lines above keep their numbers (docs cite them). Imports are hoisted.
+import { compactionCacheFork } from "./compaction-fork.js";
+import { modelNamedFor } from "./named-setup-model.js";

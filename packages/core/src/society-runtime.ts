@@ -41,6 +41,7 @@ import { createSocietyPlanningDeadline, societyPlanningTimeoutResult, type Socie
 import { formSociety } from "./society-emergence.js";
 import type { ToolSynthesisProposal } from "./tool-forge.js";
 import { createDefaultBidder } from "./society-default-bidder.js";
+import { LOCAL_SEATS } from "./society-local-seats.js";
 import { createSocietyDissentRecorder, type SocietyDissentOutcome, type SocietyDissentRuntimeOptions } from "./society-dissent-wiring.js";
 import type {
   SocietyCandidate,
@@ -3325,6 +3326,8 @@ export async function runSociety(
       provider: emergenceProvider,
       // The default bidder gives each role its own member; an injected bidder keeps its own assignment.
       ...(options.emergenceProvider === undefined || options.emergenceProvider.id === "capability-scorer" ? { distinctMembers: true } : {}),
+      // No bidder given and no model to ask: the built-in scorer decides every seat here, without a bid for every pair.
+      ...(options.emergenceProvider === undefined && orchestrationProvider === undefined ? { [LOCAL_SEATS]: true } : {}),
       ...(options.roleBiddingTimeoutMs !== undefined ? { bidTimeoutMs: options.roleBiddingTimeoutMs } : {}),
       ...(options.roleMinimumFitScore !== undefined ? { minimumFitScore: options.roleMinimumFitScore } : {}),
       planId: idGen(),

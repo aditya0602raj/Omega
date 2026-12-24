@@ -101,14 +101,14 @@ export function checkWindowsPrerequisites(
   platform: NodeJS.Platform | undefined,
   commandOnPath: (command: string) => boolean,
   shell: DoctorShell
-): DoctorCheckResult {
+): DoctorCheckResult | undefined {
   const base = {
     id: "windows-prerequisites",
     group: "core" as const,
     label: "Windows shell prerequisites",
-    expected: "Windows: Git on PATH, and a bash that chat finds; other platforms: no Windows prerequisites"
+    expected: "Git on PATH, and a bash that chat finds"
   };
-  if (platform !== "win32") return { ...base, status: "ok", measured: "not applicable" };
+  if (platform !== "win32") return undefined; // no row: the report of 1.x counts its rows
   const git = commandOnPath("git");
   if (!("error" in shell)) {
     if (!git) return { ...base, status: "warn", measured: "Git is not on PATH", fixHint: "install Git for Windows" };
@@ -428,7 +428,7 @@ export function runDoctorChecks(ctx: DoctorContext): readonly DoctorCheckResult[
     checkChatConfigFile(ctx.chatConfigFile, warningsOf("project")),
     checkUserConfigFile(ctx.userConfigFile, warningsOf("user")),
     checkBrowser(ctx.browser)
-  ];
+  ].filter((row) => row !== undefined);
 }
 
 // ── what `omega init` recorded for the project in the current directory (RC walk R8) ───────────

@@ -7,8 +7,8 @@
  */
 import { FileMemoryStore, type MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
-import { memoryFileHold, ProjectMemoryFile, ReadOnlyMemoryFile } from "../project-memory-store.js";
-import { noteChatMemoryOpened } from "../user-data-migration.js"; import { isFixedMember } from "./fixed-member.js";
+import { memoryFileHold, NoProjectMemory, ProjectMemoryFile, ReadOnlyMemoryFile } from "../project-memory-store.js";
+import { chatHasNoProjectMemory, noteChatMemoryOpened } from "../user-data-migration.js"; import { isFixedMember } from "./fixed-member.js";
 import { withBoundedConversationMemory } from "./conversation-memory-bound.js";
 
 export const CHAT_MEMORY_STORE_OPTIONS = {
@@ -22,8 +22,10 @@ export const CHAT_MEMORY_STORE_OPTIONS = {
 /**
  * Default durable store used by both line-mode chat and the TUI. `readBeforeTrust`: a clear-text file is read in a folder that is not trusted too.
  * `named`: the person gave the file with `--memory-store`, so one that came with the project is used.
+ * A memory that could not be opened as the chat started, or whose workspace could not, is not used to the chat's end, also when it opens later.
  */
 export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv = process.env, readBeforeTrust = false, named = false): FileMemoryStore {
+  if (chatHasNoProjectMemory(filePath, env)) return new NoProjectMemory(filePath, CHAT_MEMORY_STORE_OPTIONS);
   // A clear-text file git tracks is read, not written, in a trusted folder; before that a chat reads nothing from it.
   const hold = memoryFileHold(filePath, env);
   noteChatMemoryOpened(filePath, hold);

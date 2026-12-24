@@ -123,7 +123,8 @@ export function sessionExitLine(input: {
 
 /**
  * The same for a chat whose stdout is not a terminal. A script may read the line 1.x printed there, so stdout keeps it
- * byte for byte for a saved session. The command that also names the model, and the reason a save failed, go to stderr.
+ * byte for byte for a session that can be resumed. The command that also names the model, and the reason a save failed,
+ * go to stderr.
  */
 export function sessionExitForScript(input: {
   readonly recordId: string;
@@ -131,11 +132,11 @@ export function sessionExitForScript(input: {
   readonly plainResume: string;
 }): { readonly stdout: string; readonly stderr: string } {
   const line = sessionExitLine(input);
-  const saved = `session saved — ${input.resume}\n`;
-  if (line !== saved) return { stdout: "", stderr: line };
+  if (line.startsWith("session not saved")) return { stdout: "", stderr: line };
+  const named = input.resume === input.plainResume ? "" : `with the same model — ${input.resume}\n`;
   return {
     stdout: `session saved — ${input.plainResume}\n`,
-    stderr: input.resume === input.plainResume ? "" : `with the same model — ${input.resume}\n`,
+    stderr: line === `session saved — ${input.resume}\n` ? named : line,
   };
 }
 /** The launch named its provider or model, so a bare `--continue` would reopen the session on the saved default instead. */

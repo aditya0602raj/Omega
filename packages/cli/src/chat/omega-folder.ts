@@ -193,7 +193,9 @@ export function omegaFolderQuestion(
   const held = [folder, ...linkedPlaces(folder)];
   if (
     root === undefined ||
-    !held.some((entry) => [...places(entry), ...linksTo(entry)].some((place) => inside(root, place)))
+    !held.some((entry) =>
+      [...places(entry), ...linksTo(entry)].some((place) => inside(root, place)),
+    )
   )
     return { lines: [], everyTime: false, ownFolder: false };
   const holds = holdsSinglePaths(sandbox);

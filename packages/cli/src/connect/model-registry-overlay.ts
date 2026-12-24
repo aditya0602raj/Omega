@@ -97,6 +97,11 @@ export interface CompactionSettings {
   readonly keepRecentTurns?: number;
   /** Optional model id used only for the summary call; the active answer model is unchanged. */
   readonly fastModel?: string;
+  /**
+   * False sends an automatic fold's summary request as its own helper request even on a route that
+   * caches prompts, instead of a fork of the session's last request. Default true.
+   */
+  readonly cacheFork?: boolean;
 }
 
 /** The effective compaction settings for one model, with where they came from. */
@@ -108,6 +113,8 @@ export interface ResolvedCompactionSettings {
   readonly keepRecentTurns?: number;
   /** Optional model id used only for the summary call; the active answer model is unchanged. */
   readonly fastModel?: string;
+  /** False only when the settings turn the cache-safe summary fork off. */
+  readonly cacheFork?: boolean;
   readonly source: "default" | "overlay" | "model";
 }
 
@@ -273,7 +280,7 @@ function validateCompaction(
   }
   unknownKeys(
     raw,
-    ["autoCompactPercent", "forecastPercent", "strategy", "keepRecentTurns", "fastModel"],
+    ["autoCompactPercent", "forecastPercent", "strategy", "keepRecentTurns", "fastModel", "cacheFork"],
     at,
     errors,
   );
@@ -319,6 +326,11 @@ function validateCompaction(
     if (typeof fastModel !== "string" || fastModel.trim().length === 0 || fastModel.length > 200 || /[\s\u0000-\u001f\u007f]/u.test(fastModel)) {
       errors.push(`${at}.fastModel: must be a non-empty model id without whitespace`);
     } else out.fastModel = fastModel;
+  }
+  const cacheFork = own(raw, "cacheFork");
+  if (cacheFork !== undefined) {
+    if (typeof cacheFork !== "boolean") errors.push(`${at}.cacheFork: must be true or false`);
+    else out.cacheFork = cacheFork;
   }
   return out;
 }
@@ -1452,6 +1464,7 @@ export function effectiveCompactionSettings(
     strategy,
     ...(keep !== undefined ? { keepRecentTurns: keep } : {}),
     ...(merged.fastModel !== undefined ? { fastModel: merged.fastModel } : {}),
+    ...(merged.cacheFork === false ? { cacheFork: false } : {}),
     source,
   };
 }

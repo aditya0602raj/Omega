@@ -245,7 +245,7 @@ describe("files the user changed before the turn", () => {
   const nextTurn = async (root = workspace): Promise<ChangesBeforeTurn> => {
     const changesBefore = readChangesBeforeTurn(root);
     await changesBefore.read;
-    changesBefore.toolStarts();
+    await changesBefore.toolStarts(undefined);
     return changesBefore;
   };
   const listed = (receipt: VerifyTreeReceipt): readonly string[] =>
@@ -366,18 +366,14 @@ describe("files the user changed before the turn", () => {
     }
   });
 
-  it("count when the first tool ran before Git had answered, or none was seen", async () => {
+  it("count when no tool was seen", async () => {
     put(TEST, "// changed by the user\n");
-    const early = readChangesBeforeTurn(workspace);
-    early.toolStarts();
-    const unseen = readChangesBeforeTurn(workspace);
-    await Promise.all([early.read, unseen.read]);
-    for (const changesBefore of [early, unseen]) {
-      const receipt = await judge("Explain the test", [shell(`cp ${TEST} /tmp/x.js`)], {
-        changesBefore,
-      });
-      expect(codes(receipt)).toContain("test-files-changed");
-    }
+    const changesBefore = readChangesBeforeTurn(workspace);
+    await changesBefore.read;
+    const receipt = await judge("Explain the test", [shell(`cp ${TEST} /tmp/x.js`)], {
+      changesBefore,
+    });
+    expect(codes(receipt)).toContain("test-files-changed");
   });
 });
 

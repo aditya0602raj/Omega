@@ -37,16 +37,16 @@
 import path from "node:path";
 import { realpath, stat } from "node:fs/promises";
 import { ownCopy, ownField, regExpTest } from "./own-fields.js";
-import { checkReadingOnce, type PathReads } from "./path-lookups.js";
+import { askDisk } from "./disk-paths.js"; import { checkReadingOnce, type PathReads } from "./path-lookups.js";
 import { mayNotOpen, onlyInPlainSh, parseShellSteps, type ShellEvent } from "./shell-line-commands.js";
 import { charactersIn, expandShellWord, hasManyBraceWords, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { BASH_ONLY_SYNTAX, joinedLines, lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { exclusionOperands, literalShellField, readsGitObjects, ReadingStopped, shellFieldInfo, ShellPathTracker, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
+import { exclusionOperands, literalShellField, readsGitObjects, ReadingStopped, shellFieldInfo, ShellPathTracker, withoutWebAddresses, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
 import { insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, changesFiles, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, onlyIgnoresSignals, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, SET_BY_THE_SHELL, assignmentTargets, collectFunctionNames, collectShellVariableFacts, readsItsOwnAssignment, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
-import { isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
+import { givesNoInput, isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import { zshCommandLineDivergence, zshProgramCandidates } from "./shell-line-zsh.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -147,7 +147,7 @@ const readsLikeTheLexer = (shell: string): boolean => shell === "posh" || readsL
  * Whether `sh` is Bash here, as on macOS, Fedora and Arch: the first `sh` on the PATH the command gets, or the one it names. The
  * `/bin/sh` of macOS runs the shell that a link names, `/bin/bash` unless the person chose another.
  */
-export async function shIsBash(program: string, searched: string | undefined, platform: string = process.platform, real: (file: string) => Promise<string> = realpath): Promise<boolean> {
+export async function shIsBash(program: string, searched: string | undefined, platform: string = process.platform, real: (file: string) => Promise<string> = (file) => askDisk(file, (each) => realpath(each))): Promise<boolean> {
   const places = program.includes("/") ? [program] : (searched || "/usr/bin:/bin").split(path.delimiter).map((folder) => `${folder || "."}/${program}`); // an empty entry is the folder the command stands in
   for (const place of places) {
     if (!path.isAbsolute(place)) return false;
@@ -310,6 +310,7 @@ function either(one: ShellLineVerdict, other: ShellLineVerdict, argv: readonly s
 async function walkAs(plainSh: boolean, argv: readonly string[], policy: ShellLineReadingPolicy, reads: PathReads): Promise<ShellLineVerdict> {
   const walk = new ShellLineWalk(policy, argv.join(" "), reads);
   walk.plainSh = plainSh;
+  walk.noInput = argv.slice(1).every(givesNoInput);
   try {
     return await walkWhole(walk, argv, policy);
   } catch (error) {
@@ -393,6 +394,8 @@ class ShellLineWalk implements ShellProgramHost {
   plainSh = false;
   /** The shell reads `$'…'` as Bash 5 does. */
   readsBashQuotes = true;
+  /** Nothing in the whole line can hand a program input. */
+  noInput = false;
   /** The shell sets nothing before the line: a name that is not in its environment is empty. */
   readsNoProfile = false;
   /** The words of the line itself, and which of them are only {@link ShellMention}s. */
@@ -424,7 +427,7 @@ class ShellLineWalk implements ShellProgramHost {
     this.denylist = policy.denylist;
     const protectedGit = policy.protectedGitDirectory;
     const kindOf = reads.lookup(async (candidate): Promise<PathKind> => {
-      const info = await stat(candidate);
+      const info = await stat(candidate); // through `lookup`, so never on another computer
       return info.isDirectory() ? "directory" : info.isFile() ? "file" : "other";
     });
     this.gitTargetsProtectedRepository = protectedGit === undefined ? undefined : async (target) => {
@@ -1093,7 +1096,7 @@ class ShellLineWalk implements ShellProgramHost {
   /** Report the paths that may be read inside a longer word, such as the code of `python3 -c`, for a program that may read or change them. */
   private async checkCode(field: ShellFieldInfo): Promise<void> {
     if (this.policy.mayRead === undefined || field.literal === undefined) return;
-    const parts = field.literal.split(/[^\w.\/~+@%-]+/);
+    const parts = withoutWebAddresses(field.literal).split(/[^\w.\/~+@%-]+/);
     if (parts.length > 1) for (const part of new Set(parts)) if (/[./]/.test(part)) await this.checkPath(literalShellField(part), { readableOnly: true });
   }
 

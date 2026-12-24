@@ -483,7 +483,7 @@ export * from "./connectors.js";
 export * from "./runs.js";
 export * from "./streaming.js";
 export * from "./sandbox.js"; export { createForbiddenNameTest, isForbiddenNameFamily } from "./forbidden-names.js";
-export * from "./path-containment.js";
+export * from "./path-containment.js"; export { lookupSpelling, namesShare } from "./disk-paths.js";
 export * from "./sandbox-remote.js";
 export * from "./wsl.js";
 export * from "./sandbox-shell-confinement.js";
@@ -1540,3 +1540,4 @@ export {
 } from "./tool-rate-limits.js";
 export { createOutputEstimate, createSpendQueue, createSpendScale, expectedInputTokens, type OutputEstimate, type SpendHold, type SpendLimit, type SpendQueue, type SpendScale, type SpendStep } from "./spend-queue.js";
 export { isSocietyPlanningCall } from "./society-token-budget.js";
+export { inModelCallResends } from "./model-call-resends.js";

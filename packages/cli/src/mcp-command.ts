@@ -950,8 +950,13 @@ function redactServerSecrets(entry: McpServerEntry): McpServerEntry {
   };
 }
 
+/** `shown`, the text for `arg` with its credentials masked. An argument that is no text and has none stays what it is. */
+function unlessMasked(arg: string, shown: string): string {
+  return typeof arg === "string" || shown !== String(arg) ? shown : arg;
+}
 /** A copy of the entry with the credentials that are found in its command, arguments and address masked. A field that
- *  was written by hand and does not hold text stays as it is, so that it can be seen and repaired. */
+ *  was written by hand and does not hold text stays as it is, so that it can be seen and repaired, unless it is one of
+ *  these credentials, as the number in `["--password", 12345]` is. */
 function withoutCredentials(entry: McpServerEntry): McpServerEntry {
   const secrets = createMcpSecretPlaceholders("omega_masked");
   const masked = (text: string): string => regExpReplace(text, /\$\{OMEGA_MASKED_\w+\}/gu, REDACTED_VALUE);
@@ -959,15 +964,14 @@ function withoutCredentials(entry: McpServerEntry): McpServerEntry {
   // A key without a name of its own, such as one in the path of an address, is found by how it looks.
   const shown = shownServer({
     ...(typeof command === "string" ? { command: secrets.command(command) } : {}),
-    ...(Array.isArray(args) ? { args: secrets.args(args.map((arg) => (typeof arg === "string" ? arg : ""))) } : {}),
+    ...(Array.isArray(args) ? { args: secrets.args(args.map(String)) } : {}),
     ...(typeof url === "string" ? { url: secrets.url(url) } : {})
-  });
-  const shownUrl = ownField(shown, "url");
+  }), shownUrl = ownField(shown, "url");
   return {
     ...entry,
     ...(shown.command !== undefined ? { command: masked(shown.command) } : {}),
     ...(Array.isArray(args)
-      ? { args: args.map((arg, index) => (typeof arg === "string" ? masked(shown.args![index]!) : arg)) }
+      ? { args: args.map((arg, index) => unlessMasked(arg, masked(shown.args![index]!))) }
       : {}),
     ...(shownUrl !== undefined ? { url: masked(shownUrl) } : {})
   };
@@ -1014,7 +1018,7 @@ function withoutProgramPasswords(entry: McpServerEntry): McpServerEntry {
   return {
     ...entry,
     ...(typeof command === "string" ? { command: argument(command) } : {}),
-    ...(Array.isArray(args) ? { args: args.map((arg) => (typeof arg === "string" ? argument(arg) : arg)) } : {})
+    ...(Array.isArray(args) ? { args: args.map((arg) => unlessMasked(arg, argument(String(arg)))) } : {})
   };
 }
 
@@ -1531,9 +1535,7 @@ function shownEntry(entry: McpServerEntry): McpServerEntry {
 
 /** The command, arguments and address of a saved server for `list --json`, with every credential in them masked. */
 function shownTarget(entry: McpServerEntry): Pick<McpServerEntry, "command" | "args" | "url"> {
-  const shown = withoutProgramPasswords(withoutCredentials(entry));
-  const { command, args } = shown;
-  const url = ownField(shown, "url");
+  const shown = withoutProgramPasswords(withoutCredentials(entry)), { command, args } = shown, url = ownField(shown, "url");
   return {
     ...(command !== undefined ? { command } : {}),
     ...(args !== undefined && args.length > 0 ? { args } : {}),

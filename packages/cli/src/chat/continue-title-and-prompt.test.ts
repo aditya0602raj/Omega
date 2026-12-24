@@ -295,13 +295,18 @@ describe("omega chat --continue with a title and a prompt", () => {
       session: "s-parser",
       sent: "do it",
     },
-    // and answers in a new session here.
-    { args: ["--continue=parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it" },
-    {
-      args: ["--continue=zzz", "do it"],
-      exit: 1,
-      says: 'no saved session titled "zzz" in this project.',
-    },
+    // and passes over this form, whose prompt a new session answers. That stays, also at a terminal.
+    { args: ["--continue=parser fix", "do it"], exit: 0, sent: "do it" },
+    { args: ["--continue=zzz", "do it"], exit: 0, sent: "do it" },
+    { args: ["--continue=parser fix", "do it"], tty: true, exit: 0, sent: "do it" },
+    { args: ["--continue", "--continue=zzz", "do it"], exit: 0, session: "s-last", sent: "do it" },
+    // --resume <words> names a saved chat: an unknown one is never a prompt for another chat, not even at a terminal.
+    { args: ["--resume", "parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--resume", "zzz"], exit: 1 },
+    { args: ["--resume=zzz"], exit: 1 },
+    { args: ["--resume", "zzz", "do", "it"], exit: 1 },
+    { args: ["--resume", "zzz"], tty: true, exit: 1 },
+    { args: ["--resume=zzz", "do it"], tty: true, exit: 1 },
   ])(
     "$args $name",
     async ({ args, exit, session, sent, says, stdin, tty = false }) => {

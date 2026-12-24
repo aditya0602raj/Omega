@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ownJsonCopy } from "../own-fields.js";
 import {
   ExplorationController,
@@ -26,9 +27,9 @@ const MAX_TARGET_FILE_BONUS = 8;
 export interface ChatExplorationBudgetClaim {
   readonly allowed: boolean;
   readonly remaining: number;
-  /** Why a repeated, unchanged call was refused. */
+  /** Why a repeated call is refused, if what it would return is unchanged. */
   readonly notice?: string;
-  /** Advice for the model on the first call past the limit; the call itself still runs. */
+  /** Advice for the model on the first new call past the limit; the call itself still runs. */
   readonly hint?: string;
 }
 
@@ -39,6 +40,8 @@ export interface ChatExplorationBudget {
   readonly targetFiles: readonly string[];
   readonly used: number;
   claim(toolName: string, input: JsonObject): ChatExplorationBudgetClaim;
+  /** Notes what the call returned, and says whether the same call returned the same the last time. */
+  unchanged(toolName: string, input: JsonObject, result: JsonValue): boolean;
   /** Another tool ran (an edit, a command): a read repeated after it can see new content, so it starts afresh. */
   noteChange(): void;
 }
@@ -120,6 +123,7 @@ function budgetFromRunContext(runContext: object | undefined): ChatExplorationBu
   const budget = candidate as Partial<ChatExplorationBudget>;
   return typeof budget.claim === "function" &&
     typeof budget.noteChange === "function" &&
+    typeof budget.unchanged === "function" &&
     typeof budget.limit === "number"
     ? (candidate as ChatExplorationBudget)
     : undefined;
@@ -127,6 +131,9 @@ function budgetFromRunContext(runContext: object | undefined): ChatExplorationBu
 
 export function createChatExplorationBudget(request: string): ChatExplorationBudget {
   const targetFiles = targetFilesInRequest(request);
+  const returned = new Map<string, string>();
+  const seen = new Set<string>();
+  let hinted = false;
   const budget: MutableChatExplorationBudget = {
     limit: estimateChatExplorationCalls(request),
     requestLength: request.length,
@@ -134,7 +141,17 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
     used: 0,
     controller: new ExplorationController({ deadRouteThreshold: 3 }),
     noteChange() {
+      seen.clear();
       budget.controller = new ExplorationController({ deadRouteThreshold: 3 });
+    },
+    unchanged(toolName, input, result) {
+      const key = operationKey(toolName, input);
+      const digest = createHash("sha256")
+        .update(JSON.stringify(result) ?? "")
+        .digest("base64");
+      const same = returned.get(key) === digest;
+      returned.set(key, digest);
+      return same;
     },
     claim(toolName, input) {
       const key = operationKey(toolName, input);
@@ -154,10 +171,14 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
       }
 
       budget.used += 1;
+      // Never on a repeat: its result would look new, and the count of unchanged calls (repeated-call-stop.ts) start again.
+      const hint = !hinted && budget.used > budget.limit && !seen.has(key);
+      if (hint) hinted = true;
+      seen.add(key);
       return {
         allowed: true,
         remaining: Math.max(0, budget.limit - budget.used),
-        ...(budget.used === budget.limit + 1 ? { hint: explorationHint(budget) } : {}),
+        ...(hint ? { hint: explorationHint(budget) } : {}),
       };
     },
   };
@@ -172,7 +193,9 @@ function withHint(result: JsonValue, hint: string): JsonValue {
 
 /**
  * Attach the task budget to the file-discovery tools. Every other tool only tells the budget it ran, so a file
- * re-read after an edit is not mistaken for an unchanged route.
+ * re-read after an edit is not mistaken for an unchanged route. A repeated call always looks, because another program
+ * can have changed the file: it is refused only when it returns what it returned the last time. A turn without a budget
+ * in its run context, as a script's is, reads as often as it asks to.
  */
 export function withChatExplorationBudget(tools: readonly ToolDefinition[]): ToolDefinition[] {
   return tools.map((tool) => {
@@ -194,9 +217,10 @@ export function withChatExplorationBudget(tools: readonly ToolDefinition[]): Too
       async execute(input: JsonObject, context: ToolExecutionContext) {
         const budget = budgetFromRunContext(context.runContext);
         const claim = budget?.claim(tool.name, input);
-        if (claim?.allowed === false)
-          throw new Error(claim.notice ?? "Repeated exploration call refused.");
         const result = await tool.execute(input, context);
+        const unchanged = budget?.unchanged(tool.name, input, result) === true;
+        if (claim?.allowed === false && unchanged)
+          throw new Error(claim.notice ?? "Repeated exploration call refused.");
         return claim?.hint === undefined ? result : withHint(result, claim.hint);
       },
     };

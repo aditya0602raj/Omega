@@ -40,7 +40,8 @@ export const SELECTION = {
   darwin: {
     switches:
       /(?:runIf|skipIf)\([^\n]*"darwin"|= process\.platform === "darwin"(?:;| && existsSync\((?:MACOS_SEATBELT_EXECUTABLE|"\/usr\/bin\/sandbox-exec")\))/,
-    names: /confinement|kernel-rules|policy-layers|temp-directory|shell-line-guard|execution-verifier/,
+    names:
+      /confinement|kernel-rules|policy-layers|temp-directory|shell-line-guard|execution-verifier/,
     not: /linux|orchestration/,
     atLeast: 45,
   },

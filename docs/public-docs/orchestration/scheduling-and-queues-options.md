@@ -464,7 +464,7 @@ CI's `postgres` job runs this store through `psql` against PostgreSQL 16 (`packa
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-64`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-105`, `packages/core/src/harness-os/process-queue/postgres-store.ts:420-426`.
+`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-64`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-105`, `packages/core/src/harness-os/process-queue/postgres-store.ts:421-427`.
 
 </details>
 

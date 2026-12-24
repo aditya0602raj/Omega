@@ -1,7 +1,7 @@
 # omega auth
 <!-- page: type=reference status=ready applies-to=cli -->
 
-`omega auth` manages two credential files, both mode `0600` inside a `0700` directory: `~/.omega/connect.json` for Connect vendor credentials (`login`, `status`, `logout`), and `~/.omega/auth.json` for the Future AGI AI Gateway session and the multi-provider keyring (`list`, `providers`, `switch`, `remove`, `refresh`). `$OMEGA_HOME` moves both. `$OMEGA_PROFILE` selects a separate `connect.json` for each profile (`~/.omega/profiles/<name>/connect.json`), but every profile shares the one `auth.json`. Every secret is redacted before display. For the top-level shorthand entry point, see [`omega login`](login.md). For provider tables and TUI `/login` details, see [Set up and log in](../../chat/setup-and-login.md).
+`omega auth` manages two credential files, both mode `0600` inside a `0700` directory: `~/.omega/connect.json` for Connect vendor credentials (`login`, `status`, `logout`), and `~/.omega/auth.json` for the Future AGI AI Gateway session and the multi-provider keyring (`list`, `providers`, `switch`, `remove`, `refresh`). `$OMEGA_HOME` moves both. A profile has a `connect.json` of its own (`~/.omega/profiles/<name>/connect.json`): the profile in `$OMEGA_PROFILE`, or else the one saved with `omega profiles use`, but every profile shares the one `auth.json`. Every secret is redacted before display. For the top-level shorthand entry point, see [`omega login`](login.md). For provider tables and TUI `/login` details, see [Set up and log in](../../chat/setup-and-login.md).
 
 ## Synopsis
 

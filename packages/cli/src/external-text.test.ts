@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerHeldSecretValues } from "./connect/known-secret-values.js";
 import { stringifyForSaving, valuesToMaskWhenSaving } from "./saved-text-masking.js";
 import {
+  growingTextMasked,
   knownValueStream,
   maskExternalText,
   maskKnownValues,
@@ -313,6 +314,50 @@ describe("text Omega did not write is cleaned in one order", () => {
     }
   });
 
+  it("hides the rest of a longer key that starts with a known value, whole and in pieces", () => {
+    const rows: ReadonlyArray<readonly [string, string]> = [
+      [`Authorization: Bearer ${SAVED}Rest9Of7Key`, "Authorization: Bearer [redacted]"],
+      [`Bearer ${SAVED}/Rest9Of7Key now`, "Bearer [redacted] now"],
+      [`bearer ${SAVED}+Rest9.Of7~Key== now`, "bearer [redacted] now"],
+      [`Basic ${SAVED}.Rest9Of7Key.`, "Basic [redacted]."],
+      [`key ${SAVED}Rest9Of7Key, then`, "key [redacted], then"],
+      [`key ${SAVED}-Rest9_Of7Key.`, "key [redacted]."],
+      [`key ${SAVED}\u200bRest9Of7Key.`, "key [redacted]."],
+      [
+        `curl -H "Authorization: Bearer ${SAVED}Rest9Of7Key" https://example.com/a`,
+        'curl -H "Authorization: Bearer [redacted]" https://example.com/a',
+      ],
+      [`Bearer ${SAVED}. Then more...`, "Bearer [redacted]. Then more..."],
+      [`/home/${SAVED}/notes.md`, "/home/[redacted]/notes.md"],
+      [`key=${SAVED}\nNext line`, "key=[redacted]\nNext line"],
+    ];
+    for (const [text, whole] of rows) {
+      expect(maskKnownValues(text)).toBe(whole);
+      expect(maskExternalText(text)).not.toMatch(/Rest9|Of7Key/u);
+      expect(maskExternalText(text, { mayBeCut: true })).not.toMatch(/Rest9|Of7Key/u);
+      for (let size = 1; size <= text.length; size += 1) {
+        const stream = knownValueStream();
+        let out = "";
+        for (let index = 0; index < text.length; index += size) {
+          out += stream.push(text.slice(index, index + size));
+          expect(growingTextMasked(text.slice(0, index + size))).not.toMatch(/Rest|Of7/u);
+        }
+        expect(out + stream.end(), `${size}`).toBe(whole);
+      }
+    }
+  });
+  it("a long text after a hidden value takes no more than linear time", () => {
+    for (const tail of ["a".repeat(320_000), ".".repeat(320_000), "\u200b".repeat(160_000)]) {
+      const text = `Bearer ${SAVED}${tail}!`;
+      const start = performance.now();
+      maskKnownValues(text);
+      const stream = knownValueStream();
+      for (let index = 0; index < text.length; index += 1_000)
+        stream.push(text.slice(index, index + 1_000));
+      stream.end();
+      expect(performance.now() - start).toBeLessThan(2_000);
+    }
+  });
   it("text that ends inside a value with a hidden character shows no part of it", () => {
     const stream = knownValueStream();
     expect(stream.push(`sent ${SAVED.slice(0, 9)}\u200b${SAVED.slice(9, 20)}`) + stream.end()).toBe(
@@ -353,6 +398,72 @@ describe("text Omega did not write is cleaned in one order", () => {
     expect(stream.flush()).toBe("F");
     stream.push(`cut ${SAVED.slice(0, 25)}`);
     expect(stream.flush()).toBe("[redacted]");
+  });
+
+  it("a pause shows an end of up to three characters, and a value that goes on after it stays hidden", () => {
+    for (let length = 1; length <= SAVED.length; length += 1) {
+      const stream = createStreamTerminalSanitizer();
+      let out = stream.push(`The word ${SAVED.slice(0, length)}`) + stream.pause();
+      const end = length === SAVED.length ? "[redacted]" : length < 4 ? SAVED.slice(0, length) : "";
+      expect(out, `${length}`).toBe(`The word ${end}`);
+      expect(stream.pause(), `${length}`).toBe("");
+      for (const letter of SAVED.slice(length)) {
+        out += stream.push(letter) + stream.pause();
+        expect(shown(out, SAVED), `${length}`).toBeLessThan(4);
+      }
+      out += stream.push(" ok") + stream.flush();
+      expect(out.endsWith("[redacted] ok"), out).toBe(true);
+      expect(shown(out, SAVED), `${length}`).toBeLessThan(4);
+    }
+  });
+
+  it("an end that a pause showed is not shown again", () => {
+    for (const [rest, whole] of [
+      ["es it", "Fixes it"],
+      ["", "Fix"],
+      ["ture", "Fixture"],
+      ["Fix it", "FixFix it"],
+    ] as const) {
+      const stream = createStreamTerminalSanitizer();
+      const out = stream.push("The word Fix") + stream.pause() + stream.push(rest) + stream.pause();
+      expect(out + stream.flush()).toBe(`The word ${whole}`);
+    }
+  });
+
+  it("a key that is not saved stays hidden when a pause showed the start it shares with a saved one", () => {
+    registerHeldSecretValues(["sk-ant-api03-Saved8Key6Fixture4Body2Here"]);
+    const stream = createStreamTerminalSanitizer();
+    const out =
+      stream.push("Use sk-") +
+      stream.pause() +
+      stream.push(`${SHAPED.slice(3)} now`) +
+      stream.flush();
+    expect(out).not.toContain("Fixture7");
+    expect(out.startsWith("Use sk-"), out).toBe(true);
+    expect(out.endsWith(" now"), out).toBe(true);
+  });
+
+  it("the full screen shows the last letter of an answer when the model pauses", () => {
+    vi.useFakeTimers();
+    try {
+      let seen = "";
+      const handlers = safeTuiHandlers({
+        onStreamDelta: (text: string) => {
+          seen += text;
+        },
+        onStreamEnd: () => {},
+      } as unknown as TuiEventHandlers);
+      for (const letter of "I read F") handlers.onStreamDelta(letter);
+      expect(seen).toBe("I read ");
+      vi.advanceTimersByTime(1_000);
+      expect(seen).toBe("I read F");
+      handlers.onStreamDelta("iles");
+      handlers.onStreamEnd();
+      vi.advanceTimersByTime(1_000);
+      expect(seen).toBe("I read Files");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("thinking text shows no part of a saved value while it arrives", () => {
@@ -537,7 +648,9 @@ describe("text Omega did not write is cleaned in one order", () => {
           const start = `${"word ".repeat(20_000).slice(0, 65_536 - shown - before.length)}${before}`;
           const message = failedTurnMessage(new Error(`${start}${word} and more`));
           expect(message).toBe(`${start}\u2026`);
-          expect(safeTuiErrorDetail(new Error(`${start}${word} and more`))).not.toContain(word.slice(0, 5));
+          expect(safeTuiErrorDetail(new Error(`${start}${word} and more`))).not.toContain(
+            word.slice(0, 5),
+          );
         }
       }
     }

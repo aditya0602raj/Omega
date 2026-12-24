@@ -6,7 +6,7 @@ import { formatSocietyBudgetStops, type ChatSessionUsageBreakdown } from "./turn
 import { renderRecallStrip } from "../chat-recall-strip.js";
 import { learnedConventionRecord, renderLearnedCard } from "./learning-workflow.js";
 import { formatMemoryMaskedNotice, withMaskedMemoryWrites } from "./memory-masked-notice.js"; import { formatRememberSecretsNotice, toolSecretNoticeLines, type ToolSecretTraceEvent } from "./tool-secret-notice.js";
-import { isAuthError } from "./auth-error-hint.js";
+import { isAuthError, isReplyFormatError } from "./auth-error-hint.js";
 import { buildOneShotTurnFailure, formatOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 export { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
@@ -32,7 +32,7 @@ import {
 } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
 import { chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
-import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { TURN_CREDENTIAL_REFUSED, TURN_SIGN_IN_AGAIN, writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
+import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { TURN_CREDENTIAL_REFUSED, TURN_REPLY_FORMAT, TURN_SIGN_IN_AGAIN, writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
 import { memoryWriteFailureReason } from "./save-failure.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js"; import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
@@ -76,7 +76,7 @@ export interface RenderFailedTurnOutputInput {
   readonly json: boolean;
   readonly turn: number;
   readonly line: string; readonly sessionId?: string;
-  readonly message: string;
+  readonly message: string; /** What refused the call, when that is a model server of this computer: "nothing is listening at …". */ readonly notRunning?: string | undefined;
   readonly initiator?: ChatInitiator;
   readonly attempt?: number;
   readonly maxAttempts?: number;
@@ -143,7 +143,7 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly sessionId?: string;
   readonly events: readonly JsonObject[];
   readonly run: RunOutput;
-  readonly content: string;
+  readonly content: string; /** Set when the turn ended without an answer and without an error. */ readonly noAnswer?: TurnWithoutAnswer;
   readonly completionFileCheck?: ChatCompletionFileCheck;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly initiator?: ChatInitiator;
@@ -221,22 +221,30 @@ export function buildTurnFailureRecovery(input: {
   };
 }
 
+/** The failure for a `--json` record: the error keeps the words of 1.9.0, and why there is no answer has a field of its own. */
+function failureForRecord(input: RenderFailedTurnOutputInput): { readonly message: string; readonly beside: { readonly noAnswer?: Omit<TurnWithoutAnswer, "thrown"> } } {
+  if (input.noAnswer === undefined) return { message: input.message, beside: {} };
+  const { thrown, ...noAnswer } = input.noAnswer;
+  return { message: thrown === undefined ? input.message : failedTurnMessage(thrown), beside: { noAnswer: { ...noAnswer, detail: input.message } } };
+}
+
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
+  const record = failureForRecord(input);
   if (input.oneShot !== undefined) {
     const failed: OneShotTurnFailureInput = { ...input.oneShot, message: input.message, ...(input.noAnswer !== undefined ? { noAnswer: input.noAnswer } : {}), ...(input.answerCut === true ? { answerCut: true } : {}) };
-    if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: buildOneShotTurnFailure(failed) })}\n`);
+    if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: record.message, stopReason: "failed", recovery: buildOneShotTurnFailure(input.noAnswer?.thrown === undefined ? failed : { ...input.oneShot, message: record.message }), ...record.beside })}\n`);
     else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(buildOneShotTurnFailure(failed)));
-    else writeOneShotFailureForScript(input.io, failed);
+    else writeOneShotFailureForScript(input.io, failed, input.notRunning);
     return;
   }
-  const recovery = buildTurnFailureRecovery(input);
+  const recovery = buildTurnFailureRecovery(input.json ? { ...input, message: record.message } : input);
   if (input.json) {
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
       input: input.line, sessionId: ownField(input, "sessionId"),
       ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
-      error: input.message, stopReason: "failed",
-      recovery
+      error: record.message, stopReason: "failed",
+      recovery, ...record.beside
     })}\n`);
     return;
   }
@@ -246,7 +254,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   // stdout keeps the lines of 1.9.0, and stderr has the rest.
   const script = !isInteractiveChatIo(input.io), noAnswer = script ? undefined : input.noAnswer; const full = !script && noAnswer === undefined && isContextWindowFullError(input.message);
   const refused = !script && !full && noAnswer === undefined && isAuthError(input.message);
-  const headline = noAnswer === undefined ? [refused ? `  Turn failed. ${TURN_CREDENTIAL_REFUSED}` : "  Turn failed."] : [`  Turn failed: ${noAnswer.detail}.`, `  ${noAnswer.fix}`];
+  const headline = noAnswer === undefined ? [refused ? `  Turn failed. ${TURN_CREDENTIAL_REFUSED}` : !script && isReplyFormatError(input.message) ? `  Turn failed. ${TURN_REPLY_FORMAT}` : "  Turn failed."] : [`  Turn failed: ${noAnswer.detail}.`, `  ${noAnswer.fix}`];
   const secondary = [
     ...(full || noAnswer !== undefined ? [] : ["  Details withheld."]),
     `  State: ${formatFailureState(recovery.failure)}`
@@ -347,7 +355,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       input: input.line,
       ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       events: input.events,
-      content: input.content,
+      content: input.content, ...(input.noAnswer !== undefined ? { noAnswer: input.noAnswer } : {}),
       ...(input.completionFileCheck !== undefined ? { completionFileCheck: input.completionFileCheck } : {}),
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}), ...(input.run.metadata?.contractVerification !== undefined ? { contractVerification: input.run.metadata.contractVerification } : {}),

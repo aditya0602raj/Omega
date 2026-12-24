@@ -1,4 +1,5 @@
 import {
+  carryModelProviderDefaults,
   isOneKeyFailoverForbidden,
   ModelFallbackError,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
@@ -164,6 +165,7 @@ function pairDefaults(primary: ModelProvider, previous: ModelProvider, pair: Pai
     const answered = (): void => {
       if (!refused || pair.inUse) return;
       pair.inUse = true;
+      carryModelProviderDefaults(previous, both);
       for (const listener of pair.listeners) listener({ model: pair.model, provider: previous });
     };
     return { chain, answered };
@@ -219,6 +221,7 @@ function pairDefaults(primary: ModelProvider, previous: ModelProvider, pair: Pai
         pairDefaults(map(primary), map(previous), pair),
     });
   }
+  carryModelProviderDefaults(active(), both); // so the trace still tells which defaults and settings a request has
   pairs.set(both, { primary, previous, pair });
   return withProviderCredential(both, providerCredential(primary));
 }
@@ -265,7 +268,9 @@ function usesOwnAddress(vendor: ConnectVendor, env: NodeJS.ProcessEnv): boolean 
 /** Whether `address` is OpenAI's, Anthropic's or the Future AGI gateway's own. */
 export function isVendorAddress(address: string): boolean {
   const host = URL.canParse(address) ? new URL(address).hostname : "";
-  return /^(?:[a-z]+\.)?api\.openai\.com$|^api\.anthropic\.com$|(?:^|\.)futureagi\.com$/iu.test(host);
+  return /^(?:[a-z]+\.)?api\.openai\.com$|^api\.anthropic\.com$|(?:^|\.)futureagi\.com$/iu.test(
+    host,
+  );
 }
 
 /** Whether the managed settings of this machine allow `model`. */

@@ -493,7 +493,7 @@ function toolResultSummary(result: ToolResult, screenedError?: string): string {
     return statusSummary;
   }
   const exitCode = shellExitCode(result);
-  if (exitCode !== undefined) return `exit ${exitCode}`;
+  if (exitCode !== undefined && exitCode !== 0) return `exit ${exitCode}`; // 0 keeps the summary of 1.9.0
   switch (result.name) {
     case "file_write":
       return `applied${numberField(content, "bytes") !== undefined ? ` ${numberField(content, "bytes")} bytes` : ""}`;

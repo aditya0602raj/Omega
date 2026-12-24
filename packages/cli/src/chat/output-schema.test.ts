@@ -5,6 +5,7 @@ import type { ModelProvider } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { type OutputJsonSchema, compileOutputSchema, outputSchemaErrors } from "./output-schema.js";
+import { brokenSchemaLine, validateJsonAgainstOutputSchema } from "./structured-io.js";
 
 const cleanup: string[] = [];
 
@@ -28,7 +29,11 @@ async function answerWith(content: string, schema: OutputJsonSchema) {
     },
   };
   let stdout = "";
-  vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  let stderr = "";
+  vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+    stderr += String(chunk);
+    return true;
+  });
   const code = await chatCommand(
     [
       ...["--model", "gpt-4o", "--json", "--lean", "--workspace", home],
@@ -46,7 +51,7 @@ async function answerWith(content: string, schema: OutputJsonSchema) {
       env: { ...process.env, OMEGA_HOME: home, HOME: home },
     },
   );
-  return { code, calls, stdout };
+  return { code, calls, stdout, stderr };
 }
 
 const tree = {
@@ -65,7 +70,7 @@ const tree = {
   },
 };
 
-describe("--output-schema enforces every constraint it accepts", () => {
+describe("--output-schema checks every constraint it knows", () => {
   it.each<[string, OutputJsonSchema, unknown, unknown]>([
     ["uniqueItems", { uniqueItems: true }, ["a", "b"], ["a", "a"]],
     ["contains", { contains: { const: "z" } }, ["a", "z"], ["a"]],
@@ -104,7 +109,7 @@ describe("--output-schema enforces every constraint it accepts", () => {
     ],
     ["not with a note", { not: { type: "number", note: "n" } }, "a", 1],
   ])("%s", (_name, schema, good, bad) => {
-    expect(compileOutputSchema(schema)).toMatchObject({ ok: true });
+    expect(compileOutputSchema(schema).unchecked).toEqual([]);
     expect(outputSchemaErrors(good, schema)).toEqual([]);
     expect(outputSchemaErrors(bad, schema)).not.toEqual([]);
   });
@@ -121,47 +126,156 @@ describe("--output-schema enforces every constraint it accepts", () => {
     expect(outputSchemaErrors(answer, { items: { $ref: "#" } })).not.toEqual([]);
   });
 
-  it.each<[OutputJsonSchema, string]>([
+  // 1.9 used such a schema too: what it did not know it passed over, and a place that names nothing let no value through.
+  it.each<[OutputJsonSchema, string, unknown, unknown]>([
     [
-      { properties: { a: { unevaluatedProperties: false } } },
-      "unevaluatedProperties at #/properties/a is not supported (use additionalProperties)",
+      { required: ["a"], properties: { a: { unevaluatedProperties: false, type: "object" } } },
+      "unevaluatedProperties at #/properties/a (use additionalProperties)",
+      { a: { b: 1 } },
+      { a: 1 },
     ],
-    [{ items: [{ type: "string" }] }, "a list of items at # is not supported (use prefixItems)"],
-    [{ dependencies: { a: ["b"] } }, "dependencies at # is not supported"],
     [
-      { $ref: "https://example.com/answer.json" },
-      '$ref "https://example.com/answer.json" at # does not name a schema in this file',
+      { type: "array", items: [{ type: "string" }] },
+      "a list of items at # (use prefixItems)",
+      [1],
+      "a",
     ],
-    [{ $ref: "#/$defs/missing" }, "does not name a schema in this file"],
-    [{ $ref: "#/$defs/a", $defs: { a: { type: "strng" } } }, "type at #/$defs/a does not have"],
-    [{ pattern: "(" }, 'the pattern "(" at # is not a valid regular expression'],
-    [{ required: "a" }, "required at # does not have a valid value"],
-    [{ minItems: "1" }, "minItems at # does not have a valid value"],
-    [{ anyOf: [] }, "anyOf at # does not have a valid value"],
-    [{ properties: { a: 1 } }, "#/properties/a is not a schema"],
-  ])("refuses %j", (schema, problem) => {
-    const compiled = compileOutputSchema(schema);
-    expect(compiled).toMatchObject({ ok: false, problem: expect.stringContaining(problem) });
-    expect(outputSchemaErrors({}, schema)).not.toEqual([]);
+    [
+      { type: "object", dependencies: { a: ["b"] } },
+      "dependencies at # (use dependentRequired or dependentSchemas)",
+      { a: 1 },
+      1,
+    ],
+    [
+      { properties: { a: { $ref: "https://example.com/a.json" } } },
+      '$ref "https://example.com/a.json" at #/properties/a names no schema in this file, so no value passes there',
+      {},
+      { a: 1 },
+    ],
+    [
+      { properties: { a: { $ref: "#/$defs/a" } }, $defs: { a: { type: "strng" } } },
+      "type at #/$defs/a names no type of JSON Schema, so no value passes there",
+      {},
+      { a: "b" },
+    ],
+    [{ type: ["string", "strng"] }, "a type at # that JSON Schema does not have", "a", 1],
+    [
+      { pattern: "(" },
+      'the pattern "(" at #, which is not a valid regular expression, so no text passes there',
+      1,
+      "a",
+    ],
+    [{ type: "object", required: "a" }, "required at #, whose value is not valid", {}, 1],
+    [{ required: ["a", 1] }, "required at #, whose value is not valid", { a: 1 }, {}],
+    [{ type: "array", minItems: "1" }, "minItems at #, whose value is not valid", [], 1],
+    [
+      { properties: { a: { anyOf: [] } } },
+      "anyOf at #/properties/a lists no schema, so no value passes there",
+      {},
+      { a: 1 },
+    ],
+    [{ type: "object", allOf: [1] }, "#/allOf/0 is not a schema", {}, 1],
+    [{ type: "object", properties: { a: 1 } }, "#/properties/a is not a schema", { a: 1 }, 1],
+  ])("uses %j and names what it cannot check", (schema, unchecked, good, bad) => {
+    expect(compileOutputSchema(schema).unchecked).toEqual([unchecked]);
+    expect(outputSchemaErrors(good, schema)).toEqual([]);
+    expect(outputSchemaErrors(bad, schema)).not.toEqual([]);
   });
 });
 
+describe("the answer 1.9 accepts and the whole schema refuses", () => {
+  it.each<[OutputJsonSchema, unknown, readonly string[]]>([
+    [{ contains: { const: "z" } }, ["a"], ["contains at $"]],
+    [{ properties: { at: { format: "date" } } }, { at: "soon" }, ["format at $/at"]],
+    [{ patternProperties: { "^n": { type: "number" } } }, { n: "" }, ["patternProperties at $/n"]],
+    [{ prefixItems: [{ type: "string" }] }, [1], ["prefixItems at $/0"]],
+    [{ if: { required: ["a"] }, then: { required: ["b"] } }, { a: 1 }, ["then at $/b"]],
+    [{ dependentRequired: { a: ["b"] } }, { a: 1 }, ["dependentRequired at $/b"]],
+    [
+      { propertyNames: { maxLength: 1 }, uniqueItems: true },
+      { long: 1 },
+      ["propertyNames at $/long"],
+    ],
+    [{ minimum: 1, exclusiveMinimum: true }, 1, ["exclusiveMinimum at $"]],
+  ])("%j", (schema, answer, places) => {
+    const check = validateJsonAgainstOutputSchema(JSON.stringify(answer), schema);
+    expect(check).toMatchObject({
+      ok: true,
+      broken: places.map((place) => expect.stringContaining(`${place} (`)),
+    });
+  });
+
+  it("keeps what 1.9 refused, in its words", () => {
+    expect(validateJsonAgainstOutputSchema("1", { uniqueItems: true, type: "array" })).toEqual({
+      ok: false,
+      errors: ["$: expected type array"],
+    });
+  });
+  it.each<[OutputJsonSchema, unknown]>([
+    [
+      { type: "object", properties: { kids: { type: "array", items: { $ref: "#" } } } },
+      { kids: [{ kids: [] }] },
+    ],
+    [
+      { patternProperties: { "^x_": { type: "string" } }, additionalProperties: false },
+      { x_a: "b" },
+    ],
+    [{ $ref: "#/$defs/a%20b", $defs: { "a b": { type: "object" } } }, {}],
+    [{ type: "string", pattern: "^\\d+\\-\\d+$" }, "1-2"],
+    [{ $ref: "#/$defs/l", $defs: { l: { $ref: "#/$defs/l" } } }, {}],
+    [{ not: { format: "email" } }, "abc"],
+  ])("keeps the refusal of 1.9 where it misread the schema: %j", (schema, answer) => {
+    expect(validateJsonAgainstOutputSchema(JSON.stringify(answer), schema)).toMatchObject({
+      ok: false,
+      errors: [expect.any(String)],
+    });
+  });
+  it("writes control characters in a name out, so the line stays one line", () => {
+    const schema = { additionalProperties: { type: "array", uniqueItems: true } };
+    const check = validateJsonAgainstOutputSchema('{"a\\u001b[31mX\\nY":[1,1]}', schema);
+    const line = brokenSchemaLine((check.ok && check.broken) || []);
+    expect(line).toContain("uniqueItems at $/a\\u001b[31mX\\u000aY (");
+    expect(line).toMatch(/^[ -~]+\n$/u);
+  });
+});
 describe("omega chat --output-schema", () => {
   const unique = {
     type: "object",
     properties: { failing: { type: "array", uniqueItems: true } },
   };
 
-  it("exits 2 on an answer that breaks uniqueItems, and 0 on one that keeps it", async () => {
+  it("prints an answer that breaks what 1.9 did not check, exits 0 as it did and names the place on stderr", async () => {
     const broken = await answerWith('{"failing":["a","a"]}', unique);
-    expect(broken).toMatchObject({ code: 2, calls: 2 }); // the refused answer is asked for once more
-    expect(broken.stdout).toContain("OMEGA_OUTPUT_SCHEMA_MISMATCH");
-    expect(await answerWith('{"failing":["a","b"]}', unique)).toMatchObject({ code: 0, calls: 1 });
+    expect(broken).toMatchObject({ code: 0, calls: 1 }); // no second request: 1.9 sent one
+    expect(broken.stdout).not.toContain("SCHEMA");
+    expect(broken.stderr).toContain(
+      "omega chat: --output-schema: the answer is printed, but it breaks uniqueItems at $/failing (must have unique items (items 0 and 1 are equal)).\n",
+    );
+    const kept = await answerWith('{"failing":["a","b"]}', unique);
+    expect(kept).toMatchObject({ code: 0, calls: 1 });
+    expect(kept.stderr).not.toContain("--output-schema");
   });
 
-  it("exits 2 before any model call on a constraint it cannot check", async () => {
-    const run = await answerWith("{}", { unevaluatedProperties: false });
-    expect(run).toMatchObject({ code: 2, calls: 0 });
-    expect(run.stdout).toContain("unevaluatedProperties at # is not supported");
+  it("exits 2 with the words of 1.9 on an answer that breaks what 1.9 checked", async () => {
+    const run = await answerWith('{"failing":[1]}', {
+      type: "object",
+      properties: { failing: { type: "array", uniqueItems: true, items: { type: "string" } } },
+    });
+    expect(run).toMatchObject({ code: 2, calls: 2 }); // the refused answer is asked for once more
+    expect(run.stdout).toContain("OMEGA_OUTPUT_SCHEMA_MISMATCH");
+    expect(run.stdout).toContain('"schemaErrors":["$.failing[0]: expected type string"]');
+  });
+
+  it("goes on with a constraint it cannot check, and names it on stderr", async () => {
+    const run = await answerWith('{"a":1}', { type: "object", unevaluatedProperties: false });
+    expect(run).toMatchObject({ code: 0, calls: 1 });
+    expect(run.stdout).not.toContain("unevaluatedProperties");
+    expect(run.stderr).toContain(
+      "omega chat: --output-schema: Omega cannot check unevaluatedProperties at # (use additionalProperties). The rest of the schema is checked.\n",
+    );
+    expect(await answerWith("[]", { type: "object", unevaluatedProperties: false })).toMatchObject({
+      code: 2,
+      calls: 2,
+    });
   });
 });

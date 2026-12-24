@@ -1879,3 +1879,9 @@ function usesChatGptSignIn(backend: string, env: NodeJS.ProcessEnv): boolean {
 import { ownField } from "../own-fields.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { parseJsonText, readJsonFileSync, readTextFileSync } from "../json-file.js";
+
+/** The folder of the config that a chat reads, for a key saved in `storeDir`: the home of a saved profile holds keys only. */
+export function chatConfigHome(storeDir: string, env: NodeJS.ProcessEnv): string {
+  return storeDir === savedProfileHomeDir(env) ? connectHomeDir(env) : storeDir;
+}
+import { savedProfileHomeDir } from "../connect/store.js";

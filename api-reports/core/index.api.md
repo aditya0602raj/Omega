@@ -42125,6 +42125,9 @@ export class InMemoryWorkflowStore implements WorkflowStore {
     sweep(): Promise<number>;
 }
 
+// @internal
+export function inModelCallResends<T>(count: number, attempt: () => T): T;
+
 // @public
 export function innovationPressureFrom(signals: ThreatSignals): number;
 
@@ -46284,7 +46287,7 @@ export class LocalSandbox implements Sandbox {
     describeTempDirectory(): SandboxTempDirectoryReport;
     dispose(): Promise<void>;
     protected fileToolReadRoots(): readonly string[];
-    inspectCommand(command: SandboxRunCommand): Promise<SandboxCommandInspection>;
+    inspectCommand(command: SandboxRunCommand, allowedReads?: readonly string[]): Promise<SandboxCommandInspection>;
     listEntries(dirPath: string, options?: SandboxListEntriesOptions): Promise<readonly SandboxDirectoryEntry[]>;
     listEntriesBounded(dirPath: string, options: SandboxBoundedListEntriesOptions): Promise<SandboxBoundedDirectoryListing>;
     listFiles(dirPath: string): Promise<string[]>;
@@ -46453,6 +46456,9 @@ export const LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS = 900000;
 
 // @public
 export function longContextReorder(docs: Doc[]): Doc[];
+
+// @public
+export function lookupSpelling(absolute: string, opened?: readonly string[]): string | undefined;
 
 // @public
 export class LoopbackRealtimeTransport extends ChannelBackedTransport {
@@ -54660,6 +54666,9 @@ export interface NamedTeamToolsOptions {
 }
 
 // @public
+export function namesShare(word: string): boolean;
+
+// @public
 export const NATIVE_PROTOCOL_VENDOR_INFO: readonly NativeProtocolVendorInfo[];
 
 // @public
@@ -55093,7 +55102,7 @@ export function normalizeOmegaDurableTaskJournalRecord(input: OmegaDurableTaskJo
 export function normalizeOpenAIBaseUrl(baseUrl: string): string;
 
 // @public
-export function normalizePathForContainment(value: string, platform?: NodeJS.Platform): string;
+export function normalizePathForContainment(value: string, platform?: NodeJS.Platform, opened?: readonly string[]): string;
 
 // @public (undocumented)
 export function normalizePersistedAppProofBundleRecord(value: unknown): unknown;
@@ -67032,7 +67041,8 @@ export interface OmegaRuntimeRunOptions {
         readonly workspaceRoot?: string;
         readonly graderPaths?: readonly string[];
         readonly allowShellProbes?: boolean;
-        readonly maxRepairCycles?: number;
+        readonly maxRepairCycles?: number; /** Check the last repair too, when it called tools. It is never sent back again. @default true */
+        readonly checkLastRepair?: boolean;
         readonly maxTurns?: number;
         readonly maxOutputTokens?: number;
         readonly timeoutMs?: number;
@@ -67131,6 +67141,11 @@ export interface OmegaRuntimeRunOptions {
 // @public
 export interface OmegaRuntimeRunOptions {
     readonly rawStringToolResults?: boolean;
+}
+
+// @public (undocumented)
+export interface OmegaRuntimeRunOptions {
+    readonly turnContext?: string;
 }
 
 // @public (undocumented)
@@ -75349,6 +75364,9 @@ export function previousPolicyVersion<T extends VersionedPolicyRecordLike>(exist
 }): T | undefined;
 
 // @public
+export function previousSmallOpenAiModel(now?: Date): string | undefined;
+
+// @public
 export interface PreWriteVerifyOptions {
     readonly exemptTools?: readonly string[];
     readonly maxBlocksPerCallSignature?: number;
@@ -81210,6 +81228,8 @@ export const REMOTE_ANTI_LEAK_FIELDS: {
     readonly commandMutationMetadataOnlyPaths: "refuse";
     readonly protectIgnoredPaths: "refuse";
     readonly onViolation: "enforced";
+    readonly allowedReads: "ignore";
+    readonly readRefusalHint: "ignore";
 };
 
 // @public
@@ -86183,6 +86203,8 @@ export type SandboxAntiLeakOperation = "read" | "write" | "exec" | "list";
 
 // @public
 export interface SandboxAntiLeakPolicy {
+    // (undocumented)
+    readonly allowedReads?: readonly string[];
     readonly commandMutationExemptPaths?: readonly string[];
     readonly commandMutationMetadataOnlyPaths?: readonly string[];
     readonly forbiddenCommandTokens?: readonly string[];
@@ -86192,6 +86214,8 @@ export interface SandboxAntiLeakPolicy {
     readonly protectIgnoredPaths?: boolean;
     readonly readOnlyNames?: readonly string[];
     readonly readOnlyPaths?: readonly string[];
+    // (undocumented)
+    readonly readRefusalHint?: (protectedPath: string) => string | undefined;
 }
 
 // @public (undocumented)
@@ -100327,6 +100351,11 @@ export interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput 
 }
 
 // @public
+export interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+    readonly isConcurrencySafe?: (input: JsonObject) => boolean;
+}
+
+// @public
 interface ToolDefinition_2<I = unknown, O = unknown> {
     readonly capability?: string;
     // (undocumented)
@@ -108891,6 +108920,9 @@ export function writeTranscriptCheckpoint(workspaceRootDir: string, messages: re
 
 // @public
 export function writeTranscriptCheckpointOrganActivation(workspaceRootDir: string, organActivation: ManagedOrganActivationCheckpointState): void;
+
+// @public
+export function writtenOutAdvice(line: string): string | undefined;
 
 // @public
 export function writtenPathArg(toolName: string, args: JsonObject): string | undefined;

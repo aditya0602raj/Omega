@@ -20,7 +20,14 @@ const MODEL_WRITES_AT_MOST = 16_384;
 const GATEWAY_KEY = ["sk", "agentcc", "fallback", "limit", "fixture", "12345678"].join("-");
 const scratch = mkdtempSync(path.join(tmpdir(), "omega-gateway-fallback-limit-"));
 const PREVIOUS = "openai/gpt-4o-mini";
-beforeAll(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T12:00:00Z"), shouldAdvanceTime: true }));
+beforeAll(
+  () =>
+    void vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-23T12:00:00Z"),
+      shouldAdvanceTime: true,
+    }),
+);
 afterAll(() => {
   vi.useRealTimers();
   rmSync(scratch, { recursive: true, force: true });

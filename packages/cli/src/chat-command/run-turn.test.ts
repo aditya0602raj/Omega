@@ -1,4 +1,4 @@
-import { createRetryingModelProvider, type ModelProvider, type RunOutput } from "@omega/core";
+import { createRetryingModelProvider, modelStreamEventToJson, type ModelProvider, type RunOutput, type TraceEvent } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import type { ChatActiveTurnActivity, ChatActiveTurnActivityUpdate } from "../chat/active-turn-activity.js";
 import type { ChatCommandIo } from "../chat/types.js";
@@ -92,12 +92,14 @@ describe("chat command turn runtime", () => {
     expect(await written({ isTty: true, oneShot: true })).toBe(plain);
   });
 
-  it("names a web page in the reply when a request inside the turn is sent again", async () => {
+  /** The line about a request that is sent again, inside one run or as a new one, and the status that goes with it. */
+  const sentAgain = async (message: string, isTty: boolean, inside: boolean) => {
     const { io, text } = makeIo();
     const { activity, updates } = makeActivity();
     let sendAgain: ((error: unknown) => void) | undefined;
+    let runs = 0;
     await runChatCommandTurnRuntime({
-      io,
+      io: { ...io, isTty },
       activity,
       controller: new AbortController(),
       json: false,
@@ -113,15 +115,35 @@ describe("chat command turn runtime", () => {
       },
       sleep: async () => undefined,
       run: async () => {
-        sendAgain?.(
-          new Error("Model provider bedrock:amazon.nova-lite-v1:0 failed: 502 <html><body>Bad</body></html>"),
-        );
+        runs += 1;
+        if (inside) sendAgain?.(new Error(message));
+        else if (runs === 1) throw new Error(message);
         return makeRunOutput();
       },
     });
+    return { line: /↻ transient error \((.*)\); retrying 1\/3…/su.exec(text())?.[1], updates };
+  };
+  const WEB_PAGE = "Model provider bedrock:amazon.nova-lite-v1:0 failed: 502 <html><body>Bad</body></html>";
+  const REFUSED = `Model provider m1 failed: 503 ${JSON.stringify({ error: { message: "slow" } })}`;
+
+  it("names a web page in the reply when a request inside the turn is sent again", async () => {
     const detail = "502 with a web page in place of an answer";
-    expect(text()).toContain(`↻ transient error (${detail}); retrying 1/3…`);
+    const { line, updates } = await sentAgain(WEB_PAGE, true, true);
+    expect(line).toBe(detail);
     expect(updates).toContainEqual({ phase: "retrying", attempt: 2, detail });
+  });
+
+  it.each([true, false])("prints 1.9.0's words for it on a script's stdout (inside one run: %s)", async (inside) => {
+    expect((await sentAgain(REFUSED, false, inside)).line).toBe(REFUSED.slice(0, 60));
+    expect((await sentAgain(WEB_PAGE, false, inside)).line).toBe(WEB_PAGE.slice(0, 60));
+    expect((await sentAgain(REFUSED, true, inside)).line).toBe("503 slow");
+  });
+
+  it.each([true, false])("masks a key the provider repeats in it (terminal: %s)", async (isTty) => {
+    const key = ["sk-test", "0123456789abcdefghijklmnopqrstuv"].join("-");
+    const { line } = await sentAgain(`Model provider m1 failed: 503 {"error":{"message":"${key}"}}`, isTty, true);
+    expect(line).toBeDefined();
+    expect(line).not.toContain("0123456789");
   });
 
   it("streams text, records tool calls, renders tool results, and captures completed content", async () => {
@@ -496,4 +518,43 @@ describe("chat command turn runtime", () => {
     expect(calls).toBe(3);
     expect(text()).toContain("retrying 2 (1.2s left)");
   });
+
+  it.each(["stream_cut_after_output", "schema_enforcement_failed"])(
+    "the record keeps what came before the call and the call's started event, not the withdrawn part (%s)",
+    async (reason) => {
+      const started = { kind: "model.stream.started", metadata: { providerId: "p" } } as const;
+      const call = {
+        kind: "model.stream.tool_call",
+        toolCall: { id: "call-1", name: "file_read", arguments: { path: "README.md" } },
+      } as const;
+      const retracted = { kind: "model.stream.retracted", metadata: { reason, retry: 1 } } as const;
+      const said = (content: string) => ({ kind: "model.stream.delta", content }) as const;
+      const result = await runChatCommandTurnRuntime({
+        io: makeIo().io,
+        activity: makeActivity().activity,
+        controller: new AbortController(),
+        json: true,
+        turnRich: false,
+        turnLiveStream: false,
+        verboseTools: false,
+        maxRetries: 1,
+        sleep: async () => undefined,
+        run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+          const requests = [
+            [started, said("Reading. "), call],
+            [started, said("Cut"), retracted, said("Cut again"), retracted, said("All of it.")],
+          ];
+          for (const [turn, events] of requests.entries()) {
+            hooks.onTraceEvent({ kind: "model.requested", data: {} } as unknown as TraceEvent);
+            for (const event of events) hooks.onModelStreamEvent(event, { runId: "run-1", turn });
+          }
+          return makeRunOutput();
+        },
+      });
+      const kept = [started, said("Reading. "), call, started, retracted, said("All of it.")];
+      expect(result.events).toEqual(kept.map((event) => modelStreamEventToJson(event)));
+      expect(result.toolCalls.map(({ id }) => id)).toEqual(["call-1"]);
+      expect(result.streamed).toBe("Reading. All of it.");
+    },
+  );
 });

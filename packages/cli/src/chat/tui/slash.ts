@@ -20,6 +20,7 @@ import { SPINNER_STYLE_NAMES, TUI_THEME_NAMES } from "./theme.js";
 import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
 import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
+import { BUILTIN_SLASH_PREFIX, builtinSlashLine, isOwnSlashCommand, type OwnSlashCommand, SLASH_NAMES_FOR_A_SECRET } from "./slash-newer-commands.js";
 import type { ExtensionCommandSpec } from "../../chat-slash-registry.js";
 
 export type TuiSlashAction =
@@ -105,7 +106,9 @@ export interface TuiSlashCommandInfo {
   readonly name: string;
   readonly summary: string;
   /** Commands discovered from the trusted workspace extension point are explicitly marked in menus and help. */
-  readonly source?: "builtin" | "project";
+  readonly source?: "builtin" | "project" | "own";
+  /** The name this built-in has when no command of the person's own has it: `/pr` for the row `/omega:pr`. */
+  readonly builtinName?: string;
   readonly aliases?: readonly string[];
   readonly usage?: string;
   readonly acceptsArgs?: boolean;
@@ -255,7 +258,7 @@ const REMOTE_LOCAL_UI_COMMANDS = new Set([
 
 /** Remote sessions keep presentation-only commands in the App and send every other slash to the server. */
 export function shouldDispatchSlashToRemoteController(line: string): boolean {
-  const normalized = normalizeCompetitorAlias(line);
+  const normalized = normalizeCompetitorAlias(builtinSlashLine(line) ?? line);
   if (!normalized.startsWith("/")) {
     return false;
   }
@@ -295,7 +298,7 @@ export function sessionMutationCommandOf(line: string): string | undefined {
       return verb === "/delete" ? "/delete confirm" : verb;
     }
     case "passthrough":
-      return action.text.startsWith("/") ? sessionMutatingBackendSlash(action.text) : undefined;
+      return action.text.startsWith("/") ? sessionMutatingBackendSlash(builtinSlashLine(action.text) ?? action.text) : undefined;
     default:
       return undefined;
   }
@@ -562,6 +565,16 @@ function tuiNativeJsonReceipt(trimmed: string, token: string): TuiSlashAction | 
 }
 
 export function resolveTuiSlash(line: string): TuiSlashAction {
+  if (isOwnSlashCommand(line)) {
+    return { kind: "passthrough", text: line.trim() };
+  }
+  const builtin = builtinSlashLine(line);
+  const action = resolveBuiltinTuiSlash(builtin ?? line);
+  // The session's registry reads the prefix too, so that it does not take the person's own command.
+  return builtin !== undefined && action.kind === "passthrough" ? { kind: "passthrough", text: line.trim() } : action;
+}
+
+function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
   const trimmed = normalizeCompetitorAlias(line);
   if (trimmed === ":q") {
     return { kind: "exit" };
@@ -1392,6 +1405,37 @@ export function projectSlashCommandEntriesFromSpecs(specs: readonly ExtensionCom
     effectLabel: CHAT_COMMAND_TURN_EFFECT_LABELS["model-turn"],
     safetyLabel: "project prompt",
   }));
+}
+
+/** The list with the person's own commands: a built-in that has the name of one is listed as `/omega:<name>`. */
+export function withOwnSlashCommands(
+  entries: readonly TuiSlashCommandInfo[],
+  own: readonly OwnSlashCommand[],
+): readonly TuiSlashCommandInfo[] {
+  if (own.length === 0) return entries;
+  const owned = new Set(own.map(({ name }) => name));
+  const builtins = entries.filter((entry) => entry.isAlias !== true || !owned.has(entry.name)).map((entry): TuiSlashCommandInfo => {
+    const aliases = entry.aliases?.filter((alias) => !owned.has(alias));
+    const rest = { ...entry, ...(aliases !== undefined ? { aliases } : {}) };
+    if (!owned.has(entry.name)) return rest;
+    const name = `${BUILTIN_SLASH_PREFIX}${entry.name.slice(1)}`;
+    return { ...rest, name, builtinName: entry.name, summary: `Omega · ${entry.summary}`, usage: (entry.usage ?? entry.name).replaceAll(entry.name, name) };
+  });
+  return [...builtins, ...own.map(({ name, summary, kind }): TuiSlashCommandInfo => {
+    const turnEffect = kind === "skill" ? "model-turn" : "model-workflow";
+    return {
+      name,
+      summary: SLASH_NAMES_FOR_A_SECRET.has(name) ? `yours, not Omega's secret field · ${summary}` : summary,
+      source: "own",
+      usage: `${name} [args]`,
+      acceptsArgs: true,
+      category: "extension",
+      categoryLabel: "Your commands",
+      turnEffect,
+      effectLabel: CHAT_COMMAND_TURN_EFFECT_LABELS[turnEffect],
+      safetyLabel: CHAT_COMMAND_TURN_EFFECT_SAFETY_LABELS[turnEffect],
+    };
+  })];
 }
 
 /** Prefix project-owned rows wherever a command list is rendered, without changing the stored description. */

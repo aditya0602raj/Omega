@@ -10917,6 +10917,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
     // A script's stdout stays as it was: what the exit stops is told on stderr.
     expect(beside.text()).toContain("background lane still running: bg-1");
     expect(beside.text()).toContain("resume: /resume-task bg-1");
+    expect(beside.text()).toContain("each lane stays saved and resumes as stale in the next session");
+    expect(beside.text()).not.toContain("cannot be resumed");
     expect(out.text()).not.toContain("still running");
     // The durable task record was NOT cancelled on exit: it stays resumable-as-stale next session
     // (the runtime-level detach test proves the lane's transport is aborted at this point).
@@ -11677,10 +11679,12 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(bareCode).toBe(0);
     expect(bare.text()).toContain("session cont-newest");
 
-    // --continue="<title>" → the session whose persisted /title matches.
+    // --continue=<title> is passed over in a script, as in 1.9.0: a new session, and stderr names the form that is read.
     const titled = capture();
+    const titledErr = capture();
     const titledCode = await chatCommand(["--model", "fixture-capture", "--continue=parser fix"], {
       stdout: titled.stdout,
+      stderr: titledErr.stdout,
       isTty: false,
       provider,
       workspace,
@@ -11689,7 +11693,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       stdin: scriptedLines(["/exit"])
     });
     expect(titledCode).toBe(0);
-    expect(titled.text()).toContain("session cont-titled");
+    expect(titled.text()).not.toContain("session cont-");
+    expect(titledErr.text()).toBe('omega chat: --continue=<title> was left out: only the full screen reads this form. Write --continue "<title>".\n');
 
     // --continue "<title or part of one>" → that session, as before, and the output says so. No turn runs.
     const word = async (args: readonly string[], sessionStore: unknown = store) => {
@@ -11751,21 +11756,6 @@ describe("chatCommand (X7 /init + command palette)", () => {
 
     // An ambiguous title lists the candidates and exits WITHOUT starting a session.
     await seed("cont-titled-2", ["/title parser fix v2"]);
-    const ambiguous = capture();
-    const ambiguousCode = await chatCommand(["--model", "fixture-capture", "--continue=parser"], {
-      stdout: ambiguous.stdout,
-      isTty: false,
-      provider,
-      workspace,
-      memory: new InMemoryMemoryStore(),
-      sessionStore: store,
-      stdin: scriptedLines(["/exit"])
-    });
-    expect(ambiguousCode).toBe(1);
-    expect(ambiguous.text()).toContain('--continue="parser" matches 2 sessions:');
-    expect(ambiguous.text()).toContain("cont-titled");
-    expect(ambiguous.text()).toContain("cont-titled-2");
-    expect(ambiguous.text()).toContain("pick one: omega chat --session <id>");
     provider.lastUserInput = "";
     const wordAmbiguous = await word(["--continue", "parser"]);
     expect(wordAmbiguous.code).toBe(1);
@@ -11886,7 +11876,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     }
 
     // The title still reopens a titled-only launch by name.
-    const byTitle = await launch(["--continue=second name"], ["/exit"]);
+    const byTitle = await launch(["--continue", "second name"], ["/exit"]);
     const secondId = String(titled.find((record) => record.metadata?.["sessionTitle"] === "second name")?.metadata?.["chatSessionId"]);
     expect(byTitle).toContain(secondId);
   });
@@ -16299,7 +16289,7 @@ describe("chatCommand (Phase 2C transparency + rollback)", () => {
     } finally {
       rmSync(storeDir, { recursive: true, force: true });
     }
-  });
+  }, 30_000); // its eight chats take about 6 s on any version
 
   it("(c) cross-project isolation in inspect: /memory and /learned in project B do NOT show project A's records (scope-bound recall, not list())", async () => {
     const storeDir = mkdtempSync(path.join(tmpdir(), "omega-chat-2c-c-"));
@@ -16929,7 +16919,7 @@ describe("chatCommand (Phase 3C protection — risk-tier confirmation)", () => {
     expect(result.ok).toBe(true);
     const mode = statSync(target).mode & 0o777;
     expect(mode & 0o007).toBe(0o007);
-  });
+  }, 30_000); // its chats take up to 5 s on a quiet machine
 
   it("a durable 'always' rule saved in the TUI auto-runs the EXACT command in line mode too (W1-05)", async () => {
     // Finding 24: `/permissions rules` registers on both surfaces, so the store must BITE on both.

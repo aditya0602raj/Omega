@@ -12,7 +12,7 @@
  *   path or anything under it (case-insensitively, which only over-matches).
  */
 import { readdir } from "node:fs/promises";
-import path from "node:path";
+import path from "node:path"; import { askDisk } from "./disk-paths.js";
 import { cannotBeResolved, type PathLookup } from "./path-lookups.js";
 import type { ShellPiece } from "./shell-line-expand.js";
 
@@ -222,7 +222,7 @@ export async function expandGlobOnDisk(base: string, segments: readonly GlobSegm
       budget.entries += 1; // a directory that cannot be read costs a step too
       let names: string[];
       try {
-        names = await readdir((await budget.directoryOnHost?.(dir)) ?? dir);
+        names = await askDisk((await budget.directoryOnHost?.(dir)) ?? dir, (each) => readdir(each));
       } catch {
         if (await cannotBeResolved(dir, budget.realPath)) return "overflow";
         names = [];

@@ -153,7 +153,8 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
       return `(${INSERT_VALUES.replace(/\$(\d+)/g, (_match, indexText: string) => `$${offset + Number(indexText)}`)})`;
     });
     try {
-      this.client.query(`BEGIN; INSERT INTO ${this.tableRef} (${INSERT_COLUMNS}) VALUES ${values.join(", ")}; COMMIT;`, params);
+      // One statement: it is atomic by itself, and a client that prepares statements refuses several in one query.
+      this.client.query(`INSERT INTO ${this.tableRef} (${INSERT_COLUMNS}) VALUES ${values.join(", ")}`, params);
     } catch (error) {
       throw this.conflictOr(error, events[0]!);
     }
@@ -166,9 +167,9 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
       params.push(...insertParams(event, this.streamId));
       return `(${INSERT_VALUES.replace(/\$(\d+)/g, (_match, indexText: string) => `$${offset + Number(indexText)}`)})`;
     });
-    const insert = values.length === 0 ? "" : ` INSERT INTO ${this.tableRef} (${INSERT_COLUMNS}) VALUES ${values.join(", ")};`;
+    const drop = `DELETE FROM ${this.tableRef} WHERE stream_id = $1 AND event_seq < $2`;
     try {
-      this.client.query(`BEGIN; DELETE FROM ${this.tableRef} WHERE stream_id = $1 AND event_seq < $2;${insert} COMMIT;`, params);
+      this.client.query(values.length === 0 ? drop : `WITH dropped AS (${drop}) INSERT INTO ${this.tableRef} (${INSERT_COLUMNS}) VALUES ${values.join(", ")}`, params);
     } catch (error) {
       throw events[0] === undefined ? error : this.conflictOr(error, events[0]);
     }

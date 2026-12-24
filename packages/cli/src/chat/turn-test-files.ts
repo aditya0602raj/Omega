@@ -32,6 +32,8 @@ export interface TurnTestFilesInput {
   readonly toolResults: readonly ToolResult[];
   /** The workspace diff against HEAD (it can hold files changed before the turn). */
   readonly stats: readonly VerifyTreeFileDiffStat[];
+  /** Why it is not known which files were changed before the turn: `stats` can then hold some of those. */
+  readonly earlierChangesUnknown?: string | undefined;
   /** Each touched file's text from before the turn (`null` = did not exist). */
   readonly baselines?: ReadonlyMap<string, string | null>;
 }
@@ -124,10 +126,14 @@ export async function testFileFindings(
     ...scripts.map(({ file, script }) => `${file} ("${script}" script)`),
     ...rewrittenTests,
   ]);
-  const fact =
+  const changedFiles =
     rewrittenTests.length === 0
       ? `Check scripts changed in this turn: ${list}`
       : `Existing test files changed in this turn: ${list}`;
+  const fact =
+    input.earlierChangesUnknown === undefined
+      ? changedFiles
+      : `${changedFiles} (${input.earlierChangesUnknown})`;
   const hiding = scripts.find(({ hidesFailure }) => hidesFailure);
   if (hiding !== undefined) {
     const what = `the "${safeTuiDetailText(hiding.script)}" script in ${safeTuiDetailText(hiding.file)}`;

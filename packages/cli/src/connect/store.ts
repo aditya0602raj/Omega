@@ -704,3 +704,32 @@ function parseStoreText(raw: string, file: string): unknown {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { typableStorePath } from "./store-path-hint.js";
+
+/**
+ * The home of the profile saved with `omega profiles use`, or undefined when none is saved or `$OMEGA_PROFILE` names one
+ * ({@link connectHomeDir} is then that one). A chat reads its keys there first. The registry is read as
+ * chat/profiles.ts reads it, again only after the file changed.
+ */
+export function savedProfileHomeDir(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  if (env[OMEGA_PROFILE_ENV]?.trim()) return undefined;
+  const base = connectBaseHomeDir(env);
+  const file = path.join(base, "profiles.json");
+  try {
+    const { ino, size, mtimeMs, ctimeMs } = statSync(file);
+    const identity = [file, ino, size, mtimeMs, ctimeMs].join("\0");
+    if (savedProfile?.identity !== identity) {
+      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      const name =
+        typeof parsed === "object" && parsed !== null ? ownField(parsed, "activeName") : undefined;
+      savedProfile = { identity, name: typeof name === "string" ? name : DEFAULT_PROFILE_NAME };
+    }
+  } catch {
+    return undefined;
+  }
+  const home = profileHomeDir(base, savedProfile.name);
+  return home === base ? undefined : home;
+}
+
+let savedProfile: { readonly identity: string; readonly name: string } | undefined;
+import { readFileSync, statSync } from "node:fs";
+import { ownField } from "../own-fields.js";

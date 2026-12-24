@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5304-5313`
-- `packages/core/src/models.ts:10362-10367`
+- `packages/core/src/models.ts:5286-5295`
+- `packages/core/src/models.ts:10424-10429`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:102-132`
-- `packages/core/src/models.ts:4617-4617`
+- `packages/core/src/models.ts:4546-4546`
 
 </details>
 
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:2391-2392`
-- `packages/memory/src/stores/memory.ts:2464-2474`
+- `packages/memory/src/stores/memory.ts:2394-2395`
+- `packages/memory/src/stores/memory.ts:2467-2477`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:47-56`
-- `packages/cli/src/society-run-command.ts:240-377`
+- `packages/cli/src/society-run-command.ts:55-64`
+- `packages/cli/src/society-run-command.ts:251-398`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-139`
-- `packages/cli/src/cli-main.ts:1514`
+- `packages/cli/src/cli-main.ts:1521`
 
 </details>
 
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7098-7172`
+- `packages/core/src/sandbox.ts:7093-7167`
 
 </details>
 
@@ -355,9 +355,9 @@ Source:
 
 - `packages/core/src/mcp.ts:73-77`
 - `packages/core/src/mcp.ts:775-788`
-- `packages/core/src/mcp.ts:1446-1458`
-- `packages/core/src/mcp.ts:2534`
-- `packages/core/src/mcp.ts:2583-2589`
+- `packages/core/src/mcp.ts:1448-1460`
+- `packages/core/src/mcp.ts:2536`
+- `packages/core/src/mcp.ts:2585-2591`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3666-3670`
-- `packages/core/src/mcp.ts:4430-4446`
+- `packages/core/src/mcp.ts:3668-3672`
+- `packages/core/src/mcp.ts:4432-4448`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`

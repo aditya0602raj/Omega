@@ -558,14 +558,14 @@ const REWORDED_VIEWS: Readonly<Record<string, RewordedView>> = {
   "tui fresh /workflows": WORKFLOWS_INVENTORY_OME74,
   "startup fresh /commands --all": STARTUP_COMMANDS_WITH_MODEL,
   "startup fresh /help all": STARTUP_COMMANDS_WITH_MODEL,
-  // The workspace of these rows holds one README.md and no git, so the welcome offers work on documents.
+  // A script gets the welcome of 1.9.0 in a folder of documents too. With its model name put back, this is its text byte for byte.
   "startup fresh /home": {
     now: [
-      "What do you want done?",
-      "    ▸ 1 note → turn them into a weekly report — shows the plan first",
+      "What do you want to build?",
+      "/init           scan this project",
       "inspect scoped memory, stored conventions, provenance"
     ],
-    gone: ["What do you want to build?", "· sandbox on", "learn this project", "learned conventions"]
+    gone: ["What do you want done?", "· sandbox on", "learn this project", "learned conventions"]
   },
   "fresh /now --debug --json": MEMORY_ORGAN_PURPOSE,
   "ready /now --debug --json": MEMORY_ORGAN_PURPOSE,
@@ -652,7 +652,7 @@ const PINNED_WITH_MAINTAINER: Readonly<Record<string, string>> = {
   "startup fresh /commands --all": "e52bb5fb005be18d3cb3cf13e48f82f73cf07bd033ae657ee17710b6926ff657 647",
   "startup fresh /help all": "e52bb5fb005be18d3cb3cf13e48f82f73cf07bd033ae657ee17710b6926ff657 647",
   "startup fresh /actions": "24196d296119ca95489ba109db99ebb9dfade8af78a20d2955d0c3a98e9a136a 2544",
-  "startup fresh /home": "3d37e1263b49ea0daf4a9bacb4910e21b5b95615096600266bc1cb637b6df74e 8613"
+  "startup fresh /home": "7e130617d64f707fb7aea3907a78ed383680055ac4cce8091ac1e81b92ef8d97 8608"
 };
 
 /** The guide: every human spelling of it. */

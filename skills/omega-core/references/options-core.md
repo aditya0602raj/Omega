@@ -5534,7 +5534,7 @@ Fields: `providers`, `tools`, `artifactService`, `artifactAppName`, `skills`, `m
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/runtime.ts`; reached from `new OmegaRuntime().run(options)`.
 
-Fields: `priorToolOffers`, `toolErrors`, `toolRetry`, `onModelRefusal`, `model`, `subagentModelPolicy`, `subagentModelId`, `onModelStreamEvent`, `onModelResponse`, `onModelFailure`, `onToolPlan`, `onToolExecutionStarted`, `onToolExecutionSettled`, `onToolResult`, `onTurnCommitted`, `onToolApprovalPending`, `pendingToolTurn`, `receiptCarry`, `signal`, `shellJobs`, `initialToolChoice`, `parallelToolCalls`, `initialReasoningEffort`, `modelSettings`, `maxToolCalls`, `toolCallBudget`, `strictToolAllowlist`, `suppressEmbodimentEpisodeWrites`, `suppressAdaptiveToolObservations`, `skipAdversarialVerify`, `completionContract`, `continueOnOutputTruncation`, `cacheSafeOverflowTrim`, `contextOverflowRefillFraction`, `onContextWindowExceeded`, `failOnOutputTruncation`, `verifyBeforeFinish`, `budgetWarning`, `requestBodyLimitBytes`, `verifyGate`, `epistemicLedger`, `pidBudgetController`, `promptCacheKey`, `workspaceTransactions`, `contractVerifier`, `preFinishCheck`, `completionAudit`, `actionFollowThrough`, `journal`, `agents`, `streamReadOnlyVerificationTurns (from OmegaRuntimeRunOptions)`, `onSelectedToolPlan (from OmegaRuntimeRunOptions)`, `deadline (from OmegaRuntimeRunOptions)`, `deadlineFinishNudge (from OmegaRuntimeRunOptions)`, `deadlineCounters (from OmegaRuntimeRunOptions)`, `onBeforeCompact (from OmegaRuntimeRunOptions)`, `outputTruncation (from OmegaRuntimeRunOptions)`, `runContext (from OmegaRuntimeRunOptions)`, `dedupeIdenticalMutations (from OmegaRuntimeRunOptions)`, `modelRetry (from OmegaRuntimeRunOptions)`, `inputAuthoredByOwner (from OmegaRuntimeRunOptions)`, `beforeFirstModelDispatch (from OmegaRuntimeRunOptions)`, `rawStringToolResults (from OmegaRuntimeRunOptions)`.
+Fields: `priorToolOffers`, `toolErrors`, `toolRetry`, `onModelRefusal`, `model`, `subagentModelPolicy`, `subagentModelId`, `onModelStreamEvent`, `onModelResponse`, `onModelFailure`, `onToolPlan`, `onToolExecutionStarted`, `onToolExecutionSettled`, `onToolResult`, `onTurnCommitted`, `onToolApprovalPending`, `pendingToolTurn`, `receiptCarry`, `signal`, `shellJobs`, `initialToolChoice`, `parallelToolCalls`, `initialReasoningEffort`, `modelSettings`, `maxToolCalls`, `toolCallBudget`, `strictToolAllowlist`, `suppressEmbodimentEpisodeWrites`, `suppressAdaptiveToolObservations`, `skipAdversarialVerify`, `completionContract`, `continueOnOutputTruncation`, `cacheSafeOverflowTrim`, `contextOverflowRefillFraction`, `onContextWindowExceeded`, `failOnOutputTruncation`, `verifyBeforeFinish`, `budgetWarning`, `requestBodyLimitBytes`, `verifyGate`, `epistemicLedger`, `pidBudgetController`, `promptCacheKey`, `workspaceTransactions`, `contractVerifier`, `preFinishCheck`, `completionAudit`, `actionFollowThrough`, `journal`, `agents`, `streamReadOnlyVerificationTurns (from OmegaRuntimeRunOptions)`, `onSelectedToolPlan (from OmegaRuntimeRunOptions)`, `deadline (from OmegaRuntimeRunOptions)`, `deadlineFinishNudge (from OmegaRuntimeRunOptions)`, `deadlineCounters (from OmegaRuntimeRunOptions)`, `onBeforeCompact (from OmegaRuntimeRunOptions)`, `outputTruncation (from OmegaRuntimeRunOptions)`, `runContext (from OmegaRuntimeRunOptions)`, `dedupeIdenticalMutations (from OmegaRuntimeRunOptions)`, `modelRetry (from OmegaRuntimeRunOptions)`, `inputAuthoredByOwner (from OmegaRuntimeRunOptions)`, `beforeFirstModelDispatch (from OmegaRuntimeRunOptions)`, `rawStringToolResults (from OmegaRuntimeRunOptions)`, `turnContext (from OmegaRuntimeRunOptions)`.
 
 ## OmegaSchemaMigrationPlanOptions
 
@@ -5732,7 +5732,7 @@ Fields: `id`, `name`, `direction`, `numbers`, `domain`, `region`, `credentialIds
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/framework.ts`; reached from `seed type`.
 
-Fields: `inputSchema`, `execute (from ToolDefinition)`, `name (from ToolDefinition)`, `description (from ToolDefinition)`, `annotations (from ToolDefinition)`, `mutating (from ToolDefinition)`, `deferLoading (from ToolDefinition)`, `returnsCommand (from ToolDefinition)`, `format (from ToolDefinition)`, `projectResultForModel (from ToolDefinition)`, `describeInputError (from ToolDefinition)`, `isAvailable (from ToolDefinition)`.
+Fields: `inputSchema`, `execute (from ToolDefinition)`, `name (from ToolDefinition)`, `description (from ToolDefinition)`, `annotations (from ToolDefinition)`, `mutating (from ToolDefinition)`, `deferLoading (from ToolDefinition)`, `returnsCommand (from ToolDefinition)`, `format (from ToolDefinition)`, `projectResultForModel (from ToolDefinition)`, `describeInputError (from ToolDefinition)`, `isAvailable (from ToolDefinition)`, `isConcurrencySafe (from ToolDefinition)`.
 
 ## OmegaToolWorkflowStepOptions
 
@@ -7238,7 +7238,7 @@ Fields: `instanceUrl`, `token`, `getToken`, `apiVersion`, `fetch`, `timeoutMs`, 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandboxPolicy.antiLeak`.
 
-Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
+Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`, `allowedReads`, `readRefusalHint`.
 
 ## SandboxBoundedListEntriesOptions
 
@@ -8174,7 +8174,7 @@ Fields: `id`, `name`, `arguments`, `argumentsError`, `providerMetadata`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `seed type`.
 
-Fields: `name`, `description`, `inputSchema`, `annotations`, `mutating`, `deferLoading`, `returnsCommand`, `format`, `projectResultForModel`, `describeInputError`, `isAvailable`, `execute`.
+Fields: `name`, `description`, `inputSchema`, `annotations`, `mutating`, `deferLoading`, `returnsCommand`, `format`, `projectResultForModel`, `describeInputError`, `isAvailable`, `execute`, `isConcurrencySafe (from ToolDefinition)`.
 
 ## ToolEvidencePolicy
 

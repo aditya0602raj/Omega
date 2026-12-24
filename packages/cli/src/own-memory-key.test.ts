@@ -4,6 +4,7 @@ import {
   chmodSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -32,8 +33,9 @@ import {
   memoryFileHold,
   openMemoryFile,
   openMind,
+  openNamedMemoryFile,
 } from "./project-memory-store.js";
-import { upgradeChatMemoryFile } from "./user-data-migration.js";
+import { ensureMemoryStoreMigrated, upgradeChatMemoryFile } from "./user-data-migration.js";
 
 vi.mock("node:tty", async (original) => {
   const tty = await original<typeof import("node:tty")>();
@@ -559,6 +561,75 @@ describe("whether the Omega home can be written", () => {
     expect((await tried())()).toBe(false);
   });
 });
+describe("a workspace that cannot be opened", () => {
+  it("has no project memory when it is a file, and a chat goes on", async () => {
+    const notes = path.join(top, "notes.txt");
+    writeFileSync(notes, "text");
+    for (const workspace of [notes, path.join(notes, "below")]) {
+      const none = path.join(workspace, ".omega", "chat-memory.json");
+      await upgradeChatMemoryFile(none, process.env, () => undefined);
+      await expect(createChatMemoryStore(none).put(note("one"))).rejects.toThrow();
+    }
+    expect(ownKeys()).toEqual([]);
+    expect(readFileSync(notes, "utf8")).toBe("text");
+  });
+
+  describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "for its rights",
+    () => {
+      afterEach(() => {
+        chmodSync(folder, 0o755);
+        chmodSync(path.dirname(file), 0o755);
+      });
+
+      it("has none to the end of the chat, also when the folder opens right after the start", async () => {
+        await memoryFromElsewhere();
+        const before = state();
+        process.chdir(top);
+        chmodSync(folder, 0o000);
+        await upgradeChatMemoryFile(file, process.env, () => undefined);
+        const chat = createChatMemoryStore(file);
+        chmodSync(folder, 0o755); // before the first read
+        await expect(chat.list()).rejects.toThrow(/has no project memory/u);
+        await expect(chat.put(note("one"))).rejects.toThrow(/has no project memory/u);
+        recordDirectoryTrustDecision({
+          workspaceRoot: folder,
+          decision: "trusted",
+          sessionId: "s1",
+        });
+        const lines: string[] = [];
+        await upgradeChatMemoryFile(file, process.env, (line) => lines.push(line));
+        await expect(createChatMemoryStore(file).list()).rejects.toThrow(/has no project memory/u);
+        await expect(chat.put(note("two"))).rejects.toThrow(/has no project memory/u);
+        expect(lines).toEqual([]);
+        expect(state()).toEqual(before);
+        expect(ownKeys()).toEqual([]);
+      });
+
+      it("a folder that opens between the start and the decision, or closes after it, uses nothing without trust", async () => {
+        await memoryFromElsewhere();
+        const before = state();
+        process.chdir(top);
+        const chat = createChatMemoryStore(file); // open at the decision
+        for (const mode of [0o000, 0o755, 0o000, 0o755]) {
+          chmodSync(folder, mode);
+          await expect(chat.list()).rejects.toThrow();
+          await expect(chat.put(note("one"))).rejects.toThrow();
+        }
+        await expect(chat.list()).rejects.toThrow(MemoryFileHeldError);
+        expect(state()).toEqual(before);
+        expect(ownKeys()).toEqual([]);
+      });
+
+      it("is not the case when only .omega/ in it is closed: that stays an error", async () => {
+        await memoryFromElsewhere();
+        chmodSync(path.dirname(file), 0o000);
+        expect(() => memoryFileHold(file)).toThrow(/EACCES/u);
+      });
+    },
+  );
+});
+
 describe.skipIf(process.platform === "win32")("a key from before this release", () => {
   const updated = async (): Promise<void> => {
     await wait(30);
@@ -817,3 +888,151 @@ describe("the mind of omega web and omega code-worker", () => {
     expect(said).toBe("");
   });
 });
+
+describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a memory that cannot be opened",
+  () => {
+    const omega = (): string => path.dirname(file);
+    afterEach(() => {
+      if (lstatSync(omega()).isDirectory()) chmodSync(omega(), 0o755);
+    });
+    /** What keeps the memory closed, the words for it, and the way back. */
+    const closed: Readonly<Record<string, readonly [() => void, string, () => void]>> = {
+      "a closed folder": [
+        () => chmodSync(omega(), 0o000),
+        "permission denied.",
+        () => chmodSync(omega(), 0o755),
+      ],
+      "a file in the place of the folder": [
+        () => {
+          renameSync(omega(), path.join(top, "aside"));
+          writeFileSync(omega(), "text");
+        },
+        "a file is in the place of the folder.",
+        () => {
+          rmSync(omega());
+          renameSync(path.join(top, "aside"), omega());
+        },
+      ],
+      "a folder that is a link to itself": [
+        () => {
+          renameSync(omega(), path.join(top, "aside"));
+          symlinkSync(".omega", omega());
+        },
+        "its links lead in a circle.",
+        () => {
+          rmSync(omega());
+          renameSync(path.join(top, "aside"), omega());
+        },
+      ],
+      "a key that may not be read": [
+        () => chmodSync(`${file}.key`, 0o000),
+        "permission denied for its key chat-memory.json.key.",
+        () => chmodSync(`${file}.key`, 0o600),
+      ],
+      "a memory file that may not be read": [
+        () => chmodSync(file, 0o000),
+        "permission denied.",
+        () => chmodSync(file, 0o600),
+      ],
+    };
+    it.each(
+      Object.keys(closed).flatMap((name) => [
+        [name, true],
+        [name, false],
+      ]),
+    )(
+      "is not used to the end of the chat, and one line says why: %s (trusted folder: %s)",
+      async (name, trusted) => {
+        await memoryFromElsewhere();
+        if (trusted) trust();
+        const before = state();
+        const [close, why, open] = closed[name as string]!;
+        close();
+        const lines: string[] = [];
+        const say = (line: string): number => lines.push(line);
+        await ensureMemoryStoreMigrated(file, { notice: say });
+        const chat = createChatMemoryStore(file);
+        await upgradeChatMemoryFile(file, process.env, say);
+        expect(lines).toEqual([
+          `[omega] The memory in ${path.dirname(file)} cannot be opened: ${why} It is not used: nothing is read from it or saved in it.`,
+        ]);
+        for (const opened of [false, true]) {
+          if (opened) open();
+          await expect(chat.list()).rejects.toThrow(/has no project memory/u);
+          await expect(chat.put(note("one"))).rejects.toThrow(/has no project memory/u);
+          await expect(createChatMemoryStore(file).put(note("two"))).rejects.toThrow();
+        }
+        expect(state()).toEqual(before); // the same key, the same sealed memory, and no file more
+        expect(ownKeys()).toEqual([]);
+      },
+    );
+
+    it("gets no new key when only the key is left and may not be read", async () => {
+      await memoryFromElsewhere();
+      trust();
+      rmSync(file);
+      const key = readFileSync(`${file}.key`, "utf8");
+      chmodSync(`${file}.key`, 0o000);
+      await expect(createChatMemoryStore(file).put(note("one"))).rejects.toThrow();
+      await expect(openMemoryFile(file).put(note("one"))).rejects.toThrow(/EACCES/u);
+      chmodSync(`${file}.key`, 0o600);
+      expect(readFileSync(`${file}.key`, "utf8")).toBe(key);
+      expect(existsSync(file)).toBe(false);
+    });
+
+    it("is not the case when the environment has the key", async () => {
+      await memoryFromElsewhere();
+      vi.stubEnv("OMEGA_MEMORY_FILE_KEY", readFileSync(`${file}.key`, "utf8").trim());
+      chmodSync(`${file}.key`, 0o000);
+      const lines: string[] = [];
+      await ensureMemoryStoreMigrated(file, { notice: (line) => lines.push(line) });
+      expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
+      expect(lines).toEqual([]);
+    });
+
+    it.each(Object.keys(closed))(
+      "is not used by a run, a server or a mind, and gives a command about it the system's error: %s",
+      async (name) => {
+        const memory = path.join(omega(), "memory.json");
+        for (const at of [file, memory]) await memoryFromElsewhere(at);
+        const before = state();
+        const [close, why, open] = closed[name]!;
+        close();
+        if (name.includes("key")) chmodSync(`${memory}.key`, 0o000);
+        if (name.includes("memory file")) chmodSync(memory, 0o000);
+        const run = openNamedMemoryFile(file);
+        const { projectMemory, memoryDreaming } = heldServeMemory(folder, file);
+        expect(memoryDreaming).toEqual({ enabled: false });
+        const isFolder = !/place of the folder|link/u.test(name);
+        const mind = isFolder ? [openMind(omega(), true)!.memory] : [];
+        if (!isFolder) expect(() => openMind(omega(), true)).toThrow(/EEXIST|ELOOP/u); // a mind makes its folder
+        expect(openMind(omega(), false)).toBeUndefined();
+        expect(said.split(`cannot be opened: ${why.slice(0, 15)}`)).toHaveLength(5);
+        await expect(openMemoryFile(file).list()).rejects.toThrow(
+          /^(EACCES|ENOTDIR)|parent is symlink/u,
+        );
+        await expect(openMemoryFile(file).put(note("x"))).rejects.toThrow();
+        const model = openMemoryFile(file, undefined, false);
+        open();
+        for (const at of [memory, `${memory}.key`]) chmodSync(at, 0o600);
+        for (const store of [run, projectMemory!, ...mind, model]) {
+          await expect(store.list()).rejects.toThrow(/has no project memory/u);
+          await expect(store.put(note("x"))).rejects.toThrow(/has no project memory/u);
+        }
+        expect(state()).toEqual(before);
+      },
+    );
+
+    it("does not stop a prompt in a script", async () => {
+      closed["a file in the place of the folder"]![0](); // Omega opens a closed folder of its own again
+      const chat = ["chat", "--backend", "echo", "--model", "echo", "-p", "say it"];
+      await main(chat);
+      expect(process.exitCode ?? 0).toBe(0);
+      expect(printed).toContain("say it");
+      expect(
+        said.split(`${path.join("project", ".omega")} cannot be opened: a file is in`),
+      ).toHaveLength(2);
+    }, 60_000);
+  },
+);

@@ -24,7 +24,7 @@ import {
 } from "@omega/core";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { detectReusableLoginEntries, reusableLoginLabel } from "../chat/reusable-login.js";
-import { OmegaProviderStore } from "./provider-store.js";
+import type { OmegaProviderStore } from "./provider-store.js";
 import { describeAccount, type ProviderAccount, type ProviderSecretMaterial } from "./account.js";
 import { boundApiKeyForLiveCheck, resolveModelSelection } from "./resolve-selection.js";
 import { isLiveCheckRoute, liveCheckCustomModelsUrl, liveCheckHostMismatch, liveKeyCheck, vendorApiKeyCheckEndpoint, verifyVendorApiKey, type LiveCheckVendor, type VendorApiKeyVerification } from "./live-key-check.js";
@@ -110,7 +110,7 @@ export async function providersCommand(
     (io.stderr ?? io.stdout).write(`${line}\n`);
   };
   const env = io.env ?? process.env;
-  const store = io.store ?? new OmegaProviderStore({ env });
+  const store = io.store ?? listedProviderStore(env);
   // The catalog is layered in wherever it is available; without it every model capability resolves
   // `unknown`, which is safe but uninformative. Offline-first: a missing cache is not an error.
   const registry =
@@ -145,7 +145,7 @@ export async function providersCommand(
     case "caps":
       return capabilities({ args, registry, write, warn, json: args.includes("--json") });
     case "check":
-      return await check({ args, store, registry, env, write, warn });
+      return await check({ args, ...(io.store !== undefined ? { store: io.store } : {}), registry, env, write, warn });
     default:
       warn(`Unknown subcommand "${sub}".${subcommandHint(sub, args[1], registry)}\n${PROVIDERS_USAGE}`);
       return 1;
@@ -633,7 +633,7 @@ function capabilities(input: {
  */
 async function check(input: {
   readonly args: readonly string[];
-  readonly store: OmegaProviderStore;
+  readonly store?: OmegaProviderStore; // else the one whose key a request to that provider sends
   readonly registry: ModelRegistry;
   readonly env: NodeJS.ProcessEnv;
   readonly write: (line: string) => void;
@@ -655,7 +655,7 @@ async function check(input: {
   }
   const resolution = await resolveModelSelection({
     selection: { ref: withWholeModelId(parsed.ref, input.registry) },
-    store: input.store,
+    ...(input.store !== undefined ? { store: input.store } : {}),
     registry: input.registry,
     env: input.env
   });
@@ -705,7 +705,7 @@ async function check(input: {
     input.write(maskEchoedSpan(mismatch));
     return 1;
   }
-  const key = await boundApiKeyForLiveCheck({ selection: { ref: withWholeModelId(parsed.ref, input.registry) }, store: input.store, registry: input.registry, env: input.env });
+  const key = await boundApiKeyForLiveCheck({ selection: { ref: withWholeModelId(parsed.ref, input.registry) }, ...(input.store !== undefined ? { store: input.store } : {}), registry: input.registry, env: input.env });
   if (key === undefined) {
     input.warn(`--live checks API keys; the credential for ${maskEchoedSpan(name)} (${maskEchoedSpan(resolution.credentialSource)}) is not one.`);
     return 1;
@@ -784,3 +784,4 @@ async function accountsHint(input: { readonly store: OmegaProviderStore }, name:
   const own = (await input.store.accountsFor(name.toLowerCase()).catch(() => [])).filter((account) => Object.hasOwn(account, "provenance") && account.provenance !== "connect-v1");
   return own.length === 0 ? "" : ` ${own.length === 1 ? "Your account there" : "Your accounts there"}: ${own.map((account) => account.id).join(", ")}. Run: ${command(own[0]!.id)}`;
 }
+import { listedProviderStore } from "../chat/key-stores.js"; // appended so no line above moves

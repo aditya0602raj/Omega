@@ -3,7 +3,7 @@ import {
   builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram, rateAskedLine, writtenOutAdvice,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS, screenToolResultSecrets,
   planTerminalExecCommand,
-  resolveShellForTarget,
+  lookupSpelling, namesShare, resolveShellForTarget,
   shellExecutableForSandbox,
   shellResolutionTarget,
   zshCommandLineDivergence,
@@ -1319,7 +1319,7 @@ async function approveTerminalCommand(
     reason: unfinished !== undefined && cause === "no_interactive_channel" ? sandboxPolicyRefusalReason(unfinished) : approvalDeclineReason(
       `this ${level}-risk command${factor !== undefined ? ` (${factor})` : ""}`,
       cause,
-      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0 && (inspection?.wayOut?.text ?? true)
+      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0 && (inspection?.wayOut?.text ?? true), STARTS_POWERSHELL.test(command)
     ) + (advice === undefined ? "" : ` ${advice}`),
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
@@ -1773,7 +1773,7 @@ const URL_SCHEME_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 function tryRealpath(target: string): string | undefined {
   try {
-    return realpathSync(target);
+    return lookupSpelling(target) === target ? realpathSync(target) : undefined; // never on another computer
   } catch {
     return undefined;
   }
@@ -2061,7 +2061,7 @@ function filterCommandArgPathCandidates(commandName: string, args: readonly stri
 }
 
 function looksLikeNonPathSlashExpression(token: string): boolean {
-  if (!token.startsWith("/") || isWindowsRootedPath(token)) return false;
+  if (!token.startsWith("/") || isWindowsRootedPath(token) || namesShare(token)) return false;
   // Regex/sed/awk expressions contain `,/` address ranges, whitespace, braces, parens,
   // or regex metacharacters with a closing `/` delimiter — never plain nested paths like `/opt/a/b/c`.
   const hasAddressOrSyntax = /,\/|[(){}\s]/u.test(token);
@@ -2787,7 +2787,7 @@ export function chatApprovalRequirement(
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
 const REDUCED_DIRECTORY_COMMAND_FACTOR = "reduced_directory";
 /** a low-risk command asked only because this host gives chat's shell no filesystem isolation. */
-const UNCONFINED_SHELL_COMMAND_FACTOR = "unconfined_shell";
+const UNCONFINED_SHELL_COMMAND_FACTOR = "unconfined_shell"; const STARTS_POWERSHELL = /(?:^|[\s;&|(/\\"'])(?:powershell|pwsh)(?:\.exe)?(?=["'\s;&|)]|$)/iu;
 
 
 /**
@@ -3583,16 +3583,16 @@ function windowsSlashes(token: string): string {
   return process.platform === "win32" ? token.replaceAll("\\", "/").replace(/(^|\/)\.\.[. ]+$/u, "$1..") : token;
 }
 
-/** `//server/share`, and the folders Git Bash shows at its root (`/c/Users`, `/tmp`), which Windows itself does not have. */
+/** The folders Git Bash shows at its root (`/c/Users`, `/tmp`), which Windows itself does not have. */
 function isWindowsRootedPath(token: string): boolean {
-  return process.platform === "win32" && /^\/(?:\/[^/]|(?:[a-z]|bin|cygdrive|dev|etc|home|lib|mingw\d*|mnt|proc|sys|tmp|usr|var)(?:\/|$))/iu.test(token);
+  return process.platform === "win32" && /^\/(?:[a-z]|bin|cygdrive|dev|etc|home|lib|mingw\d*|mnt|proc|sys|tmp|usr|var)(?:\/|$)/iu.test(token);
 }
 
 /**
  * Where a path leads when it is read name by name, the way the system reads it: a link is followed before the `..` that
  * comes after it (`link/../x` lies beside the link's target), while `path.resolve` takes `link/..` away as text.
  * `throughLink`: a link stands on the way, so the same text can lead elsewhere next time. A name that cannot be looked at
- * counts as one.
+ * counts as one, and so does a name on another computer, which is not looked up.
  */
 function pathAsWritten(from: string, written: string): { readonly target: string; readonly throughLink: boolean } {
   const names = (text: string): string[] => text.split(process.platform === "win32" ? /[\\/]/u : "/").reverse();
@@ -3607,9 +3607,11 @@ function pathAsWritten(from: string, written: string): { readonly target: string
       continue;
     }
     at = path.join(at, name);
+    const here = lookupSpelling(at);
+    if (here === undefined) { throughLink = true; continue; } // on another computer: not looked up
     try {
-      if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() !== true) continue;
-      const to = readlinkSync(at);
+      if (lstatSync(here, { throwIfNoEntry: false })?.isSymbolicLink() !== true) continue;
+      const to = readlinkSync(here);
       // macOS keeps /tmp, /var and /etc as links into /private.
       if (tryRealpath(at) !== `/private${at}`) throughLink = true;
       if (++links > 40) continue; // links that lead to each other

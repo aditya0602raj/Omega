@@ -13,7 +13,7 @@ import {
 import { readProviderKeyFile } from "../connect/key-file.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
-import { OmegaProviderStore } from "../providers/provider-store.js";
+import { savedProviderStore } from "./key-stores.js";
 import { writeChatConfigFileAtomically } from "./config.js";
 import { profileConnectStore, profileHome } from "./profiles.js";
 import { ciEnvironment } from "./ci-environment.js";
@@ -68,7 +68,7 @@ export async function storedChatVendors(
     .load()
     .then((config) => config.credentials)
     .catch(() => undefined);
-  const accounts = await new OmegaProviderStore({ env })
+  const accounts = await savedProviderStore(env)
     .list()
     .then((view) => view.accounts)
     .catch(() => []);
@@ -196,7 +196,7 @@ export function chatVendorName(vendor: ConnectVendor): string {
   return VENDOR_PROFILES[vendor].label.replace(/ \(.*\)$/u, "");
 }
 
-/** `Using OpenAI (gpt-4o) with your saved key.`, and with several saved providers why this one and how to change it. */
+/** `Using OpenAI (gpt-6.2-sol) with your saved key.`, and with several saved providers why this one and how to change it. */
 export function storedChatChoiceLine(choice: StoredChatChoice, model: string): string {
   const credential =
     typeof choice.credential === "object"

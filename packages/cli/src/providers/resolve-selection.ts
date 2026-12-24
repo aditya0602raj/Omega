@@ -93,7 +93,6 @@ export async function resolveModelSelection(
 ): Promise<SelectionResolution> {
   const registry = options.registry ?? builtinModelRegistry();
   const env = options.env ?? process.env;
-  const store = options.store ?? new OmegaProviderStore({ env });
 
   const routing = registry.resolveRoute({
     ref: options.selection.ref,
@@ -106,7 +105,7 @@ export async function resolveModelSelection(
     return { ok: false, code: routing.code, message: routing.message };
   }
   const route = routing.route;
-
+  const store = options.store ?? (await import("../chat/key-stores.js")).providerStoreFor(route.provider.id, env);
   const binding = await bindCredential({ route, selection: options.selection, store, env });
   if (!binding.ok) return binding;
   // F-L04-03: OAuth material on an Anthropic account came from a Claude subscription login (no other path
@@ -185,12 +184,12 @@ export async function resolveModelSelection(
 export async function boundApiKeyForLiveCheck(options: ResolveSelectionOptions): Promise<(() => string) | undefined> {
   const registry = options.registry ?? builtinModelRegistry();
   const env = options.env ?? process.env;
-  const store = options.store ?? new OmegaProviderStore({ env });
   const routing = registry.resolveRoute({
     ref: options.selection.ref,
     ...(options.allowDeprecated !== undefined ? { allowDeprecated: options.allowDeprecated } : {})
   });
   if (!routing.ok) return undefined;
+  const store = options.store ?? (await import("../chat/key-stores.js")).providerStoreFor(routing.route.provider.id, env);
   const binding = await bindCredential({ route: routing.route, selection: options.selection, store, env });
   if (!binding.ok || binding.credentialSource === "keyless" || binding.material.kind !== "api-key") return undefined;
   const secret = binding.material.secret;
@@ -679,7 +678,7 @@ function boundCredential(binding: Extract<BindResult, { readonly ok: true }>, ro
   if (credentialSource === "key-file") {
     return { vendor, source: "key-file", authMode: "apiKey", place: "key-file", held: async () => (await readProviderKeyFile(store.dir, vendor, route.provider.aliases)) === key };
   }
-  return account === undefined ? undefined : { vendor, source: "store", authMode: key === undefined ? "oauth" : "apiKey", place: account.id, held: () => providerAccountHeld(store, account.id, key) };
+  return account === undefined ? undefined : { vendor, source: "store", authMode: key === undefined ? "oauth" : "apiKey", place: account.provenance === "connect-v1" ? "connect" : account.id, held: () => providerAccountHeld(store, account.id, key) };
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

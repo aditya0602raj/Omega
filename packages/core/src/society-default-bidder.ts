@@ -76,8 +76,8 @@ function scoreFit(role: { name: string; description?: string }, candidate: { id:
   const candidateAll = candidateWords(candidate, read); // the candidate's whole word for each stem: what the rationale prints
   const nameHit = [...roleName].filter((w) => identity.has(w));
   const covered = [...roleAll].filter((w) => candidateAll.has(w));
-  const coverage = roleAll.size === 0 ? 0 : covered.length / roleAll.size;
-  const fitScore = Math.min(100, Math.round((nameHit.length > 0 ? 60 : 0) + 40 * coverage));
+  // Shared with the seats of a society that asks no model for them (society-local-seats.ts).
+  const fitScore = capabilityPoints(nameHit.length > 0, covered.length, roleAll.size);
   const rationale = covered.length === 0 && nameHit.length === 0
     ? "No role/capability words in common"
     : `Matched ${[...new Set([...nameHit, ...covered])].map((w) => candidateAll.get(w) ?? w).join(", ")}${nameHit.length > 0 ? " (role named like the candidate)" : ""}`;
@@ -282,5 +282,6 @@ function decideEachRoleOnce(roster: ModelBidderRoster): (role: { name: string; d
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskModelRequestForProvider, carryProviderRequestMask } from "./provider-secret-mask.js";
+import { capabilityPoints } from "./society-bid-scoring.js";
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";

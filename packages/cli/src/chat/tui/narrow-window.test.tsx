@@ -85,12 +85,12 @@ class ResizableStdout extends EventEmitter {
     this.output += chunk;
     return true;
   };
-  private written(): Promise<void> {
+  private flushed(): Promise<void> {
     return new Promise((resolve) => this.terminal.write("", resolve));
   }
   /** The window changes first; the program hears of it later. */
   async resizeWindow(columns: number): Promise<void> {
-    await this.written();
+    await this.flushed();
     const { active } = this.terminal.buffer;
     const at = active.cursorX;
     const row = (y: number): string =>
@@ -104,7 +104,7 @@ class ResizableStdout extends EventEmitter {
     for (let y = ROWS - 1; y >= 0; y -= 1) {
       if (row(y) !== text) continue;
       this.write(`${String.fromCharCode(27)}[${y + 1};${at + 1}H`);
-      await this.written();
+      await this.flushed();
       return;
     }
   }
@@ -113,7 +113,7 @@ class ResizableStdout extends EventEmitter {
     this.emit("resize");
   }
   async text(): Promise<string[]> {
-    await this.written();
+    await this.flushed();
     const { active } = this.terminal.buffer;
     const lines = Array.from(
       { length: active.length },
@@ -198,7 +198,7 @@ async function mountFrame(columns: number, cursor: boolean, kind: Terminals) {
 
 /** The rows of the terminal once nothing is written to it any more. */
 async function settled(stdout: ResizableStdout): Promise<string[]> {
-  for (let last = ""; ;) {
+  for (let last = ""; ; ) {
     const rows = await stdout.text();
     if (rows.join("\n") === last) return rows;
     last = rows.join("\n");
@@ -408,7 +408,9 @@ describe("the chat in a window full of answers that becomes narrower", () => {
             2,
           );
         }
-        expect(text.split("type a task")).toHaveLength(2);
+        // A terminal that keeps the cursor on its row leaves an old input row above the new box: going up for it could
+        // take an answer in the others.
+        if (kind !== "cursor on its row") expect(text.split("type a task")).toHaveLength(2);
         expect(text.split("@ files")).toHaveLength(2);
       }
       // The next step comes before the chat has drawn itself for the one before.

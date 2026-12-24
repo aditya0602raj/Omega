@@ -50,7 +50,8 @@ const cli = (file: string) => `packages/cli/src/${file}`;
 
 /** Every source that resolves the Omega home or a per-user directory, and what it writes there. Reviewed against the code. */
 export const WRITERS: Readonly<Record<string, Writer>> = {
-  [cli("connect/store.ts")]: { writes: ["connect.json", "connect.lock", "profiles"] },
+  // Reads profiles.json for the name of the saved profile; chat/profiles.ts writes it.
+  [cli("connect/store.ts")]: { writes: ["connect.json", "connect.lock", "profiles"], other: ["profiles.json"] },
   [cli("account/session-store.ts")]: { writes: ["account.json"] },
   [cli("providers/provider-store.ts")]: { writes: ["providers.json", "providers.lock"] },
   [cli("chat/custom-providers/path.ts")]: { writes: ["providers.json"] },
@@ -72,30 +73,57 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json", "oauth_creds.json", "apps.json"] },
   // Checks only whether another tool's login file exists; it never opens one and writes nothing.
   [cli("chat/reusable-login.ts")]: { writes: [], other: ["auth.json", "apps.json"] },
+  // Says which home a key is read from, saved in and deleted from; it only reads the two files there.
+  [cli("chat/key-homes.ts")]: { writes: [], other: ["connect.json", "providers.json"] },
+  // Opens the stores in those homes; connect/store.ts and providers/provider-store.ts write the files.
+  [cli("chat/key-stores.ts")]: { writes: [] },
   // Reads providers.json to list the added providers; providers/provider-store.ts writes it.
   [cli("connect/providers.ts")]: { writes: [], other: ["providers.json"] },
   [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   // Compares a config file's path with the home and the Omega home to name it by its variable, and writes nothing.
   [cli("chat/config-model-choice.ts")]: { writes: [] },
   [cli("mcp-command.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
-  // Reads connect.json (connectStorePath in connect/store.ts) to mask saved keys, and writes nothing.
-  [cli("connect/stored-secret-values.ts")]: { writes: [] },
+  // Reads the key stores to mask saved keys, and writes nothing.
+  [cli("connect/stored-secret-values.ts")]: { writes: [], other: ["connect.json", "providers.json", "auth.json"] },
   // LaunchServices is read only; studio-open.html is written in the project, not the home.
   [cli("dev/dev-open.ts")]: { writes: [], other: ["com.apple.launchservices.secure.plist"] },
   // The fast answers of `omega auth status` and others: it reads which sign-ins and settings are there and writes nothing.
-  [cli("startup-fast-path.ts")]: { writes: [], other: ["connect.json", "providers.json", "auth.json", "apps.json"] },
+  [cli("startup-fast-path.ts")]: {
+    writes: [],
+    other: ["connect.json", "providers.json", "profiles.json", "auth.json", "apps.json"]
+  },
   [cli("update/release-source.ts")]: { writes: [], other: ["config.json"] },
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
   [cli("update/auto-update.ts")]: { writes: ["auto-update.lock", "owner.json"] },
-  [cli("update/package-manager-update.ts")]: { writes: ["auto-update.log"], other: ["package.json"] },
+  [cli("update/package-manager-update.ts")]: { writes: ["auto-update.log"] },
+  // Reads what a settings entry names under your home, and nothing else there.
+  [cli("chat/allowed-reads.ts")]: { writes: [], other: ["config.json"] },
+  // Names the home folders that a team tool may not touch.
+  [cli("chat/team-tool-sandbox.ts")]: { writes: [] },
+  // Names auto-update.log in a message to an open chat, and writes nothing.
+  [cli("chat/update-watch.ts")]: { writes: [] },
+  // One file per restart, named at run time; the chat that starts deletes it.
+  [cli("chat/restart-note.ts")]: { writes: ["restart"] },
+  // One folder per Omega version, with the files Node makes in it.
+  [cli("compile-cache-folder.ts")]: { writes: ["compile-cache"], derived: ["compile-cache.<process id>"] },
   // Reads the size of npm's cache disk (~/.npm); it writes beside the installed package, not in the home.
   [cli("update/staged-install.ts")]: { writes: [], other: ["package.json"] },
   [cli("gateway-auth-store.ts")]: { writes: ["auth.json"] },
+  // omega doctor reads the project's files and names the compile cache's folder; it writes nothing in the home.
+  [cli("doctor/doctor-command.ts")]: {
+    writes: [],
+    other: ["providers.json", "omega.agent.json", "memory.json", "hooks.json", "installations.json", "first-run.json"]
+  },
   // omega doctor reads who may reach the gateway from these files and writes nothing.
   [cli("doctor/access-control.ts")]: { writes: [], other: ["gateway.json", "gateway-pairing.json", "gateway-identity.json"] },
   [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/saved-workflows.ts")]: { writes: [] },
   [cli("chat/skill-files.ts")]: { writes: [], other: ["skills-lock.json", "metadata.json"] },
+  // Names what Omega keeps in its home, so that a chat opened there gives none of it to a command. It writes nothing.
+  [cli("chat/omega-folder.ts")]: {
+    writes: [],
+    other: ["config.json", "chat.config.json", "managed-settings.json", "permission-profiles.json", "approval-rules.key", "directory-trust.key", "tui-keymap.json", "plugins.json"]
+  },
   // It loads the plugin registry only where plugins.json exists.
   [cli("chat/tui/themes.ts")]: { writes: ["config.json"], other: ["plugins.json"] },
   [cli("migrate/detect.ts")]: {
@@ -201,7 +229,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     writes: [],
     spelledIn: { file: cli("user-data-migration.ts"), names: ["backups"] }
   },
-  [cli("features/feature-catalog.ts")]: { writes: ["config.json", "tui-preferences.json", "feature-reset-receipts.json"], other: ["chat.config.json"] },
+  [cli("features/feature-catalog.ts")]: { writes: ["config.json", "tui-preferences.json"], other: ["chat.config.json"] },
+  [cli("features/feature-reset.ts")]: { writes: ["feature-reset-receipts.json"] },
   [cli("chat/approval-gate.ts")]: { writes: [] },
   [cli("chat/sandbox-policy.ts")]: { writes: [] },
   [cli("chat/tui/live-controller.ts")]: { writes: [], other: ["trajectories.jsonl"] },

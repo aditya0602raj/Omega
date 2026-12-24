@@ -7,7 +7,7 @@ import {
   type ToolRegistry
 } from "@omega/core";
 import { createChatMcpClient, latchMcpCredentialAdmissionRefusal } from "./chat/mcp-bridge.js";
-import { userChatConfigPath } from "./chat/config.js";
+import { userChatConfigPath } from "./chat/config.js"; import { runsInTurn } from "./mcp-call-order.js";
 
 /** How `omega run` and `omega worker` treat the user-scope MCP servers: not at all (`--no-mcp`), when the spec needs them (default), or always (`--mcp config`). */
 export type RunMcpMode = "off" | "auto" | "config";
@@ -120,8 +120,8 @@ export async function bridgeRunMcpServers(
   const connection = await connectRunMcpServers(args, { ...io, missing });
   if (connection === undefined) return undefined;
   if (mode === "auto" && connection.tools.length === 0) { await connection.close(); return undefined; }
-  for (const tool of connection.tools) {
-    if (tools.get(tool.name) === undefined) tools.register(tool);
+  for (const tool of connection.tools) { // one after another, unless the spec says how many calls may run at once
+    if (tools.get(tool.name) === undefined) tools.register(agent.toolConcurrency === undefined ? runsInTurn(tool) : tool);
   }
   const named = new Set(agent.tools ?? []);
   const notOffered = connection.tools.map((tool) => tool.name).filter((name) => !named.has(name));

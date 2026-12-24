@@ -324,7 +324,7 @@ OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx --experimental-lo
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:36-65`, `packages/core/src/declined-write-ledger.ts:333-374`, `packages/core/src/declined-write-ledger.ts:383-442`, `packages/core/src/shell-file-writes.ts:40`, `packages/core/src/declined-write-ledger.ts:184-208`.
+`packages/core/src/declined-write-ledger.ts:36-65`, `packages/core/src/declined-write-ledger.ts:333-374`, `packages/core/src/declined-write-ledger.ts:383-442`, `packages/core/src/shell-file-writes.ts:41`, `packages/core/src/declined-write-ledger.ts:184-208`.
 
 </details>
 
