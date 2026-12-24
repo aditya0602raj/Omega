@@ -684,7 +684,9 @@ With `askMember` on (the default), a member run from `workerProvider` can ask an
 
 `maxConcurrentSubtasks` runs up to that many subtasks of one wave at once, 1 unless set. Each keeps its own `perSubtaskMs`, and a wave ends when all have settled. A value that is not a positive integer throws `RangeError`.
 
-Above 1, `maxSubtaskRuns` and `maxMessages` stop the run at the same subtasks as at 1 when members send no messages of their own. `maxSubtaskRuns` counts the subtasks already running. A started subtask whose delegation is not yet sent counts against `maxMessages`, so the next one waits for room. Members' own messages, such as an ask, can still take a wave past `maxMessages`. Then `terminatedBy` is `maxMessages:<n>`, even if every subtask completed.
+Above 1, `maxMessages` stops the run at the same subtasks as at 1 when members send no messages of their own. A started subtask whose delegation is not yet sent counts against it, so the next one waits for room. Members' own messages, such as an ask, can still take a wave past `maxMessages`. Then `terminatedBy` is `maxMessages:<n>`, even if every subtask completed.
+
+`maxSubtaskRuns` counts every started subtask that has not settled yet, including one that then ends without running, such as one whose dependency failed or whose artifact is reused on `resume`. So above 1 a wave can stop at `maxSubtaskRuns:<n>` before a subtask that would run at 1.
 
 <!-- include: examples/docs/orchestration/society/options/SocietyRuntimeOptions/assignment.ts#L3-L70 -->
 ```ts
