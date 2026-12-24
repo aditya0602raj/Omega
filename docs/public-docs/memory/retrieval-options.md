@@ -39,7 +39,7 @@ Each example runs in CI with no model and no network, and its test checks the op
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:369-376`, `packages/memory/src/stores/memory.ts:2427-2453`, `packages/memory/src/stores/memory.ts:3203-3218`, `packages/memory/src/stores/memory.ts:10167-10175`, `packages/memory/src/temporal/source-time-envelope.ts:5-47`, `packages/memory/src/temporal/envelope.ts:187-192`, `packages/memory/src/temporal/types.ts:66`.
+`packages/memory/src/stores/memory.ts:369-376`, `packages/memory/src/stores/memory.ts:2427-2453`, `packages/memory/src/stores/memory.ts:3213-3252`, `packages/memory/src/stores/memory.ts:10167-10175`, `packages/memory/src/temporal/source-time-envelope.ts:5-47`, `packages/memory/src/temporal/envelope.ts:187-192`, `packages/memory/src/temporal/types.ts:66`.
 
 </details>
 
