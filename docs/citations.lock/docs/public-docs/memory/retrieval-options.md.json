@@ -110,7 +110,7 @@
       "packages/memory/src/stores/memory.ts:2427-2453": [{ "text": "async put(", "sha": "1281cdbd8a8d" }],
       "packages/memory/src/stores/memory.ts:2576-2581": [{ "text": "const selector = this.selectionDisabled ? undefined : (selection === undefined ? undefined : ownField(selection, \"selector\")) ?? this.selector;", "sha": "d810e18daad3" }],
       "packages/memory/src/stores/memory.ts:2647": [{ "text": "const live = memorySelectionLiveCheck(records, this.records, query, this.embeddingIndex, this.gistEmbeddingIndex);", "sha": "f87b1854f53e" }],
-      "packages/memory/src/stores/memory.ts:3203-3218": [{ "text": "if (cache !== undefined) this.selectionCacheHandle = cache;", "sha": "c02b144980da" }],
+      "packages/memory/src/stores/memory.ts:3213-3252": [{ "text": "async put(", "sha": "47c64e96f6d8" }],
       "packages/memory/src/stores/memory.ts:369-376": [{ "text": "export interface MemoryStoreEmbeddingOptions extends MemoryTenancyOptions, MemoryStoreWriteGateOptions {", "sha": "aaf12d46bb61" }],
       "packages/memory/src/stores/memory.ts:454-462": [{ "text": "/** Normalize the `graph` option into the store-side handle, or `undefined` when association is off. */", "sha": "7fd6cb55e864" }],
       "packages/memory/src/stores/memory.ts:511-530": [{ "text": "if (query.retrieval?.mode === \"exact\") {", "sha": "cdc771fdf312" }],
