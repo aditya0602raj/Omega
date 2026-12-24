@@ -12,6 +12,7 @@
  * a permissive default; its tools require approval.
  */
 import { remoteTransport, splitKeyVal, type McpServerEntry } from "../mcp-command.js";
+import { mcpUrlProblem } from "../mcp-entry-check.js";
 import { isValidMcpAuthHeader, isValidMcpAuthPrefix, type ChatMcpServerConfig } from "./config.js";
 
 export type McpAddParse =
@@ -80,9 +81,8 @@ export function parseMcpAddArgs(typed: readonly string[]): McpAddParse {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) return fail(`${arg} needs K=V. ${USAGE}`);
       const pair = splitKeyVal(value, arg);
-      if (pair === undefined) return fail(arg === "--header" ? `--header expects "Name: value" or Name=value.` : `${arg} expects K=V, got "${value}".`);
+      if (pair === undefined) return fail(arg === "--header" ? `--header expects "Name: value" or Name=value.` : `${arg} expects K=V, and one value has no K= in front.`);
       const { key, value: val } = pair;
-
       if (arg === "--env") env[key] = val;
       else headers[key] = val;
       i += 1;
@@ -101,6 +101,8 @@ export function parseMcpAddArgs(typed: readonly string[]): McpAddParse {
 
   if (url === undefined && rest.length === 1 && /^https?:\/\//i.test(rest[0]!)) url = rest.pop(); // a bare address is the server
   if (url !== undefined) {
+    const problem = mcpUrlProblem(url);
+    if (problem !== undefined) return fail(`${problem}.`);
     if (rest.length > 0) return fail('a --url (http) server takes no command; remove the extra arguments, or put a header that has a blank in quotes: --header "Name: value".');
     if (cwd !== undefined) return fail("--cwd applies to local stdio servers, not --url servers.");
     const entry: McpServerEntry = {

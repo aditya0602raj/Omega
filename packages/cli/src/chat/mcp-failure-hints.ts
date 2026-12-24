@@ -146,7 +146,7 @@ function isSignInShape(m: string, headerNames: readonly string[]): boolean {
  * needs-oauth / local-setup — fixable without reading the error), then error shapes (credential
  * rejected, timeout, not-mcp), then a plain fallback. `surface` picks fix commands that actually
  * exist where the hint prints (REVIEW-20/33): line mode never gets `/mcp key` or `/mcp reconnect`.
- * `shownError` (default `rawError`) is the text the `details:` tail shows; only `rawError` is classified.
+ * `errorToShow` (default `rawError`) is the text the `details:` tail shows; only `rawError` is classified.
  */
 export function classifyMcpFailure(
   server: McpFailureServerInfo,
@@ -155,8 +155,9 @@ export function classifyMcpFailure(
   catalog?: McpFailureCatalogHint,
   storedSecrets?: ReadonlySet<string>,
   surface: McpFailureHintSurface = "interactive",
-  shownError: string = rawError
+  errorToShow: string = rawError
 ): McpFailureHint {
+  const shownError = shownMcpError(errorToShow, server);
   const m = rawError.toLowerCase();
   const transport = server.url !== undefined && server.url.length > 0 ? "http" : "stdio";
   const line = surface === "line";
@@ -192,7 +193,7 @@ export function classifyMcpFailure(
     const fix = catalog?.setupNote !== undefined
       ? `setup: ${catalog.setupNote} · ${thenRetry}`
       : line ? `install it, ${thenRetry}` : `install it, then /mcp reconnect ${server.name} (no restart needed)`;
-    return buildHint("spawn-missing", `  ⚠ MCP "${server.name}" — command "${command}" not found on PATH · ${fix}`, server.name, shownError);
+    return buildHint("spawn-missing", `  ⚠ MCP "${server.name}" — command "${shownMcpCommand(command)}" not found on PATH · ${fix}`, server.name, shownError);
   }
 
   const auth = mcpServerAuthState(
@@ -279,6 +280,8 @@ function buildHint(kind: McpFailureKind, headline: string, name: string, rawErro
   const details = `    details: MCP server '${name}' unavailable: ${rawError.slice(0, DETAIL_CAP)}`;
   return { kind, headline, details, note: `${headline}\n${details}` };
 }
+
+import { shownMcpCommand, shownMcpError, shownMcpUrl } from "../mcp-shown-server.js";
 
 /** Why a remote server could not be used, in words, for the answers that no key, sign-in or other path fixes. */
 function remoteFailureReason(m: string, name: string): string | undefined {

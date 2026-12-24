@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1615`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:215`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1615`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:217`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -73,7 +73,7 @@ export const SECTIONS = [
         says: "omega serve needs a bearer token",
         note: "`omega serve` serves a Studio project and never starts without a token from `--token-file` or `OMEGA_SERVE_TOKEN` (`packages/agent-server/src/serve/token.ts:82`)."
       },
-      { args: ["serve", "--help"], expect: 0, says: "Serve a Studio project over /studio/v1", note: "Its own help, printed before it reads a token or binds a port (`packages/cli/src/serve-command.ts:208-210`)." },
+      { args: ["serve", "--help"], expect: 0, says: "Serve a Studio project over /studio/v1", note: "Its own help, printed before it reads a token or binds a port (`packages/cli/src/serve-command.ts:209-211`)." },
       {
         args: ["deploy"],
         expect: 1,
@@ -235,7 +235,7 @@ export const SECTIONS = [
         args: ["society", "run", "--goal", "x", "--model", "echo", "--token-budget", "0"],
         expect: 2,
         says: "society run: --token-budget needs a whole number of tokens of at least 1",
-        note: "`omega society run` refuses, before any model call, a `--token-budget` that is not a whole number of at least 1 and a `--cost-budget-usd` that is not a plain decimal amount above 0 (such as `1.5` tokens or `1e3` dollars). A run that its `--token-budget` or `--cost-budget-usd` stops exits 3, and `terminatedBy` names the budget, the amount used and the limit (`packages/cli/src/society-run-command.ts:88`)."
+        note: "`omega society run` refuses, before any model call, a `--token-budget` that is not a whole number of at least 1 and a `--cost-budget-usd` that is not a plain decimal amount above 0 (such as `1.5` tokens or `1e3` dollars). A run that its `--token-budget` or `--cost-budget-usd` stops exits 3, and `terminatedBy` names the budget, the amount used and the limit (`packages/cli/src/society-run-command.ts:89`)."
       },
       {
         args: ["society", "run", "--goal", "x", "--model", "echo", "--token-budget", "1.5"],
@@ -351,7 +351,7 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:626-630`, `packages/cli/src/auth-command.ts:1384-1385`, `packages/cli/src/auth-command.ts:1766-1770`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:622-626`, `packages/cli/src/auth-command.ts:1380-1381`, `packages/cli/src/auth-command.ts:1762-1766`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
@@ -381,7 +381,7 @@ export const SECTIONS = [
         args: ["web", "--prot", "0"],
         expect: 2,
         says: "omega web: an unrecognised option (argument 1).",
-        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1739-1740`, `packages/cli/src/unrecognised-option.ts:22-29`)."
+        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1768-1769`, `packages/cli/src/unrecognised-option.ts:22-29`)."
       },
       {
         args: ["run", "--spec", "agent/omega.agent.json", "--input", "hello", "--backend"],
@@ -465,7 +465,7 @@ export const SECTIONS = [
         args: ["memory", "erase", "--user", "dana", "--store", "erase-dana.json", "--receipt-dir", "erase-receipts"],
         expect: 0,
         says: "2 erased, 2 verified · 2 receipts in erase-receipts/",
-        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:229`)."
+        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:230`)."
       },
       {
         args: ["memory", "erase", "--user", "nobody", "--store", "erase-dana.json"],
@@ -495,7 +495,7 @@ export const SECTIONS = [
         args: ["memory", "erase", "--user", "dana", "--store", "erase-copy.json", "--receipt-dir", "erase-receipts"],
         expect: 3,
         says: "1 receipt(s) read verified=false: another record outside this request holds the same text",
-        note: "Erased, with a receipt that reads verified=false: a record the erasure could own (here one with no owner in the same session) holds the same text outside the request. The command re-checks that receipt once after the set (`re-checked 1 receipt(s) after the set: 0 verified`) and names the record that holds the copy, by id. Erase it too, then re-check with `omega memory delete <id> --erase`. A record of another owner with the same text and no link to the erased record does not count. Exit 3 is a result, not a refusal (`packages/cli/src/memory-erase-command.ts:256`)."
+        note: "Erased, with a receipt that reads verified=false: a record the erasure could own (here one with no owner in the same session) holds the same text outside the request. The command re-checks that receipt once after the set (`re-checked 1 receipt(s) after the set: 0 verified`) and names the record that holds the copy, by id. Erase it too, then re-check with `omega memory delete <id> --erase`. A record of another owner with the same text and no link to the erased record does not count. Exit 3 is a result, not a refusal (`packages/cli/src/memory-erase-command.ts:257`)."
       },
       {
         args: ["memory", "delete", "{deleteVerifiedId}", "--erase", "--store", "delete-erase.json"],
@@ -885,7 +885,7 @@ function renderPage(sections) {
   out.push("## The convention", "");
   out.push(
     "- **0**: the command did what you asked. For a gate (`eval`, `contract`, `release promote`, `bench … gate`), the gate passed.",
-    "- **1**: the command failed, refused, or its gate did not pass. Any error thrown out of a command also ends here: the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:215`). `omega chat --json` with prompts piped to it exits 1 when any of its turns failed, after it has run every line.",
+    "- **1**: the command failed, refused, or its gate did not pass. Any error thrown out of a command also ends here: the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:217`). `omega chat --json` with prompts piped to it exits 1 when any of its turns failed, after it has run every line.",
     "- **2**: a usage or input error for `learn`, `attribute`, `account`, `bench self-improvement-gate` and the `agent-harness` bin, or a usage or configuration error for `eval` and `eval runs compare` with `--fail-on-regression`. `worker` uses 2 for a failed run or an invalid `--max-turns`. `run`, `release`, `memory list` and `memory erase` use 2 for an unknown flag or a flag missing its value; `memory erase` also for no selector. Any command uses 2 for an unknown provider, backend or vendor name; `a2a` also uses it for a flag given with its alias or a card URL beside a card file. [Harbor](#harbor-route-switches) uses it for invalid or conflicting route switches. Most other usage errors exit 1.",
     "- **3**: `omega deploy stop` or `omega deploy start` with `--local-docker`, when the live revision's container is missing (removed by hand with `docker rm`, for example). Nothing changed; the message gives the redeploy command, then the start command to run after it. Also an errored run for `eval` and `eval runs compare` with `--fail-on-regression`, if no case failed or regressed, respectively. For `omega memory erase` (with `--blocks`, its blocks too), `omega memory delete <id> --erase` (alias `--verify`) and `omega memory block delete`, the records, record or block were erased and at least one receipt reads verified=false.",
     "",

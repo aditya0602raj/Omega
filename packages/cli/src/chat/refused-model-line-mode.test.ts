@@ -4,7 +4,10 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { InMemoryDurableRunStore, InMemoryMemoryStore, type ModelProvider } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
-import { failedTurnMessage } from "../model-network-error.js";
+import { withRefusedAddress } from "../model-network-error.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const DIR = mkdtempSync(path.join(tmpdir(), "omega-refused-line-mode-"));
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));
@@ -81,8 +84,8 @@ describe("a refused model server outside the full screen", () => {
   }, 60_000);
 
   it("leaves every other failure as it was", () => {
-    expect(failedTurnMessage(refusedAt("192.0.2.1"))).toBe("fetch failed");
-    expect(failedTurnMessage(new TypeError("fetch failed"))).toBe("fetch failed");
-    expect(failedTurnMessage("stopped")).toBe("stopped");
+    expect(withRefusedAddress("fetch failed", refusedAt("192.0.2.1"))).toBe("fetch failed");
+    expect(withRefusedAddress("fetch failed", new TypeError("fetch failed"))).toBe("fetch failed");
+    expect(withRefusedAddress("stopped", "stopped")).toBe("stopped");
   });
 });

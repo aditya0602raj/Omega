@@ -104,7 +104,7 @@ export function checkNewerDefaults(root) {
   const json = /MODELS_DEV_SNAPSHOT: [^=]*= (\{.*\});/.exec(text)?.[1];
   const openai = existsSync(join(root, OPENAI)) ? readFileSync(join(root, OPENAI), "utf8") : "";
   const constants = Object.fromEntries(
-    [...openai.matchAll(/^ {2}(\w+): "([^"]+)"/gm)].map(([, name, model]) => [name, model]),
+    [...openai.matchAll(/^ +(\w+): "([^"]+)"/gm)].map(([, name, model]) => [name, model]),
   );
   const defaults = registryDefaults(readFileSync(join(root, REGISTRY), "utf8"), constants);
   if (!json || defaults.length === 0)

@@ -54,7 +54,7 @@ Stored credentials go to `~/.omega/connect.json`, readable only by you. The CLI'
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:132-135`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:2082-2111`, `packages/cli/src/auth-command.ts:2054-2058`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:69-90`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:97-128`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:132-135`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:2070-2099`, `packages/cli/src/auth-command.ts:2042-2046`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:69-90`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:97-128`).
 
 </details>
 
@@ -100,7 +100,7 @@ If a `greeter` folder from [Project structure](project-structure.md) is still th
 | `omega update --check` | Reports whether a newer version exists. In a source checkout it compares against the checkout's own git remote |
 | `omega completions <bash\|zsh\|fish>` | Prints a completion script; `omega completions install` explains how to load it |
 
-`OMEGA_NO_UPDATE_CHECK=1` stops the background update check that `omega chat` starts.
+When a new version is ready, `omega chat` says so once, and `/restart` moves that chat to it ([Upgrading](../help/upgrading.md#restart-to-use-a-new-version)). `OMEGA_NO_UPDATE_CHECK=1` stops the background update check that `omega chat` starts.
 
 ## Where you meet it
 

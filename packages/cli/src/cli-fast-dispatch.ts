@@ -12,7 +12,7 @@
  *    `OMEGA_ALLOW_INTRINSIC_MUTATION` is set (checked by `index.ts` before importing this module).
  */
 
-import { installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+import { endsAsHangup, installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
 
 const OVERRIDE_KEYS = [
   "constructor",
@@ -128,6 +128,7 @@ function handleClosedStdio(): void {
   closedStdioHandled = true;
   installBrokenPipeHandlers([process.stdout]);
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
+    if (endsAsHangup(error)) return;
     if (!isReaderGone(error)) {
       throw error;
     }
@@ -190,7 +191,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "migrate") {
     hardenIntrinsicsFast();
-    const { migrateCommand } = await import("./migrate/index.js");
+    const { migrateCommand } = await import("./migrate/command.js");
     process.exitCode = await migrateCommand(rest, {
       stdout: process.stdout,
       stderr: stderrProxy,

@@ -35,6 +35,7 @@ import { MemoryTruthTier } from '@omega/memory/event-log';
 import type { MemoryWriteConflictPolicy } from '@omega/memory';
 import { MemoryWriteGateOptions } from '@omega/memory/guards';
 import { OmegaMemoryScopeRef } from '@omega/memory';
+import { PromotionCandidateVerdictInput } from '@omega/memory';
 import { PromotionDecision } from '@omega/memory';
 import { promotionDecisionAllowsPromotion } from '@omega/memory';
 import { PromotionObligations } from '@omega/memory';
@@ -1393,6 +1394,7 @@ function createRealtimeSessionRef(input: RealtimeSessionRefInput): RealtimeSessi
 
 // @public
 interface DecidePromotionInput extends PromotionPolicyInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedBy?: string;
     readonly metadata?: JsonObject;
     readonly obligations?: PromotionObligations;

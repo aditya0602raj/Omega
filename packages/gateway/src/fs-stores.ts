@@ -153,7 +153,7 @@ interface GatewayDedupeRecord {
   readonly owner?: GatewayDedupeOwner;
   /** How often the message was begun; kept while it is being answered. */
   readonly starts?: number;
-  /** The message was begun too often and is not run again. Stays in the record as the mark of an unanswered message. */
+  /** The message was begun too often, or its reply could not be delivered. It is not run again; this marks it as unanswered. */
   readonly gaveUp?: true;
 }
 
@@ -279,9 +279,9 @@ export function createFsGatewayDedupeStore(
       }
       return state;
     },
-    finish(id): void {
+    finish(id, gaveUp = false): void {
       const key = prefix + id;
-      settle(key, (others, known) => put(others, { key, claimedAt: now(), ...(known?.gaveUp === true ? { gaveUp: true } : {}) }));
+      settle(key, (others, known) => put(others, { key, claimedAt: now(), ...(gaveUp || known?.gaveUp === true ? { gaveUp: true } : {}) }));
     },
     // A message that was given up stays that: if the notice was not sent, the next process sends it.
     release: (id) => settle(prefix + id, (others, known) => save(known?.gaveUp === true ? [...others, known] : others))

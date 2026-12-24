@@ -161,6 +161,9 @@ import { PROMOTION_DECISION_KINDS } from '@omega/memory';
 import { PROMOTION_RISK_TIERS } from '@omega/memory';
 import { PromotionBlastRadius } from '@omega/memory';
 import { PromotionBlastRadiusScope } from '@omega/memory';
+import { PromotionCandidateVerdict } from '@omega/memory';
+import { PromotionCandidateVerdictBaseline } from '@omega/memory';
+import { PromotionCandidateVerdictInput } from '@omega/memory';
 import { PromotionDecision } from '@omega/memory';
 import { promotionDecisionAllowsPromotion } from '@omega/memory';
 import { PromotionDecisionInput } from '@omega/memory';
@@ -27561,6 +27564,7 @@ export function decidePromotion(input: DecidePromotionInput): PromotionDecision;
 
 // @public
 export interface DecidePromotionInput extends PromotionPolicyInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedBy?: string;
     readonly metadata?: JsonObject;
     readonly obligations?: PromotionObligations;
@@ -48615,6 +48619,9 @@ export function maxMessages(n: number): TerminationCondition;
 export function maybeRunMemoryConsolidation(memory: MemoryStore, options?: AutoConsolidateOptions): Promise<DreamReceipt | undefined>;
 
 // @public
+export function mayRefuseOutputCap(provider: ModelProvider): boolean;
+
+// @public
 export const MCP_MAX_LIST_PAGES = 1000;
 
 // @public
@@ -49157,6 +49164,7 @@ export class McpStdioClient implements McpClient {
 // @public
 export interface McpStdioClientOptions {
     readonly args?: readonly string[];
+    readonly beforeStart?: () => void | Promise<void>;
     readonly cacheToolsList?: boolean;
     readonly clientInfo?: McpClientInfo;
     readonly command: string;
@@ -51588,6 +51596,7 @@ export interface ModelCitation {
 // @public
 export interface ModelConnectionBackoffOptions {
     readonly floorMs?: number;
+    readonly includeCallerRule?: boolean;
     readonly maxResends?: number;
 }
 
@@ -51903,6 +51912,7 @@ export interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;
@@ -52045,7 +52055,7 @@ export function modelProviderConformanceReportToProofReceipt(report: ModelProvid
 export function modelProviderConformanceReportToReleaseEvidence(report: ModelProviderConformanceReport, options?: ModelProviderConformanceReleaseEvidenceOptions): AgentReleaseEvidence;
 
 // @public
-export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration {
+export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration, Pick<ModelProvider, "holdsConversation"> {
     readonly [OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE]?: true;
     readonly billingSource?: NonNullable<ModelProvider["billingSource"]>;
     readonly cacheWriteTtl?: NonNullable<ModelProvider["cacheWriteTtl"]>;
@@ -52450,6 +52460,12 @@ export interface ModelResponseFormat {
 
 // @public
 export function modelResponseRejectedToolCall(response: ModelResponse): boolean;
+
+// @public
+export function modelResponseServiceTier(response: {
+    readonly raw?: unknown;
+    readonly metadata?: unknown;
+}): string | undefined;
 
 // @public
 export function modelRetryDelayMs(attempt: number, baseDelayMs: number, maxDelayMs: number): number;
@@ -58735,7 +58751,7 @@ export const omegaAgentSpecSchema: {
                 };
                 trustLevel: {
                     type: string;
-                    enum: ("local" | "trusted" | "review_required" | "external")[];
+                    enum: ("external" | "local" | "trusted" | "review_required")[];
                 };
                 trustDomain: {
                     type: string;
@@ -71301,6 +71317,12 @@ export class OnTaskFocusGuard {
 export const OPENAI_API_MODE_ENV = "OMEGA_OPENAI_API_MODE";
 
 // @public
+export const OPENAI_DEFAULT_MODELS: {
+    readonly standard: string;
+    readonly small: string;
+};
+
+// @public
 export const OPENAI_EMBEDDING_DEFAULT_BASE_URL: "https://api.openai.com/v1";
 
 // @public
@@ -71768,6 +71790,7 @@ export interface OptimizerPromotionResult {
     // (undocumented)
     readonly optimizationId: string;
     readonly promotedRelease?: AgentReleaseRecord;
+    readonly promotionDecisionId?: string;
     readonly reason?: string;
     readonly release?: AgentReleaseRecord;
     // (undocumented)
@@ -75539,6 +75562,7 @@ export interface PromoteOptimizerWinnerOptions {
     readonly promotedAt?: string;
     readonly promotedBy?: string;
     readonly promoteToEnvironment?: AgentReleaseEnvironment;
+    readonly promotionGate?: AgentReleasePromotionGate;
     readonly reason?: string;
     readonly releaseInput?: Omit<AgentReleaseCreateInput, "agent" | "optimizationResult" | "evalResults" | "simulationResults" | "policy" | "environment">;
 }
@@ -75649,6 +75673,12 @@ export interface PromotionAntiTheaterPolicy {
 export { PromotionBlastRadius }
 
 export { PromotionBlastRadiusScope }
+
+export { PromotionCandidateVerdict }
+
+export { PromotionCandidateVerdictBaseline }
+
+export { PromotionCandidateVerdictInput }
 
 // @public
 export type PromotionChainBreakReason = "content_hash_mismatch" | "prev_hash_mismatch" | "non_contiguous_seq" | "legacy_after_chain_start" | "malformed_entry";
@@ -108165,6 +108195,9 @@ export interface WorldModel {
         nll: number;
     };
 }
+
+// @public
+export function wrappedProviderForDetection(wrapper: object, checkInheritedLink?: (holder: object, layers: readonly object[]) => void): object | undefined;
 
 // @public
 export type WrappedTurnOutcome<R, C> = AdmittedTurnOutcome<R, C> | HeldTurnOutcome<C>;

@@ -38,12 +38,12 @@ describe("a notification hides the keys that the answer on the screen hides", ()
     registerHeldSecretValues([VALUE]);
     for (const event of events(`My key is ${VALUE.slice(0, 9)}${hidden}${VALUE.slice(9)} ok`)) {
       const { terminal, hook } = notified(event);
-      expect(terminal, event.kind).toContain("My key is [redacted-key]");
-      expect(hook, event.kind).toContain("My key is [redacted-key]");
+      expect(terminal, event.kind).toContain("My key is [redacted]");
+      expect(hook, event.kind).toContain("My key is [redacted]");
       for (const text of [terminal, hook])
         expect(text, event.kind).not.toContain(VALUE.slice(9, 20));
     }
-    expect(safeTuiText(`My key is ${VALUE} ok`)).toBe("My key is [redacted-key] ok");
+    expect(safeTuiText(`My key is ${VALUE} ok`)).toBe("My key is [redacted] ok");
   });
 
   it("a key that the end of the preview would cut", () => {

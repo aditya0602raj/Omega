@@ -7,6 +7,9 @@ import path from "node:path";
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import { readOwnSlashCommands } from "../own-slash-commands.js";
 import { isOwnSlashCommand, setOwnSlashCommands } from "./slash-newer-commands.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 describe("dispatchBackendSlashCommand", () => {
   it("returns a stable redacted failure for a bridge exception", async () => {

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { visibleText } from "../update/registry-rollback.js";
 import { OWN_INSTRUCTIONS, sameSettings } from "./chat-takeover.js";
 import type {
   DetectedFrameworkConfig,
@@ -59,14 +60,14 @@ export function buildMigrationPlan(
     for (const srv of src.mcpServers) {
       targetFiles.add(".omega/mcp.json");
       const endpoint = srv.transport === "stdio" ? (srv.command ?? "stdio") : (srv.url ?? srv.transport);
-      const envHint = srv.envKeys.length > 0 ? ` · env: ${srv.envKeys.join(", ")}` : "";
+      const envHint = srv.envKeys.length > 0 ? ` · env: ${visibleText(srv.envKeys.join(", "))}` : "";
       rows.push({
         sourceId: src.id,
         sourceLabel: src.label,
         category: "mcp",
-        fromDisplay: `MCP "${srv.name}"`,
+        fromDisplay: `MCP "${visibleText(srv.name)}"`,
         toTarget: ".omega/mcp.json",
-        detail: `${srv.transport}: ${endpoint}${envHint} (${leftOut.includes(srv) ? "left out: name taken" : "trusted: false"})`
+        detail: `${srv.transport}: ${visibleText(endpoint)}${envHint} (${leftOut.includes(srv) ? "left out: name taken" : "trusted: false"})`
       });
     }
 

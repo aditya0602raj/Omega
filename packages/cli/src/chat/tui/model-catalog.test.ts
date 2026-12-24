@@ -1,7 +1,7 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetLocalServerProbes, probeLocalServer } from "../../connect/local-server-probe.js";
 import { CONNECT_VENDORS, VENDOR_PROFILES } from "../../connect/backend.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
@@ -76,6 +76,19 @@ describe("modelsForVendor (derived from the connect tables — no hand-written l
 
   it("unknown vendors fall back to the caller default + custom entry (no guesses)", () => {
     expect(modelsForVendor("acme-ai", "acme-1")).toEqual(["acme-1", CUSTOM_MODEL_ENTRY]);
+  });
+
+  it("a provider added in providers.json lists the models it names there", () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "omega-catalog-added-")), "providers.json");
+    writeFileSync(file, JSON.stringify({
+      providers: [{ id: "My-Proxy", label: "My proxy", kind: "openai-compatible", baseUrl: "http://127.0.0.1:9/v1", apiKeyEnv: "MY_PROXY_KEY", defaultModel: "house-large", models: ["house-large", "house-small"] }],
+    }));
+    vi.stubEnv("OMEGA_PROVIDERS_FILE", file);
+    try {
+      expect(modelsForVendor("My-Proxy", "house-large")).toEqual(["house-large", "house-small", CUSTOM_MODEL_ENTRY]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("isCustomModelEntry recognises the sentinel", () => {
@@ -163,12 +176,12 @@ describe("modelRowsForVendor (cost column from the operator's meter — W3-10)",
   });
 
   it("now prices a models.dev-listed model the vendor list prices don't cover (cost guard fires across vendors)", () => {
-    // gpt-5.4-pro has no vendor list price in Omega's cited list; models.dev prices it ($30/$180 per M), so the
+    // gpt-5.3-codex has no vendor list price in Omega's cited list; models.dev prices it ($1.75/$14 per M), so the
     // picker can still quote it at the operator's volume, marked provisional.
-    const rows = modelRowsForVendor("openai", "gpt-5.4-pro", volume);
-    const pro = rows.find((r) => r.id === "gpt-5.4-pro");
-    expect(pro?.cost?.label).toMatch(/^≈ \$\d/);
-    expect(pro?.cost?.provisional).toBe(true);
+    const rows = modelRowsForVendor("openai", "gpt-5.3-codex", volume);
+    const codex = rows.find((r) => r.id === "gpt-5.3-codex");
+    expect(codex?.cost?.label).toMatch(/^≈ \$\d/);
+    expect(codex?.cost?.provisional).toBe(true);
     // gpt-4o has one: OpenAI's own page wins over the catalog, and is not provisional.
     expect(modelRowsForVendor("openai", "gpt-4o", volume).find((r) => r.id === "gpt-4o")?.cost?.provisional).toBe(false);
   });

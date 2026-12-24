@@ -32,7 +32,8 @@ import {
 } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
 import { chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
-import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { TURN_CREDENTIAL_REFUSED, TURN_SIGN_IN_AGAIN, writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
+import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { TURN_CREDENTIAL_REFUSED, TURN_REPLY_FORMAT, TURN_SIGN_IN_AGAIN, writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
+import { memoryWriteFailureReason } from "./save-failure.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
 import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
 
@@ -216,7 +217,6 @@ export function buildTurnFailureRecovery(input: {
   };
 }
 
-const TURN_REPLY_FORMAT = "Claude's reply did not match the required format, so nothing in it was used.";
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
@@ -245,8 +245,10 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
-    ...(refused || isReplyFormatError(input.message) ? wrapReceiptLine(`  Turn failed. ${refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT}`, columns) : ["  Turn failed."]),
-    ...(input.answerCut === true && !script ? [`  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}`] : full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : [refused ? `  ${TURN_SIGN_IN_AGAIN}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
+    ...(refused || (!script && isReplyFormatError(input.message)) ? wrapReceiptLine(`  Turn failed. ${refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT}`, columns) : ["  Turn failed."]),
+    ...(full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`]
+      : [input.answerCut === true && !script ? `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}` : refused ? `  ${TURN_SIGN_IN_AGAIN}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`])
+      .flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
     ""
@@ -303,8 +305,10 @@ function formatFailureState(failure: ChatTurnFailureRecovery["failure"]): string
   return `failed on attempt ${failure.attempts}/${failure.maxAttempts}`;
 }
 
-export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInput): void {
-  const memoriesMasked = turnMemoriesMasked(input);
+/** The turn's "not saved to ..." warnings: the checkpoint's own, and the runtime's failed automatic conversation writes. */
+export function turnSaveWarnings(
+  input: Pick<RenderSuccessfulTurnOutputInput, "traceEvents" | "memoryWarning" | "sessionWarning">
+): { readonly memoryWarning?: string; readonly sessionWarning?: string } {
   // The runtime's automatic conversation writes report a failure only as a `memory.write.failed` trace event
   // (packages/core/src/runtime.ts); the turn says so instead of dropping it silently. Only a record write
   // names a `scope`. The maintenance sweep and session digests (`operation`) are housekeeping: their failure does not
@@ -312,13 +316,20 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const eventDatum = (event: ToolSecretTraceEvent, key: string): unknown =>
     event.data !== null && typeof event.data === "object" ? Object.getOwnPropertyDescriptor(event.data, key)?.value : undefined;
   const failedMemoryWrites = (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed" && typeof eventDatum(event, "scope") === "string");
-  const failedWriteReason = (events: readonly ToolSecretTraceEvent[]): string =>
-    events.some((event) => memoryFolderRefused(String(eventDatum(event, "error") ?? ""))) ? "its folder is not writable" : events.some((event) => /lock|lease|busy/i.test(String(eventDatum(event, "error") ?? ""))) ? "the project is busy" : events.some((event) => String(eventDatum(event, "error") ?? "").includes("memory file is read-only")) ? "the memory file is only read" : events.some((event) => String(eventDatum(event, "error") ?? "").includes("memory file is held")) ? "the memory file is held" : "write failed";
   const failedSessionWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") === "session");
   const failedProjectWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") !== "session");
-  const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
-  const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
+  const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${memoryWriteFailureReason(failedProjectWrites)}` : undefined);
+  const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${memoryWriteFailureReason(failedSessionWrites)}` : undefined;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
+  return {
+    ...(effectiveMemoryWarning !== undefined ? { memoryWarning: effectiveMemoryWarning } : {}),
+    ...(effectiveSessionWarning !== undefined ? { sessionWarning: effectiveSessionWarning } : {})
+  };
+}
+
+export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInput): void {
+  const memoriesMasked = turnMemoriesMasked(input);
+  const { memoryWarning: effectiveMemoryWarning, sessionWarning: effectiveSessionWarning } = turnSaveWarnings(input);
   const afterEdit = commandsAfterLastEdit(input.run.toolResults, input.toolCalls); const sessionId = ownField(input, "sessionId");
   if (input.json) {
     const record: ChatTurnRecord = {
@@ -351,7 +362,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(effectiveMemoryWarning !== undefined ? { memoryWarning: effectiveMemoryWarning } : {}),
       ...(effectiveSessionWarning !== undefined ? { sessionWarning: effectiveSessionWarning } : {})
     };
-    writeOut(input.io, `${JSON.stringify(record)}\n`);
+    writeOut(input.io, `${JSON.stringify(maskKnownValuesInJson(record))}\n`);
     return;
   }
 
@@ -409,14 +420,14 @@ function renderAssistantReply(input: RenderSuccessfulTurnOutputInput): void {
       const color = input.io.color ?? process.env.NO_COLOR === undefined;
       // QA #13: sanitize the MODEL text first, then style it — renderAssistant's own SGR theme
       // escapes are applied after the strip, so Omega's colors survive while injected ones don't.
-      writeOut(input.io, indentSubsequentLines(renderAssistant(sanitizeExternalTerminalText(input.content), { color, width }), "  "));
+      writeOut(input.io, indentSubsequentLines(renderAssistant(answerText(input.content), { color, width }), "  "));
     }
     writeOut(input.io, "\n");
     return;
   }
 
   if (input.streamed.length === 0 && input.content.length > 0) {
-    writeOut(input.io, sanitizeExternalTerminalText(input.content));
+    writeOut(input.io, answerText(input.content));
     writeOut(input.io, "\n");
     return;
   }
@@ -428,7 +439,7 @@ function renderMissingStreamSuffix(input: RenderSuccessfulTurnOutputInput): bool
     return true;
   }
   if (input.content.startsWith(input.streamed)) {
-    const suffix = sanitizeExternalTerminalText(input.content.slice(input.streamed.length));
+    const suffix = answerText(input.content.slice(input.streamed.length));
     writeOut(input.io, input.turnRich ? suffix.replace(/\n/g, "\n  ") : suffix);
     return true;
   }
@@ -441,7 +452,7 @@ function renderStreamFinalUpdate(input: RenderSuccessfulTurnOutputInput): void {
   }
   const width = chatOutputColumns(input.io) ?? 80;
   const color = input.io.color ?? process.env.NO_COLOR === undefined;
-  const safeContent = sanitizeExternalTerminalText(input.content);
+  const safeContent = answerText(input.content);
   const content = input.turnRich
     ? renderAssistant(safeContent, { color, width })
     : safeContent;
@@ -545,5 +556,21 @@ function renderSentinel(input: RenderSuccessfulTurnOutputInput): void {
     writeOut(input.io, renderSentinelCard(input.sentinelRecord, { recommendation: input.io.oneShot !== true }));
   }
 }
-import { memoryFolderRefused } from "../memory-file-problem.js";
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { redactSecretValuesInText } from "@omega/core";
+import { boundedErrorText, maskExternalText, maskKnownValues, maskKnownValuesInJson } from "../environment-variable-name.js";
+
+/**
+ * What a failed turn says, for every place that shows or keeps it. Known values and token shapes are hidden here, once,
+ * before any output shortens, wraps or stores the text. A JSON body inside the message still parses.
+ */
+export function failedTurnMessage(error: unknown): string {
+  return maskExternalText(boundedErrorText(error instanceof Error ? error.message : String(error)), { mayBeCut: true, shapes: (known) => redactSecretValuesInText(known) });
+}
+
+/** The model's own words as line mode writes them: no terminal controls, and known values hidden. */
+function answerText(text: string): string {
+  return maskKnownValues(sanitizeExternalTerminalText(text), { isAnswer: true });
+}

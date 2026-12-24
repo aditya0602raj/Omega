@@ -222,7 +222,7 @@ afterEach(async () => {
 });
 
 /** A project and a home of its own, and a provider that gives `replies` in turn (the last one from then on). */
-function world(name: VendorName, replies: readonly Reply[]) {
+function world(name: VendorName, replies: readonly Reply[], more: NodeJS.ProcessEnv = {}) {
   const vendor = VENDORS[name];
   const root = mkdtempSync(path.join(os.tmpdir(), "omega-chat-resend-"));
   roots.push(root);
@@ -243,6 +243,7 @@ function world(name: VendorName, replies: readonly Reply[]) {
     OMEGA_TELEMETRY: "0",
     OMEGA_MODELS_DEV_REFRESH: "0",
     OMEGA_NO_UPDATE_CHECK: "1",
+    ...more,
   } as NodeJS.ProcessEnv;
   let sent = 0;
   let lastBody = "";
@@ -301,6 +302,7 @@ function world(name: VendorName, replies: readonly Reply[]) {
   };
   const fullScreen = async (args: readonly string[]) => {
     const messages: string[] = [];
+    const labels: string[] = [];
     let live = "";
     let busy = false;
     const handlers: TuiEventHandlers = {
@@ -317,6 +319,7 @@ function world(name: VendorName, replies: readonly Reply[]) {
       onThinking: () => {},
       onStatus: (status) => {
         if (status.busy !== undefined) busy = status.busy;
+        if (status.statusLabel !== undefined) labels.push(status.statusLabel);
       },
       onApproval: () => {},
       onModelOptions: () => {},
@@ -333,7 +336,7 @@ function world(name: VendorName, replies: readonly Reply[]) {
     controller.submit("hello");
     await vi.waitFor(() => expect(busy).toBe(true), { timeout: 10_000 });
     await vi.waitFor(() => expect(busy).toBe(false), { timeout: 40_000 });
-    return { code: 0, out: messages.join("\n") };
+    return { code: 0, out: messages.join("\n"), labels };
   };
   /** One run of an agent on the provider `omega run` and the other commands with `--backend` resolve. */
   const command = async (args: readonly string[]) => {
@@ -371,7 +374,7 @@ const times = (text: string, part: string): number => text.split(part).length - 
 const CUT_AFTER_TEXT = ["end after text", "drop after text", "stall after text"] as const;
 
 describe("a script asks again for an answer that broke off part-way", { timeout: 60_000 }, () => {
-  // Bedrock is asked once: chat/bedrock-chat.test.ts.
+  // Bedrock is asked once after text, in a script too: "what a Bedrock chat sends again" (tui/bedrock-chat.test.ts).
   for (const vendor of VENDOR_NAMES.filter((name) => name !== "bedrock"))
     for (const [surface, ask] of Object.entries(LINE_SURFACES))
       for (const cut of CUT_AFTER_TEXT) {
@@ -680,6 +683,20 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
         await expect(chat.command(["--max-retries", "0"])).rejects.toThrow();
         expect(chat.sent()).toBe(1);
       });
+  const everySurface = {
+    ...LINE_SURFACES,
+    "full screen": (chat: ReturnType<typeof world>, args: readonly string[]) =>
+      chat.fullScreen(args),
+  };
+  for (const [surface, ask] of Object.entries(everySurface))
+    it(`${surface}: OMEGA_MODEL_RETRY=off sends a failed request once, whatever --max-retries says`, async () => {
+      for (const args of [[], ["--max-retries", "2"]]) {
+        const chat = world("openrouter", [500, "whole"], { OMEGA_MODEL_RETRY: "off" });
+        const { out } = await ask(chat, args);
+        expect(chat.sent(), args.join(" ")).toBe(1);
+        expect(out).not.toContain(WHOLE);
+      }
+    });
   for (const vendor of VENDOR_NAMES)
     for (const [surface, ask] of Object.entries(LINE_SURFACES))
       it(`${vendor}, ${surface}: waits the whole 0.5, 1 and 2 seconds, so that a short outage passes`, async () => {
@@ -687,6 +704,28 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
           const chat = world(vendor, [status]);
           await ask(chat, []);
           expect(chat.waits.map(Math.round), String(status)).toEqual([500, 1_000, 2_000]);
+        }
+      });
+  for (const vendor of VENDOR_NAMES)
+    for (const status of [429, 500, 503] as const)
+      it(`${vendor}, full screen: ${status} waits long enough each time for an outage of 2 seconds to pass`, async () => {
+        // The lowest wait there is, and the highest. A 503 has a fixed half of its own.
+        for (const [random, share] of [
+          [0, status === 503 ? 0.8 : 0.6],
+          [1 - Number.EPSILON, 1],
+        ] as const) {
+          vi.spyOn(Math, "random").mockReturnValue(random);
+          const chat = world(vendor, [status]);
+          await chat.fullScreen([]);
+          vi.restoreAllMocks();
+          expect(chat.sent()).toBe(4);
+          expect(chat.sentAt[3]! - chat.sentAt[0]!).toBeGreaterThan(2_050);
+          for (const [index, step] of [500, 1_000, 2_000].entries()) {
+            const waited = chat.sentAt[index + 1]! - chat.sentAt[index]!;
+            // A timer may fire a moment early, and the machine may be busy.
+            expect(waited, `wait ${index + 1}`).toBeGreaterThan(step * share - 10);
+            expect(waited, `wait ${index + 1}`).toBeLessThan(step * share + 450);
+          }
         }
       });
   for (const vendor of VENDOR_NAMES)
@@ -699,12 +738,25 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
       // At least 2 s; a timer may fire a moment early.
       expect(third - second).toBeGreaterThan(1_950);
     });
-  for (const reply of ["drop after headers", "drop after start"] as const)
-    it(`openrouter, full screen: also after a ${reply}`, async () => {
-      const chat = world("openrouter", [reply, "whole"]);
-      expect((await chat.fullScreen([])).out).toContain(WHOLE);
-      expect(chat.sentAt[1]! - chat.sentAt[0]!).toBeGreaterThan(950);
+  for (const vendor of VENDOR_NAMES)
+    it(`${vendor}, full screen: says during each wait that it tries again, and not after it`, async () => {
+      const { out, labels } = await world(vendor, ["reset", "reset", "whole"]).fullScreen([]);
+      expect(out).toContain(WHOLE);
+      const waits = labels.filter((label) => label.includes("reconnecting"));
+      expect(waits).toEqual([
+        expect.stringContaining("reconnecting 1/3"),
+        expect.stringContaining("reconnecting 2/3"),
+      ]);
+      expect(labels.at(-1)).not.toContain("reconnecting");
     });
+  for (const reply of ["drop after headers", "drop after start"] as const)
+    for (const vendor of VENDOR_NAMES)
+      it(`${vendor}, full screen: also after a ${reply}`, async () => {
+        const chat = world(vendor, [reply, "whole"]);
+        expect((await chat.fullScreen([])).out).toContain(WHOLE);
+        expect(chat.sent()).toBe(2);
+        expect(chat.sentAt[1]! - chat.sentAt[0]!).toBeGreaterThan(950);
+      });
   it("anthropic, full screen: with its own web tools on, a drop after the headers is sent again too", async () => {
     const chat = world("anthropic", ["drop after headers"]);
     await chat.fullScreen(["--max-retries", "2"]);
@@ -969,6 +1021,18 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
     expect(chat.sent()).toBe(1);
     expect(out).toContain(`${CARD.split("\n")[0]}\nUse /retry to ask again.`);
   });
+  // The stall guard counts its own resend, so these say what stays, not how often the request was sent.
+  for (const replies of [
+    ["stall after more text", "stall after text"],
+    ["stall after more text", "drop after text"],
+    ["drop after more text", "stall after text"],
+  ] as const)
+    it(`full screen: ${replies.join(", then ")} leaves the longer part, once`, async () => {
+      const { out } = await cut("openrouter", replies).fullScreen([]);
+      expect(out).toContain(`${PART}${MORE}\nMessage failed: `);
+      expect(times(out, PART)).toBe(1);
+      expect(out).toContain("The part shown above is kept.");
+    });
   it("the next message of a session goes out with the part that was kept", async () => {
     const chat = world("openrouter", ["drop after text", "whole"]);
     await chat.line([], ["hello\n", "continue\n", "/exit\n"], true);

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -125,6 +126,32 @@ describe.skipIf(process.platform === "win32")("a folder in the person's own home
     records(line(recorded(rest)));
     expect(workedInBefore(folderAt("home", name, "p"), END, env)).toBe(true);
     expect(workedInBefore(folderAt("home", name, "q"), END, env)).toBe(false);
+  });
+  it.skipIf(process.platform === "win32")("is known also beside a named pipe", () => {
+    records(line(project), "trajectories", "users", "b.jsonl");
+    execFileSync("mkfifo", [path.join(home, "trajectories", "users", "a.jsonl")]);
+    execFileSync("mkfifo", [path.join(home, "trajectories", "trajectories.jsonl")]);
+    expect(workedInBefore(project, END, env)).toBe(true);
+    expect(workedInBefore(folderAt("disk", "other"), END, env)).toBe(false);
+  });
+  it("is looked for without reading each line of a file that does not name it", () => {
+    const parse = vi.spyOn(JSON, "parse");
+    records(line(`${project}-2`).repeat(1000));
+    expect(workedInBefore(project, END, env)).toBe(false);
+    expect(parse).not.toHaveBeenCalled();
+    parse.mockRestore();
+  });
+  it("is not known from a turn whose text names it", () => {
+    records(
+      `${JSON.stringify({ workspace: "/x", goal: JSON.stringify(project), timestamp: BEFORE })}\n`,
+    );
+    records(
+      `${JSON.stringify({ workspace: "/x", goal: project, timestamp: BEFORE })}\n`,
+      "trajectories",
+      "users",
+      "a.jsonl",
+    );
+    expect(workedInBefore(project, END, env)).toBe(false);
   });
   it("is not mistaken for the same folder of another person", () => {
     vi.mocked(homedir).mockReturnValue(folderAt("home", "al"));

@@ -50,16 +50,16 @@ export function chatHelpText(): string {
     ...helpOption("--continue[=title]", "Last-active session, or a title match; at a terminal, else a \"<prompt>\"."),
     ...helpOption("--workspace <dir>", "Sandbox root for the file, shell and search tools (default: cwd)."),
     ...helpOption("--worktree <name>", "Start in the git worktree <repo>/.omega/worktrees/<name> (made on first use)."),
-    ...helpOption("--from <ref>", "With --worktree, start from a local or remote git ref; missing remote branches are fetched."),
+    ...helpOption("--from <ref>", "With --worktree, start from a local or remote git ref, fetched if missing."),
     ...helpOption("--branch <name>", "With --worktree, use this branch instead of omega/worktree/<name>."),
     ...helpOption("--shared", "Hide the notice at the start that another chat is open in the same folder and that both can change its files."),
     ...helpOption("--session-messaging", "Opt in to messages from other chats; use omega sessions message to send."),
     ...helpOption("--project <id>", "Project id for memory (default: the folder's name). Alias: --workspace-id."),
     ...helpOption("--user <id>", "User for memory and saved sessions in this project. Alias: --user-id."),
-    ...helpOption("--initiator <id>", "Identity that triggered the run; defaults to OMEGA_INITIATOR or a supported CI actor."),
+    ...helpOption("--initiator <id>", "Who triggered the run; default: OMEGA_INITIATOR or a supported CI actor."),
     ...helpOption("--memory-store <p>", "Memory store file (default: <workspace>/.omega/chat-memory.json)."), ...helpOption("--no-memory-blocks", "Send no project memory block to the model."),
     ...helpOption("--session-store <p>", "Transcript store file (default: <workspace>/.omega/chat-sessions.json)."),
-    ...helpOption("--plugin-dir <dir>", "Load a plugin directory for this session only; re-reads its skill files while chat runs and never changes the plugin registry."),
+    ...helpOption("--plugin-dir <dir>", "Load a plugin folder for this session only; its skill files are re-read."),
     ...helpOption("--mcp <name>", "Select a configured MCP server by name for this chat session."),
     ...helpOption("--no-learning", "Save no conventions from this session (alias: --learning off)."),
     ...helpOption("--no-learned-skills", "Load no stored skill or runbook this session: no index or load_skill tool."),
@@ -97,7 +97,7 @@ export function chatHelpText(): string {
     ...helpOption("--atif-path <file>", "Write an ATIF-v1.8 trajectory.json file (or set OMEGA_ATIF_PATH)."),
     ...helpOption("--effort <level>", "Initial reasoning effort (low|medium|high|xhigh|max|default). Alias: --reasoning-effort."),
     ...helpOption("--context-window <n>", "Override model context window tokens (or set OMEGA_CONTEXT_WINDOW)."),
-    ...helpOption("--max-output-tokens <n>", "Override max output tokens per reply (or set OMEGA_MAX_OUTPUT_TOKENS)."),
+    ...helpOption("--max-output-tokens <n>", "Override max output tokens per reply (or set OMEGA_MAX_OUTPUT_TOKENS)."), ...helpOption("--text-tool-calling", "Let a model with unknown tool support call tools as text; no streaming."),
     ...helpOption("--plain", "Plain text: no markdown or syntax rendering (the default off a terminal)."),
     ...helpOption("--lean, --organs lean", "No organs or skeptic check/repair calls. Live text needs a streaming provider and no other output check; separate full-screen completion checks remain. --organs takes precedence if both flags are supplied."),
     ...helpOption("--organs flagship", "Default organs; the skeptic reviews completion claims, not a correctness guarantee. Local TTY without --json: answer held for the check decision; one model call per skeptic-checked answer, with possible repair/recheck calls."),
@@ -138,7 +138,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 164; // 164: the chat asks once before it uses a key that is only in the environment (+1). 163: the model-choice text names a provider that is signed in or has a saved key (+1). 162: `--session-messaging` (+1) and `--plugin-dir <dir>` (+2). 159: SSH remote-host setup (+2). 157: `--allow-metered-failover` (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 163; // 163: `--text-tool-calling` (+1); `--plugin-dir <dir>` fits one line, which pays for the question about a key in the environment (+1). 162: `--session-messaging` (+1) and `--plugin-dir <dir>` (+2). 159: SSH remote-host setup (+2). 157: `--allow-metered-failover` (+2). 155: `--from` and `--initiator` fit one line each, which pays for the added-provider rule (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);
@@ -189,11 +189,12 @@ function wrapHelpList(items: readonly string[], indent: string): string[] {
  */
 export const CHAT_MODEL_CHOICE_HELP: readonly string[] = [
   "Which model answers: --backend <b>, or else the backend saved in .omega/chat.config.json or ~/.omega/config.json.",
-  "A --model <vendor>/<model> (or <vendor>:<model>) names its own vendor when no backend names another one. With neither,",
-  "a readable Vertex AI service-account key (OMEGA_VERTEX_CREDS, OMEGA_VERTEX_SA or GOOGLE_APPLICATION_CREDENTIALS)",
-  "selects vertex; then OMEGA_CHAT_LIVE selects the gateway, which needs OMEGA_MODEL_BASE_URL; then a provider you",
-  "signed in to or whose key you saved, with several the one used last. Otherwise the offline echo model answers, and",
-  `each reply says so. ${localServerNote()}.`,
+  "A --model <vendor>/<model> (or <vendor>:<model>) names its own vendor when no backend names another one. With a provider",
+  "you added (omega providers add) as the vendor, it is used over a saved backend too. With neither, a readable Vertex AI",
+  "service-account key (OMEGA_VERTEX_CREDS, OMEGA_VERTEX_SA or GOOGLE_APPLICATION_CREDENTIALS) selects vertex; then",
+  "OMEGA_CHAT_LIVE selects the gateway, which needs OMEGA_MODEL_BASE_URL; then a provider you signed in to or whose key you",
+  "saved, with several the one used last. Otherwise the offline echo model answers; each reply says so and names the",
+  "provider you added, if any. A message given as an argument, and --json, are refused with the same names instead.",
   "An API key in the environment never picks a backend by itself: with only OPENAI_API_KEY set, the chat asks once at a",
-  "terminal and remembers a yes; a script stays on echo until --backend openai."
+  `terminal and remembers a yes; a script stays on echo until --backend openai. ${localServerNote()}.`
 ];

@@ -23,6 +23,7 @@ import {
 } from "../managed-settings.js";
 import { resolveChatStartupRuntime } from "../startup-runtime.js";
 import { createLiveTuiController } from "./live-controller.js";
+import { VENDOR_PROFILES } from "../../connect/backend.js";
 import type { ChatTuiController, TuiEventHandlers } from "./types.js";
 
 /**
@@ -31,6 +32,7 @@ import type { ChatTuiController, TuiEventHandlers } from "./types.js";
  * request goes to a stub, so `sent` is the proof: `host|model` for each call that would have left the machine.
  */
 const SLASH_MODEL = "zai-org/GLM-5.3-Flash"; // Together's default
+const TOGETHER_DEFAULT = VENDOR_PROFILES.together.defaultModel;
 const deny = (...denylist: string[]) => ({ models: { denylist } });
 const allow = (...allowlist: string[]) => ({ models: { allowlist } });
 
@@ -262,7 +264,7 @@ describe("chat startup names the provider the session sends to", () => {
       ["--backend", "together"],
       undefined,
       "together",
-      `api.together.xyz|${SLASH_MODEL}`,
+      `api.together.xyz|${TOGETHER_DEFAULT}`,
     ],
     [
       "a --model together/... route",
@@ -436,19 +438,20 @@ describe("chat startup names the provider the session sends to", () => {
 
 describe("a model other than the one the chat started on", () => {
   it("auto model keeps the current model when its pick is denied", async () => {
-    const prompt = "what is a mutex";
-    const keys = { GROQ_API_KEY: "groq-stub", DEEPSEEK_API_KEY: "deepseek-stub" };
+    const prompt =
+      "fix the race condition in the scheduler, refactor the module and prove it with tests";
+    const keys = { DEEPSEEK_API_KEY: "deepseek-stub", MISTRAL_API_KEY: "mistral-stub" };
     const free = world({}, keys);
     await free.line(["--model", "auto"], undefined, prompt);
     const pick = free.sent.at(-1)!;
-    expect(pick).toContain("api.deepseek.com|"); // the turn moved away from the model the chat started on
+    expect(pick).toContain("api.mistral.ai|"); // the turn moved away from the model the chat started on
 
-    const chat = world(deny("deepseek/*"), keys);
+    const chat = world(deny("mistral/*"), keys);
     const turn = await chat.line(["--model", "auto"], undefined, prompt);
     expect(turn.code).toBe(0);
     expect(turn.out).toContain("(kept ");
     expect(chat.sent.length).toBeGreaterThan(0);
-    expect(chat.sent.filter((request) => request.startsWith("api.deepseek.com"))).toEqual([]);
+    expect(chat.sent.filter((request) => request.startsWith("api.mistral.ai"))).toEqual([]);
   }, 60_000);
 
   it("the second model of a one-shot run is not called when the policy refuses it", async () => {
@@ -518,6 +521,17 @@ describe("choosing a provider saves nothing the policy refuses", () => {
     expect(typed.out).toContain("ready to use");
     expect(chat.project()).toMatchObject({ backend: "together" });
     expect(chat.project()).not.toHaveProperty("model"); // the default is not saved, so a newer one applies by itself
+  }, 60_000);
+
+  it("/getstarted use checks the model that was named, not the provider's default", async () => {
+    const chat = world(deny("corp-other"));
+    const typed = await chat.line(
+      ["--backend", "corp"],
+      ["/getstarted use corp corp-other", "/exit"],
+    );
+    expect(typed.out).toMatch(/was not selected\..*corp-other.*managed policy/u);
+    expect(typed.out).not.toContain("ready to use");
+    expect(chat.project()).toBeUndefined();
   }, 60_000);
 
   it("/getstarted use claude-code answers to rules for Anthropic", async () => {
@@ -1246,7 +1260,7 @@ describe("each way to a model reads the policy at that moment", () => {
     async (_name, policy) => {
       const { out, models } = await lineSwitch("together", "other-model", policy);
       expect(out).toMatch(blocked);
-      expect(models).toContain(SLASH_MODEL);
+      expect(models).toContain(TOGETHER_DEFAULT);
       expect(models).not.toContain("other-model");
     },
     60_000,

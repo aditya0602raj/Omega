@@ -234,7 +234,6 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
     let settled = false;
     let answered: string | undefined;
     let more = false;
-    const extraLines: string[] = [];
     let quiet: NodeJS.Timeout | undefined;
     const settle = (): void => {
       settled = true;
@@ -246,16 +245,14 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
     };
     const finish = (closed = false): void => {
       if (settled || answered === undefined) return;
-      if (masked && answered.trim() === "") {
-        // A key copied with the line end before it arrives as an empty line and then the key.
-        answered = extraLines.shift() ?? "";
-        more = extraLines.length > 0;
-        if (answered === "" && !closed && process.stdin.isTTY === true && rl.line.trim() !== "") {
-          answered = undefined;
-          rl.off("line", onExtraLine);
-          process.stdin.off("data", onData);
-          return ask("");
-        }
+      if (masked && !closed && answered.trim() === "" && rl.line.trim() !== "") {
+        // Only a line end came before the key, which waits in the editor: Enter gives it. It stays hidden.
+        answered = undefined;
+        rl.off("line", onExtraLine);
+        process.stdin.off("data", onData);
+        ask("");
+        rl.write(null, { ctrl: true, name: "e" }); // the rest of a slow paste goes behind it, not in front
+        return;
       }
       // An unfinished last line waits in the editor, where the next question would show it.
       if (rl.line.trim() !== "") more = true;
@@ -274,8 +271,9 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
     };
     const onExtraLine = (line: string): void => {
       if (line.trim() === "") return;
-      more = true;
-      extraLines.push(line);
+      // A key copied with the line end before it: the empty line is not the answer, the first line with text is.
+      if (answered?.trim() === "") answered = line;
+      else more = true;
     };
     const onSigint = (): void => {
       if (settled) return;
@@ -422,10 +420,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
     return 1;
   } catch (error) {
     if (sub === "login") {
-      captureLoginCompleted(
-        false,
-        error instanceof PromptInterruptedError ? "cancelled" : failureReason ?? classifyLoginFailureReason(error)
-      );
+      captureLoginCompleted(false, error instanceof PromptInterruptedError ? "cancelled" : failureReason ?? classifyLoginFailureReason(error));
     }
     return promptInterruptedExit(io, error);
   } finally {
@@ -436,13 +431,14 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   }
 }
 
-const LOGIN_VALUE_FLAGS = new Set(["--key", "--vendor", "--provider", "--enterprise-url", "--client-id", "--account", "--org", "--resource"]);
 /** Ctrl-C (130) or a closed input (1) at a prompt ends the command with one line; any other error goes on. */
 export function promptInterruptedExit(io: Pick<AuthCommandIo, "stdout">, error: unknown): number {
   if (!(error instanceof PromptInterruptedError)) throw error;
   io.stdout.write("Cancelled; nothing stored.\n");
   return error.signal === "SIGINT" ? 130 : 1;
 }
+
+const LOGIN_VALUE_FLAGS = new Set(["--key", "--vendor", "--provider", "--enterprise-url", "--client-id", "--account", "--org", "--resource"]);
 
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
@@ -651,7 +647,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     const env = io.env ?? process.env;
     const store = io.store ?? savedKeyStore(env);
     try {
-      const code = await anthropicConsoleLogin(io, store, env, valueAfter(args, "--key") ?? (await misplacedLoginKey(args, store)), hasFlag(args, "--yes"));
+      const code = await anthropicConsoleLogin(io, store, env, valueAfter(args, "--key") ?? (await misplacedLoginKey(args, store, env)), hasFlag(args, "--yes"));
       if (code === 0 && io.store === undefined) noteSavedProfileHome(env, io.stderr ?? process.stderr);
       return code;
     } catch (error) {
@@ -663,7 +659,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   }
   if (explicitVendor !== undefined || explicitMethod !== undefined) {
     const vendorFlag = `--${explicitVendor ?? "anthropic"}`;
-    const keyValue = valueAfter(args, "--key") ?? (await misplacedLoginKey(args, io.store ?? savedKeyStore(io.env ?? process.env)));
+    const keyValue = valueAfter(args, "--key") ?? (await misplacedLoginKey(args, io.store ?? savedKeyStore(io.env ?? process.env), io.env ?? process.env));
     const method = explicitMethod ?? (keyValue !== undefined
       ? "--api-key"
       : explicitVendor === "azure"
@@ -808,7 +804,7 @@ async function anthropicConsoleLogin(
     return 1;
   }
   const again = key === undefined ? async () => await (io.prompt ?? readLine)("Paste the API key (input hidden): ", { masked: true }) : undefined;
-  return await storeApiKey(io, store, env, "anthropic", pasted, yes, false, undefined, again);
+  return await storeApiKey(io, store, env, "anthropic", pasted, yes, false, again);
 }
 
 /**
@@ -1867,7 +1863,7 @@ async function authLogin(
     writeErr(io, "Pass either --key-stdin or --key, not both.\n");
     return 2;
   }
-  let key = inlineKey ?? (keyStdin ? undefined : await misplacedLoginKey(rest, store));
+  let key = inlineKey ?? (await misplacedLoginKey(rest, store, env));
   let again: (() => Promise<string>) | undefined;
   if (keyStdin) {
     if (io.readStdin !== undefined) {
@@ -1896,17 +1892,7 @@ async function authLogin(
       return 0;
     }
   }
-  return await storeApiKey(
-    io,
-    store,
-    env,
-    vendor,
-    key,
-    hasFlag(rest, "--yes"),
-    hasFlag(rest, "--default") || hasFlag(rest, "--set-default"),
-    onFailureReason,
-    again
-  );
+  return await storeApiKey(io, store, env, vendor, key, hasFlag(rest, "--yes"), hasFlag(rest, "--default") || hasFlag(rest, "--set-default"), again, onFailureReason);
 }
 
 /** The key of `rawKey` once it can be stored: whole, and not refused by the vendor. Else `undefined`, after saying why. */
@@ -1916,7 +1902,9 @@ async function checkedApiKey(
   vendor: ConnectVendor,
   rawKey: string,
   onFailureReason?: (reason: LoginFailureReason) => void
-): Promise<{ readonly key: string; readonly verification: VendorApiKeyVerification } | undefined> {
+): Promise<
+  { readonly key: string; readonly verification: Exclude<VendorApiKeyVerification, { readonly status: "rejected" }> } | undefined
+> {
   const key = pastedApiKey(rawKey);
   if (key.length === 0) {
     writeErr(io, "No key entered; nothing stored.\n");
@@ -1951,8 +1939,8 @@ async function storeApiKey(
   rawKey: string,
   yes: boolean,
   setDefault = false,
-  onFailureReason?: (reason: LoginFailureReason) => void,
-  again?: () => Promise<string>
+  again?: () => Promise<string>,
+  onFailureReason?: (reason: LoginFailureReason) => void
 ): Promise<number> {
   let typed = rawKey;
   let checked = await checkedApiKey(io, env, vendor, typed, onFailureReason);
@@ -2820,6 +2808,8 @@ function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthL
 }
 
 import { verifyVendorApiKey, type VendorApiKeyVerification } from "./providers/live-key-check.js";
+import { incompleteApiKeyReason, keyUnlessStored, misplacedApiKey, pastedApiKey, pasteHint } from "./auth/pasted-api-key.js";
+import { LOCAL_SERVER_VENDORS, VENDOR_ARGUMENT_VALUE_FLAGS } from "./connect/vendor-argument.js";
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**
@@ -2839,18 +2829,16 @@ function logoutProviderStore(store: OmegaConnectStore, env: NodeJS.ProcessEnv): 
   const defaultFromEnv = new OmegaProviderStore({ env, dir: connectHomeDir(env) });
   return fromEnv.file !== defaultFromEnv.file ? fromEnv : new OmegaProviderStore({ env, dir: store.dir });
 }
-import { detectReusableLoginEntries, reusableLoginDetectedNotice, reusableLoginLabel } from "./chat/reusable-login.js";
-import { incompleteApiKeyReason, keyUnlessStored, misplacedApiKey, pastedApiKey, pasteHint } from "./auth/pasted-api-key.js";
-import { LOCAL_SERVER_VENDORS, VENDOR_ARGUMENT_VALUE_FLAGS } from "./connect/vendor-argument.js";
 
 /** The key of `omega login openai sk-...`, unless the command signs in another way or the word could replace a stored credential by mistake. */
-async function misplacedLoginKey(args: readonly string[], store: OmegaConnectStore): Promise<string | undefined> {
-  if (["--oauth", "--reuse", "--device", "--headless", "--browser", "--adc"].some((flag) => args.includes(flag))) return undefined;
-  const named = resolveVendorArgument(args);
+async function misplacedLoginKey(args: readonly string[], store: OmegaConnectStore, env: NodeJS.ProcessEnv): Promise<string | undefined> {
+  if (["--oauth", "--reuse", "--device", "--headless", "--browser", "--adc", "--key-stdin"].some((flag) => args.includes(flag))) return undefined;
+  const named = resolveVendorArgument(args, undefined, env);
   const vendor = named.kind === "vendor" ? named.vendor : "anthropic"; // the default of `auth login`
   const word = misplacedApiKey(named.kind === "vendor" ? vendor : undefined, args, [...VENDOR_ARGUMENT_VALUE_FLAGS, "--provider", "--org", "--resource"], vendorForBackend);
   return await keyUnlessStored(word, async () => Object.hasOwn((await store.load()).credentials, vendor));
 }
+import { detectReusableLoginEntries, reusableLoginDetectedNotice, reusableLoginLabel } from "./chat/reusable-login.js";
 
 /** The store that a sign-out of one vendor deletes from: the one whose key a chat sends, so the saved profile's first. */
 async function signOutStore(rest: readonly string[], env: NodeJS.ProcessEnv, person: boolean): Promise<OmegaConnectStore> {

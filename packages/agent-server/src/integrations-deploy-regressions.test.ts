@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { builtinModelRegistry } from "@omega/core";
+import { builtinModelRegistry, OPENAI_DEFAULT_MODELS } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { resolveOmegaAcpProvider } from "./acp-server.js";
 import { waitForHealth, HealthWaitError } from "./deploy/health-wait.js";
@@ -63,8 +63,16 @@ describe("agent-server deploy and ACP regressions", () => {
     expect(backendOnly(backend, { [`${vendor.toUpperCase()}_API_KEY`]: "test-key" }).id).toBe(`${backend}:${model}`);
   });
 
-  it.each(["openai", "helicone"])("keeps the small OpenAI default for OMEGA_BACKEND=%s", (backend) => {
-    expect(backendOnly(backend, { [`${backend.toUpperCase()}_API_KEY`]: "test-key" }).id).toBe(`${backend}:gpt-4o-mini`);
+  // Poe, AI/ML API, inference.net and LLM Gateway list `gpt-4o-mini` in their own public lists, not in models.dev's.
+  it.each([
+    ["openai", "OPENAI_API_KEY"],
+    ["helicone", "HELICONE_API_KEY"],
+    ["poe", "POE_API_KEY"],
+    ["aimlapi", "AIMLAPI_API_KEY"],
+    ["inference", "INFERENCE_API_KEY"],
+    ["llmgateway-providers", "LLMGATEWAY_API_KEY"],
+  ])("keeps the small OpenAI default for OMEGA_BACKEND=%s", (backend, keyName) => {
+    expect(backendOnly(backend, { [keyName]: "test-key" }).id).toBe(`${backend}:${OPENAI_DEFAULT_MODELS.small}`);
   });
 
   it("asks for a model when the vendor has no default, and names the variable that was set", () => {

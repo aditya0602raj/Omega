@@ -1,5 +1,6 @@
 import { regExpReplace } from "../own-fields.js";
 import { credentialAssignmentIsProse } from "./credential-assignment-context.js";
+import { hideCredentialValues } from "./credential-spans.js";
 import { credentialValueMustBeHidden, looksLikeSecretValue } from "./credential-value.js";
 import { countAddedRedactionSpans } from "./terminal-text-sanitizer.js";
 
@@ -128,13 +129,24 @@ export function redactVisibleCredentialAndPathText(value: string): string {
   );
 }
 
-/** Approval-card redaction: mask credential values and URL userinfo only, never target/home paths. */
-export function redactApprovalVisibleText(value: string): string {
-  return regExpReplace(
-    applyRedactionRules(value, CREDENTIAL_REDACTION_RULES),
-    URL_USERINFO_REDACT_RE,
-    "$1://[redacted]@",
+const TOKEN_SHAPE_RULES = CREDENTIAL_REDACTION_RULES.filter(
+  (rule) => rule.valueGated !== true && rule.name !== "bearer-token",
+);
+/** In text that a person approves only a value on the same line belongs to the word, which stays as it is written. */
+const APPROVAL_BEARER_RE = /\b(Bearer[^\S\r\n]+)([A-Za-z0-9._~+/-]+=*)/gi;
+
+function hideBearerValues(text: string): string {
+  return regExpReplace(text, APPROVAL_BEARER_RE, (match: string, lead: string, value: string) =>
+    credentialValueMustBeHidden(value) ? `${lead}[redacted]` : match,
   );
+}
+
+/**
+ * Approval-card redaction: mask credential values and URL userinfo only, never target/home paths. A masked value ends
+ * where the shell ends the word (credential-spans.ts), so the card shows every command.
+ */
+export function redactApprovalVisibleText(value: string): string {
+  return hideCredentialValues(applyRedactionRules(hideBearerValues(value), TOKEN_SHAPE_RULES));
 }
 
 /** Redact `value` for approval-card display and return how many spans were newly masked. */

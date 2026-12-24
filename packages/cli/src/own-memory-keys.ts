@@ -3,15 +3,19 @@
  * file it seals, so a project can bring both; a key named here did not come that way. This is a list of what Omega made, not a proof: it is not signed,
  * and whoever can write in the Omega home can add to it. No `@omega/core` import: the chat fast start loads this.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   accessSync,
   appendFileSync,
+  closeSync,
   constants,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   realpathSync,
+  rmdirSync,
+  rmSync,
   statSync,
 } from "node:fs";
 import path from "node:path";
@@ -92,10 +96,49 @@ export function ownMemoryKeysCanBeNoted(env: NodeJS.ProcessEnv): boolean {
     while (statSync(at, { throwIfNoEntry: false }) === undefined && path.dirname(at) !== at)
       at = path.dirname(at);
     accessSync(at, constants.W_OK);
-    return at === ownKeysPath(env) || statSync(at).isDirectory();
+    const list = ownKeysPath(env);
+    if (at !== list && !statSync(at).isDirectory()) return false;
+    return process.platform !== "win32" || canWriteOnWindows(list, at);
   } catch {
     return false; // also for a home whose folder this user may not look into
   }
+}
+/** What {@link canWriteOnWindows} found, by list: a process tries once. */
+const triedHere = new Map<string, boolean>();
+/** On Windows the system's check does not see access rules, so the write is tried, in `at`: the list, its folder, or the nearest folder above that is there. */
+function canWriteOnWindows(list: string, at: string): boolean {
+  const known = triedHere.get(list);
+  if (known !== undefined) return known;
+  const can =
+    at === list
+      ? succeeds(() => closeSync(openSync(list, "a"))) // opened for the next line, and nothing written
+      : succeeds(() => makeFileThatGoes(at)) ||
+        // An ordinary user can make a folder in C:\, but no file.
+        (at !== path.dirname(list) && succeeds(() => rmdirSync(makeFolder(at))));
+  triedHere.set(list, can);
+  return can;
+}
+function succeeds(attempt: () => void): boolean {
+  try {
+    attempt();
+    return true;
+  } catch {
+    return false;
+  }
+}
+const trialName = (folder: string): string => path.join(folder, `.omega-${randomUUID()}`);
+function makeFolder(folder: string): string {
+  const trial = trialName(folder);
+  mkdirSync(trial);
+  return trial;
+}
+/** Windows removes the file when it is closed, also when this process is killed or may not delete anything here. */
+function makeFileThatGoes(folder: string): void {
+  const O_TEMPORARY = 0x40;
+  const { O_CREAT, O_EXCL, O_WRONLY } = constants;
+  const trial = trialName(folder);
+  closeSync(openSync(trial, O_WRONLY | O_CREAT | O_EXCL | O_TEMPORARY));
+  rmSync(trial, { force: true }); // it is gone already
 }
 
 /**

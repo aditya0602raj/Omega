@@ -113,14 +113,17 @@ describe("a chat that goes on without an invalid OMEGA_PROFILE", () => {
       expect(last()).toContain(packed(`This deletes from the home ${home}, ${BECAUSE}`));
     }, waits);
     expect((await store.load()).credentials.openai).toBeDefined();
-    inst.stdin.write("y");
+    // The question takes y only once it was on the screen long enough to read, and one that came too early asks again.
     await vi.waitFor(
-      () => expect(seen()).toContain(packed(`Deleted from the home ${home}, ${BECAUSE}`)),
-      waits,
+      () => {
+        if (!seen().includes("Deletedfromthehome")) inst.stdin.write("y");
+        expect(seen()).toContain(packed(`Deleted from the home ${home}, ${BECAUSE}`));
+      },
+      { timeout: 15_000, interval: 500 },
     );
     expect((await store.load()).credentials.openai).toBeUndefined();
     inst.unmount();
-  });
+  }, 30_000);
 
   it.each([undefined, "work"])("says nothing of it with OMEGA_PROFILE %s", async (profile) => {
     const { inst, last, seen } = await chat(profile, true, "/logout");

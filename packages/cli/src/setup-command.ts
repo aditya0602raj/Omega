@@ -33,7 +33,7 @@ import {
   userChatConfigPath,
   withChatConfigFileLock,
   writeChatConfigFileAtomicallyWhileLocked,
-  writeProjectChatConfig,
+  withProjectFileMaxRetries, writeProjectChatConfig,
   type ChatConfig
 } from "./chat/config.js";
 import { chooseLocalServerModel, isLocalServerVendor, probeLocalServer } from "./connect/local-server-probe.js";
@@ -1019,7 +1019,7 @@ async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo):
       : `omega setup: ${maskEchoedSpan(answersResult.reason)}\n`);
     return 1;
   }
-  const existingConfig = loadChatConfig(workspaceRoot, env);
+  const existingConfig = withProjectFileMaxRetries(workspaceRoot, loadChatConfig(workspaceRoot, env));
   const config = mergeChatConfig(existingConfig, answersResult.config);
   const backend = config.backend ?? "echo";
   // Chat cannot resolve a backend that is neither in the provider catalog nor a registered custom
@@ -1509,6 +1509,7 @@ import { permittedBackend } from "./chat/managed-settings.js";
 import { SETUP_ANSWER_LIMIT, SETUP_FIRST_QUESTION_NOTE, SETUP_OUTPUT_REDIRECTED_NOTE, answersFileText, inlineAnswersHint, isClaudeCodeAnswer, noSetupKeyEntered, setupKeyNote, setupAnswerVendor, setupKeyRefused, unknownSetupAnswer } from "./connect/setup-answers.js";
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
+import { defaultModelNotice } from "./chat/default-model-notice.js";
 import { canonicalizeModelAlias } from "./connect/model-aliases.js";
 import { modelPolicyInForce } from "./model-policy.js";
 
@@ -1738,7 +1739,6 @@ function writeHeadlessModelPolicyBlock(
     : `omega setup: ${maskEchoedSpan(policy.reason)} Nothing written.\n`);
   return 1;
 }
-import { defaultModelNotice } from "./chat/default-model-notice.js";
 import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
 import { noteSavedProfileHome, savedKeyStore } from "./chat/key-stores.js"; // appended so no line above moves
 import { chatConfigHome } from "./chat/config.js";

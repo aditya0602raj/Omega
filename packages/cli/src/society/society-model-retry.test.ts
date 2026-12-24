@@ -139,13 +139,7 @@ describe("a society's call whose quota passes in seconds", () => {
     return sent();
   };
   const fullScreen = (error: () => Error): Promise<number> =>
-    sentFor(
-      {},
-      "generate",
-      true,
-      chatModelRetryOptions({ ...quick, maxRetries: 3 }, "fixed"),
-      error,
-    );
+    sentFor({}, "generate", true, chatModelRetryOptions({ ...quick, maxRetries: 3 }), error);
 
   for (const [name, count] of Object.entries({ "line mode": lineMode, "full screen": fullScreen }))
     it(`${name}: is sent again, one with the code of an empty account is not`, async () => {

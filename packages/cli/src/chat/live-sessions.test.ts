@@ -141,6 +141,12 @@ describe("the notice that another chat can change the same files", () => {
     expect(anotherChatNotice(alone.folder, { env: alone.e, ...running })).toBeUndefined();
   });
 
+  it("leaves a window with this same session to the session's own note, and still names another chat", () => {
+    const same = project([""]);
+    expect(anotherChatNotice(same.folder, { env: same.e, ownSession: "other-0", ...running })).toBeUndefined();
+    const two = project(["", ""]);
+    expect(anotherChatNotice(two.folder, { env: two.e, ownSession: "other-0", ...running })).toBe(HERE + COPY);
+  });
   it("takes a worktree for a folder of its own, and speaks for a second chat in the same worktree", () => {
     const tree = path.join(".omega", "worktrees", "lane");
     const { e, folder } = project([]);

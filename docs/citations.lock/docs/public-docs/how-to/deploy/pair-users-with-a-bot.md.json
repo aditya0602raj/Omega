@@ -18,8 +18,8 @@
       "packages/gateway/src/pairing.ts:104": [{ "text": "const ttlMs = Math.max(1000, options.ttlMs ?? 15 * 60 * 1000);", "sha": "7faab02fd688" }],
       "packages/gateway/src/pairing.ts:126-130": [{ "text": "// Drop this user's prior pending code(s) + any expired records, then add the new one.", "sha": "4efa02784c1f" }],
       "packages/gateway/src/pairing.ts:41-52": [{ "text": "/** Unambiguous alphabet for a human-typed/relayed code (no 0/O/1/I/L). */", "sha": "d0fca290967a" }],
-      "packages/gateway/src/runner.ts:195-200": [{ "text": "if (queuesTurns || onStart()) reply = await options.brain.runTurn({", "sha": "2ec90dd82f5e" }],
-      "packages/gateway/src/runner.ts:260-274": [{ "text": "// resolved account), CHALLENGE an unpaired sender with a sign-up reply, or deny.", "sha": "0f1b7fce7000" }]
+      "packages/gateway/src/runner.ts:202-207": [{ "text": "if (queuesTurns || onStart()) reply = await options.brain.runTurn({", "sha": "2ec90dd82f5e" }],
+      "packages/gateway/src/runner.ts:278-292": [{ "text": "// resolved account), CHALLENGE an unpaired sender with a sign-up reply, or deny.", "sha": "0f1b7fce7000" }]
     }
   }
 }

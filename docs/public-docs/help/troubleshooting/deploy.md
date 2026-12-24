@@ -211,7 +211,7 @@ Refusing without acknowledgment. Re-run interactively, pass `--accept-subscripti
 
 <details><summary>Source</summary>
 
-`packages/cli/src/auth-command.ts:2044-2075`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:65-111`.
+`packages/cli/src/auth-command.ts:2032-2063`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:65-111`.
 
 </details>
 
@@ -238,7 +238,7 @@ ssh -L 8080:127.0.0.1:8080 you@server
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:358-397` and `packages/cli/src/web-command.ts:514-529`.
+`packages/cli/src/web-command.ts:375-414` and `packages/cli/src/web-command.ts:540-555`.
 
 </details>
 

@@ -32,7 +32,7 @@ import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/co
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { appendConfigHistory } from "./chat/config-forensics.js";
-import { cliVersion, isNewerRelease } from "./cli-version.js"; import { closedMemoryNotice, foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js";
+import { cliVersion, isNewerRelease } from "./cli-version.js"; import { chatMemoryWay, closedMemoryNotice, foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, openMemoryKeyNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js";
 
 /** Current `~/.omega/` state schema version. */
 export const OMEGA_USER_DATA_SCHEMA_VERSION = 2;
@@ -491,7 +491,7 @@ export async function ensureMemoryStoreMigrated(
     readonly notice?: (line: string) => void;
     readonly release?: string;
     /** What the caller does with a file that is left as it is. Default: a chat's use, which reads none before the folder is trusted. */
-    readonly heldUse?: (hold: ProjectDataHold) => HeldMemoryUse; /** The person named the file, so one that came with the project is used. */ readonly named?: boolean;
+    readonly heldUse?: (hold: ProjectDataHold) => HeldMemoryUse; /** The person named the file, so one that came with the project is used. */ readonly named?: boolean; /** For a chat, which goes on without a memory whose key file others can read: say that. */ readonly sayOpenKey?: boolean;
   } = {}
 ): Promise<OmegaUserDataMigrationResult> {
   const env = options.env ?? process.env;
@@ -513,10 +513,10 @@ export async function ensureMemoryStoreMigrated(
       notice: noticeLine
     };
   }
-  if (res.reason === "folder-not-trusted" || res.reason === "tracked-by-git" || res.reason === "git-cannot-tell") {
+  const openKey = options.sayOpenKey === true && (options.named === true || foreignMemoryHold(filePath, env) === undefined) ? openMemoryKeyNotice(filePath, env) : undefined; if (openKey !== undefined) options.notice?.(openKey); else if (res.reason === "folder-not-trusted" || res.reason === "tracked-by-git" || res.reason === "git-cannot-tell") {
     const use = options.heldUse ?? ((hold) => chatUseOf(filePath, hold));
     options.notice?.(memoryEncryptionHoldNotice(filePath, res.reason, use(res.reason), env));
-  } else if (foreignMemoryHold(filePath, env) !== undefined) options.notice?.(foreignMemoryNotice(filePath, options.named === true ? "used-as-asked" : "not-used", env, "start the chat with `--trust-directory trusted`"));
+  } else if (foreignMemoryHold(filePath, env) !== undefined) options.notice?.(foreignMemoryNotice(filePath, options.named === true ? "used-as-asked" : "not-used", env, chatMemoryWay(filePath, env)));
   return {
     migrated: false,
     schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
@@ -588,8 +588,8 @@ export function chatHasNoProjectMemory(filePath: string, env: NodeJS.ProcessEnv 
 /** The chat's memory file, upgraded when it may be; `say` gets the line that tells what was done, or why it was left as it is. Never throws. */
 export async function upgradeChatMemoryFile(filePath: string, env: NodeJS.ProcessEnv, say: (line: string) => void, named = false): Promise<void> {
   const tell = (line: string): void => { say(line.replace(/^\[omega\] /u, "")); };
-  if (chatHasNoProjectMemory(filePath, env, tell) || (!needsPlaintextMemoryMigration(filePath, env) && foreignMemoryHold(filePath, env) === undefined)) return;
-  await ensureMemoryStoreMigrated(filePath, { env, named, notice: tell }).catch(() => undefined);
+  if (chatHasNoProjectMemory(filePath, env, tell) || (!needsPlaintextMemoryMigration(filePath, env) && foreignMemoryHold(filePath, env) === undefined && openMemoryKeyNotice(filePath, env) === undefined)) return;
+  await ensureMemoryStoreMigrated(filePath, { env, named, sayOpenKey: true, notice: tell }).catch(() => undefined);
 }
 
 /**

@@ -659,8 +659,7 @@ function withDetails(lines: readonly string[], message?: string, status?: Provid
  * A rejected or revoked credential shows none of the provider's text, which is in `reply` when `message` has words added.
  */
 export function decorateTurnError(message: string, metadata?: ProviderUsageStatus, reply: string = message): string {
-  const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message));
-  if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${CONTEXT_WINDOW_FULL_FIX}`], undefined, status);
+  const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message)); if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${CONTEXT_WINDOW_FULL_FIX}`], undefined, status);
   const managedAdvice = managedRefusalAdvice(message);
   if (managedAdvice !== undefined) {
     return withDetails([

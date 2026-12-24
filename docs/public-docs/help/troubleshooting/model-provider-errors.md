@@ -267,13 +267,13 @@ The default idle limit is `packages/core/src/models.ts:303`, applied to each cal
 
 **What you see.** In `omega chat`, part of an answer, then `The connection dropped before the answer was complete.`
 
-**Why.** The connection broke off inside the answer. The session keeps the part shown.
+**Why.** The connection broke off mid-answer. The session keeps the part shown.
 
-- **In the full screen** the chat asks once more and replaces the half answer; if both are cut, the longer part stays. Not with `--max-retries 0`, nor on Anthropic with its own [web tools](../../integrations/models/anthropic.md) on.
-- **In a script** (`-p`, piped input, `--json`) it asks again up to `--max-retries` times. Plain output keeps the half answer; `--json` holds only the new one.
+- **In the full screen** the chat asks once more and replaces the half answer; if both are cut, the longer part stays. Not with `--max-retries 0`, or on Anthropic with its [web tools](../../integrations/models/anthropic.md) on.
+- **In a script** (`-p`, piped input, `--json`) it asks up to `--max-retries` times more. Plain output keeps the half answer; `--json` only the new one.
 - **In a line chat at a terminal, on Bedrock, or through the gateway,** it does not ask again.
 
-**Fix.** Type `continue` to go on, or `/retry` to ask again. A failed one-shot run exits 1 and prints the command that goes on (`--json` cause: `connection-dropped`).
+**Fix.** Type `continue`, or `/retry` to ask again. A failed one-shot run exits 1 and prints the command to continue (`--json` cause: `connection-dropped`).
 
 **Related:** [Chat](../../chat/index.md)
 

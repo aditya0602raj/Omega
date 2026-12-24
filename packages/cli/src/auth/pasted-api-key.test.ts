@@ -281,6 +281,14 @@ describe("the hidden prompt", () => {
       const third = readLine("Key: ", { masked: true });
       input.write("\r");
       expect(await third).toBe("");
+      // A slow paste: the line end, then the key in two pieces, then Enter, each after the prompt has gone quiet.
+      const slow = readLine("Key: ", { masked: true });
+      input.write(`\r${KEY.slice(0, 12)}`);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      input.write(KEY.slice(12));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      input.write("\r");
+      expect(await slow).toBe(KEY);
     } finally {
       closeInteractivePrompt();
       write.mockRestore();

@@ -39,11 +39,12 @@ import {
   createProviderFromModel,
   knownSecretValuesNow,
   redactSecretsInText,
+  findModelsDevProvider,
+  isHandRoutedModelVendor,
+  OPENAI_DEFAULT_MODELS,
   resolveOmegaVaultSecretPaths,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   ToolRegistry,
-  findModelsDevProvider,
-  isHandRoutedModelVendor,
   type AgentSpec,
   type ContentPart,
   type JsonObject,
@@ -411,6 +412,8 @@ export interface OmegaAcpBackendOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: typeof fetch;
   readonly systemPrompt?: string;
+  /** Why this provider's model may not be used, if so. Asked at each prompt, before anything is sent. */
+  readonly modelRefusal?: (provider: ModelProvider) => string | undefined;
 }
 
 /**
@@ -1193,7 +1196,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const explicitModel = pickNonEmpty(options.model, env["OMEGA_ACP_MODEL"], env["OMEGA_MODEL"]);
 
   const buildCustomBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
-    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? "gpt-4o-mini");
+    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? OPENAI_DEFAULT_MODELS.small);
     return new ChatCompletionsCompatibleProvider({
       id: `omega-acp:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
@@ -1205,7 +1208,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const buildOpenAiBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
     const modelName = explicitModel?.startsWith("openai:")
       ? explicitModel.slice("openai:".length)
-      : (explicitModel ?? "gpt-4o-mini");
+      : (explicitModel ?? OPENAI_DEFAULT_MODELS.small);
     return new ChatCompletionsCompatibleProvider({
       id: `openai:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
@@ -1253,17 +1256,21 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       case "azure":
       case "azure-cognitive-services":
       case "abacus":
+      case "aimlapi":
       case "concentrate":
       case "cortecs":
       case "edenai":
       case "helicone":
+      case "inference":
       case "llmgateway":
-        return "gpt-4o-mini";
+      case "llmgateway-providers":
+      case "poe":
+        return OPENAI_DEFAULT_MODELS.small;
     }
     const ownDefault = registry.endpoint(vendor, "api")?.defaultModel;
     if (ownDefault !== undefined) return ownDefault;
     // A name no route knows keeps createProviderFromModel's error, which lists the known ones.
-    if (!isHandRoutedModelVendor(vendor) && findModelsDevProvider(vendor) === undefined) return "gpt-4o-mini";
+    if (!isHandRoutedModelVendor(vendor) && findModelsDevProvider(vendor) === undefined) return OPENAI_DEFAULT_MODELS.small;
     const variable = pickNonEmpty(env["OMEGA_ACP_BACKEND"]) !== undefined ? "OMEGA_ACP_BACKEND" : "OMEGA_BACKEND";
     throw new Error(
       `${variable}=${backend} needs a model, because Omega has no default model for it. Set OMEGA_MODEL to a model id from ${backend}, as in OMEGA_MODEL=${backend}:<model id>.`
@@ -1308,7 +1315,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     // Environment variables always take precedence over stored connect.json keys.
     const anthropicEnvKey = pickNonEmpty(env["ANTHROPIC_API_KEY"]);
     if (anthropicEnvKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicEnvKey });
-    if (openAiEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: openAiEnvKey });
+    if (openAiEnvKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}`, apiKey: openAiEnvKey });
     const geminiEnvKey = pickNonEmpty(env["GEMINI_API_KEY"], env["GOOGLE_API_KEY"]);
     if (geminiEnvKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: geminiEnvKey });
     const openRouterEnvKey = pickNonEmpty(env["OPENROUTER_API_KEY"]);
@@ -1316,7 +1323,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     const groqEnvKey = pickNonEmpty(env["GROQ_API_KEY"]);
     if (groqEnvKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: groqEnvKey });
     const oneEnvKey = pickNonEmpty(env["OMEGA_API_KEY"], env["OMEGA_GATEWAY_API_KEY"]);
-    if (oneEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
+    if (oneEnvKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}` });
     if (providerCandidates.length === 0) {
       const anthropicAuthToken = pickNonEmpty(env["ANTHROPIC_AUTH_TOKEN"]);
       if (anthropicAuthToken) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicAuthToken });
@@ -1333,7 +1340,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       }
       const storedAnthropicKey = storedKey("anthropic");
       if (storedAnthropicKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: storedAnthropicKey });
-      if (storedOpenAiKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: storedOpenAiKey });
+      if (storedOpenAiKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}`, apiKey: storedOpenAiKey });
       const storedGeminiKey = pickNonEmpty(storedKey("gemini"), storedKey("google"));
       if (storedGeminiKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: storedGeminiKey });
       const storedOpenRouterKey = storedKey("openrouter");
@@ -1341,7 +1348,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       const storedGroqKey = storedKey("groq");
       if (storedGroqKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: storedGroqKey });
       const storedOneKey = storedKey("omega");
-      if (storedOneKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
+      if (storedOneKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}` });
     }
   }
 
@@ -1478,6 +1485,8 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
       if (ctx.signal.aborted) return { stopReason: "cancelled" };
 
       const provider = getProvider();
+      const refused = options.modelRefusal?.(provider);
+      if (refused !== undefined) throw new Error(refused);
       const systemPrompt =
         options.systemPrompt ??
         `You are Omega, an expert AI software engineering assistant operating via ACP in workspace "${ctx.session.cwd}" (mode: ${ctx.session.mode}). ` +

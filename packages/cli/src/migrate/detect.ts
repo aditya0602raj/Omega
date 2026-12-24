@@ -7,6 +7,7 @@ import { SettingsJsonError, normalizeInstructionText, parseSettingsJson } from "
 import { carriesKey, shownAddress, shownCommand } from "../import/settings-secrets.js";
 import type { AgentImportables, ImportedMcpServer } from "../import/types.js";
 import { carryServer } from "./chat-takeover.js";
+import { withoutSecretsInTexts } from "./mcp-secrets.js";
 import type {
   DetectedFrameworkConfig,
   DetectedInstruction,
@@ -317,7 +318,7 @@ function detectClaudeCode(workspaceRoot: string, homeDir: string, context: Detec
           kind: "hook",
           name: hookEvent,
           summary: `Claude Code hook (${hookEvent})`,
-          payload: { event: hookEvent, spec: hookSpec }
+          payload: { event: hookEvent, spec: withoutSecretsInTexts(hookSpec) }
         });
       }
     }
@@ -331,7 +332,7 @@ function detectClaudeCode(workspaceRoot: string, homeDir: string, context: Detec
           kind: "permission",
           name: "claude-permissions",
           summary: `${allow.length} allow / ${deny.length} deny rules`,
-          payload: { allow, deny }
+          payload: { allow: withoutSecretsInTexts(allow), deny: withoutSecretsInTexts(deny) }
         });
       }
     }

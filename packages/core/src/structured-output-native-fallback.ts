@@ -223,7 +223,7 @@ const SMALL_OUTPUT_ALLOWANCE = 4_096;
  * The limit is only ever lowered, never left out. A limit the caller set is kept, and so is any other refusal.
  */
 export function outputAllowanceFallbackFetch(fetchImpl: typeof fetch, request: ModelRequest, onLimit: (limit: number) => void): typeof fetch {
-  if (!isDefaultModelOutputAllowance(request)) return fetchImpl;
+  if (!isOwnOutputAllowance(request)) return fetchImpl;
   const fallback = async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
     const response = await fetchImpl(input, init);
     if ((response.status !== 400 && response.status !== 422) || typeof init?.body !== "string") return response;
@@ -255,5 +255,5 @@ function statedOutputLimit(text: string, sent: number): number {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { isDefaultModelOutputAllowance } from "./default-output-allowance.js";
+import { isOwnOutputAllowance } from "./default-output-allowance.js";
 import type { ModelRequest } from "./types.js";

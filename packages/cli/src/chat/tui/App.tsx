@@ -18,9 +18,16 @@ import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { createLiveStreamStore, type LiveStreamStore } from "./live-stream-store.js";
 import { TipsBar } from "./components/TipsBar.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
-import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
+import { carriesPasteMarker, COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
+import { asConsentKey } from "./terminal-input-guard.js";
+import { consentShortcutsArmed } from "./consent-gesture.js";
+import { usePromptClock } from "./components/use-shown-ms.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
+import { createFormInputHold, FORM_QUIET_MS, FORM_TEXT_DROPPED, formOpening } from "./form-command.js";
+import { joinedLines } from "./joined-lines.js";
+import { switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
 import { QuickHelp } from "./components/QuickHelp.js";
 import { StatusBar } from "./components/StatusBar.js";
 import { GatewayStatusHeader } from "./components/GatewayStatusHeader.js";
@@ -137,6 +144,7 @@ import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
 import { currentLiveChatSessionRef } from "../session-switch.js";
+import { sessionExitLine } from "../session-saves.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
 import { clipboardEmptyMessage, readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
@@ -188,7 +196,7 @@ import { detectImportSources, describeImportSource } from "../import-config.js";
 import {
   completeTuiOnboardingAfterProviderAuth,
   completeTuiOnboardingSelection,
-  pickQuickStartModelOption,
+  type QuickStartPick,
 } from "./onboarding-completion.js";
 import { persistOnboardingDismissal } from "../onboarding-persistence.js";
 import { setupRecapModelLine } from "../onboarding-wizard.js";
@@ -209,7 +217,7 @@ import {
   savedDirectoryTrustDecision,
   type TrustCeremonyModel,
 } from "../directory-trust.js";
-import { startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { modelSwitchedLine, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 const loadModelListRefresh = () => import("../../connect/model-list-refresh.js");
 import {
   renderWorkflowModeInspect,
@@ -253,7 +261,7 @@ import {
   tuiSteerOf,
   type TuiSteerController,
 } from "../steer-delivery.js";
-import { collapsePaste, expandPastePlaceholders, pastesIn, samePastes, type CollapsedPaste } from "./paste-collapse.js";
+import { collapsePaste, expandPastePlaceholders, pastesIn, renumberPastes, samePastes, withoutLastCharacter, type CollapsedPaste } from "./paste-collapse.js";
 import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
@@ -266,6 +274,7 @@ import type { ChatActiveTurnQueueItem } from "../active-turn-command-queue.js";
 import type { ChatTuiController, TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, TuiStatus } from "./types.js";
 import { TranscriptPager } from "./components/TranscriptPager.js";
 import { MOUSE_ENABLE, MOUSE_DISABLE, parseMouseEvent } from "./mouse.js";
+import { terminalInputAt } from "./terminal-input-guard.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { resolveTypedModelTarget } from "./model-query.js";
 import { focusMessages } from "./focus-view.js";
@@ -292,8 +301,6 @@ export function deferControllerSubmitUntilInkFlush(submit: () => void): void {
   queueMicrotask(() => { setImmediate(submit); });
 }
 
-const BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
-const BRACKETED_PASTE_DISABLE = "\x1b[?2004l";
 /**
  * Idle Ctrl-C is a DOUBLE press: the first arms + hints ("press Ctrl-C again to exit"), only a
  * second within this window exits. One stray keystroke must never kill the session (the help text
@@ -310,6 +317,12 @@ export const PAGER_RECORD_TIMEOUT_MS = 2_500;
 export const SESSION_LIST_TIMEOUT_MS = 6_000;
 /** A load that finishes sooner than this shows no "loading…" line at all. */
 const OVERLAY_LOADING_NOTE_MS = 300;
+/** A line of the message box that did not go yet, with the pastes in it. */
+interface UnsentLine {
+  readonly text: string;
+  readonly pastes: readonly CollapsedPaste[];
+}
+
 /** How many collapsed pastes one draft's ledger keeps (a draft can't reasonably hold more). */
 const PASTE_LEDGER_MAX = 32;
 /** How many recent lines keep their paste payloads for ↑ recall in token form. */
@@ -501,7 +514,7 @@ const ApprovalOverlayWithDraft = memo(function ApprovalOverlayWithDraft({
   readonly baseRows: number;
 }) {
   const hasDraft = useSyncExternalStore(draftStore.subscribe, draftStore.hasNonWhitespace);
-  return <ApprovalOverlay {...rest} rows={Math.max(8, baseRows - (hasDraft ? 1 : 0))} />;
+  return <ApprovalOverlay {...rest} draftKept={draftStore.hasNonWhitespace} rows={Math.max(1, baseRows - (hasDraft ? 1 : 0))} />;
 });
 
 const LiveStreamingRegion = memo(function LiveStreamingRegion({
@@ -602,8 +615,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
 });
 
 const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
-
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, modelListEnv, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, keysWereTaken = false, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, fromTerminal = false, modelListEnv, keysWereTaken = false, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -796,9 +808,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   }
   const composerDraft = useComposerDraft({
     subscribeToPaint: false,
-    ...(persistedDraftRef.current !== undefined
-      ? { initialDraft: persistedDraftRef.current }
-      : initialDraft !== undefined ? { initialText: initialDraft } : {}),
+    ...(persistedDraftRef.current !== undefined ? { initialDraft: persistedDraftRef.current } : {}),
+    ...(initialDraft !== undefined ? { initialText: initialDraft } : {}),
     onDraftChange: (draft) => draftStore.save(draftSessionIdRef.current, draft),
   });
   const syncDraftSession = (sessionId: string): void => {
@@ -811,7 +822,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       draftStore.clear(previous);
     } else {
       const restored = draftStore.load(sessionId);
-      if (restored !== undefined) composerDraft.restore(restored);
+      if (restored !== undefined) composerDraft.restoreUnseen(restored);
     }
     draftSessionIdRef.current = sessionId;
   };
@@ -886,6 +897,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // W1-13 — payloads behind the composer's atomic `[pasted N lines — sent in full]` tokens, in
   // paste order (capped — a draft can't reasonably hold more). Swapped back in at submit; cleared
   // with the draft (submit always empties the composer, so leftover entries are dead either way).
+  /** The line with every paste token expanded, after telling the controller which parts of it were pasted. */
+  const expandForController = (line: string): { readonly full: string; readonly pasted: readonly CollapsedPaste[] } => {
+    const ledger = composerDraft.pastes();
+    const expansion = expandPastePlaceholders(line, ledger);
+    const pasted = expansion.expanded > 0 ? pastesIn(line, ledger) : [];
+    if (pasted.length > 0) controller.notePastedText?.(pasted.map((entry) => entry.payload));
+    return { full: expansion.text, pasted };
+  };
   /**
    * Remember one line in the ↑ history and the durable store, and return what it stands for with every
    * paste token expanded. In THIS session the line is remembered as it was on screen: a big paste
@@ -894,11 +913,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
    * the expanded text, so a later session still recalls the whole paste.
    */
   const rememberInputLine = (line: string): string => {
-    const ledger = composerDraft.pastes();
-    const expansion = expandPastePlaceholders(line, ledger);
-    const full = expansion.text;
-    if (expansion.expanded > 0) {
-      recordInputHistory(line, pastesIn(line, ledger));
+    const { full, pasted } = expandForController(line);
+    if (pasted.length > 0) {
+      recordInputHistory(line, pasted);
     } else {
       recordInputHistory(full);
     }
@@ -927,7 +944,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   // W2-06 — a probed `/mcp add` success leaves a one-shot "bridge now? [Y/n/select]" offer; the
   // NEXT submitted line answers it (any non-answer input dismisses it and routes normally).
-  const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[] } | undefined>(undefined);
+  const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[]; readonly askedAt: number } | undefined>(undefined);
   const pendingMcpReauthRef = useRef<string | undefined>(undefined);
   const sessionVendorRef = useRef<string | undefined>(undefined); const [providerKeyPrompt, setProviderKeyPrompt] = useState<{ readonly provider: string; readonly prompt: string } | undefined>(undefined); const modelRegistrySlash = useRef(createModelRegistrySlash(() => ({ echo: (text) => dispatch({ type: "localEcho", text }), say: (text) => dispatch({ type: "system", text: safeTuiText(text) }), requestSecret: (prompt, provider) => setProviderKeyPrompt({ provider: provider ?? sessionVendorRef.current ?? "provider", prompt }), run: (argv, stdin) => runModelRegistryArgv(argv, { env: env ?? process.env, ...(workspaceRoot !== undefined ? { cwd: workspaceRoot } : {}), ...(sessionVendorRef.current !== undefined ? { sessionProvider: sessionVendorRef.current } : {}), ...(stdin !== undefined ? { stdin } : {}) }) }))).current; // `/model add`, `/models import`, `/provider add`: inline prompts; the next line answers
   const [commandNames, setCommandNames] = useState<readonly string[]>([]);
@@ -1490,7 +1507,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     holdFrames(true); if (isRawModeSupported) setRawMode(false);
     if (stdout?.isTTY) {
       disableKeyboardEnhance(stdout);
-      writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${MOUSE_DISABLE}`);
+      switchPasteMarkersOff(stdout);
+      writeTtyControlSequence(stdout, MOUSE_DISABLE);
       if (fullscreen) {
         writeTtyControlSequence(stdout, "\x1b[?1049l");
       }
@@ -1502,7 +1520,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (fullscreen) {
         writeTtyControlSequence(stdout, "\x1b[?1049h");
       }
-      writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(stdout);
+      switchPasteMarkersOn(stdout); enableKeyboardEnhance(stdout);
       if (mouseOverlayActiveRef.current) {
         writeTtyControlSequence(stdout, MOUSE_ENABLE);
       }
@@ -1911,8 +1929,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     const out = process.stdout;
     if (out.isTTY !== true) return;
-    writeTtyControlSequence(out, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(out);
-    return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, BRACKETED_PASTE_DISABLE); };
+    switchPasteMarkersOn(out); enableKeyboardEnhance(out);
+    return () => { disableKeyboardEnhance(out); switchPasteMarkersOff(out); };
   }, []);
 
   // Backend slash commands (the ~250 real registry commands) run through the real chat machinery and
@@ -2262,7 +2280,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // nothing --continue could find, so claiming "session saved" there would lie.
       const liveSession = controller.dispatchSlash !== undefined ? currentLiveChatSessionRef() : undefined;
       if (liveSession !== undefined) {
-        const durable = !liveSession.recordId.startsWith("chat-ephemeral-");
         // A persisted turn shows up as a plain user message (typed tasks + restored transcripts);
         // slash/! lines never become turns, so they don't count.
         const hasSavedTurn = state.messages.some(
@@ -2287,10 +2304,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           });
           if (exitStats !== undefined) { parts.push(`${exitStats}\n`); }
         }
-        if (durable && hasSavedTurn) {
-          parts.push(`session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n`);
-        } else if (!durable && hasSavedTurn) {
-          parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");
+        if (hasSavedTurn) {
+          parts.push(sessionExitLine({ recordId: liveSession.recordId, resume: controller.resumeHint?.(liveSession) ?? `resume: omega chat --continue (or --session ${liveSession.sessionId})` }));
         }
         // Zero turns: stay silent (line-mode parity) — nothing durable worth resuming, no claim to make.
       }
@@ -2832,8 +2847,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
     setTrustCeremonyOpen(true);
   };
-  const completeOnboardingModel = async (vendor: string): Promise<boolean> => {
-    const completed = await completeTuiOnboardingSelection(controller, vendor);
+  const completeOnboardingModel = async (vendor: string, modelId?: string): Promise<boolean> => {
+    const completed = await completeTuiOnboardingSelection(controller, vendor, modelId);
     if (!completed.ok) {
       // Not a failure — the user just doesn't have a connected model yet (e.g. they skipped login).
       // Shown inside the wizard as a transient note, cleared on the next step, never in scrollback.
@@ -2851,7 +2866,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // nothing on an unsaved success, and float a rejection into the process-level handler (a raw
       // stderr line over the frame). Now: a pending note if it is not instant, a slow note if it
       // stalls, and exactly one outcome line.
-      const target = modelId ?? vendor;
+      const target = modelId ?? vendor; const from = state.status.vendor;
       const pendingNote = setTimeout(() => dispatch({ type: "system", text: `switching model → ${target}…` }), MODEL_SWITCH_PENDING_NOTE_MS);
       const slowNote = setTimeout(() => dispatch({
         type: "system",
@@ -2863,7 +2878,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // generic "couldn't complete" alone left the operator guessing why the switch refused.
           dispatch({ type: "system", text: /^provider \S+ is not in use: /u.test(result.reason) ? `${result.reason}.` : safeTuiError("TUI-PROVIDER-001", "Model switch", result.reason) });
         } else {
-          dispatch({ type: "system", text: `✓ model → ${result.model}${result.savedForProject === true ? " (saved for this project)" : ""}` });
+          dispatch({ type: "system", text: modelSwitchedLine(result, from) });
         }
       }).catch((error: unknown) => {
         dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", error) });
@@ -3052,6 +3067,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const pendingTurnSubmitRef = useRef(false);
   const pendingTurnSubmitSeqRef = useRef(0);
   useEffect(() => () => { clearTimeout(busyCtrlCHintTimerRef.current); }, []);
+  // The "a new version is ready" line and the wait of `/restart` (use-update-line.ts).
+  const updateLineEnabled = controller.dispatchSlash !== undefined && remoteIdentity === undefined;
+  const updateLine = useUpdateLine({
+    enabled: updateLineEnabled,
+    cwd: workspaceRoot ?? process.cwd(),
+    env: env ?? process.env,
+    activity: { answering: state.status.busy || pendingTurnSubmit, tasks: state.status.bgTasks, queued: queuedCount, asking: overlayActive || slashQuestion !== undefined },
+    readDraft: () => expandPastePlaceholders(composerDraft.read(), composerDraft.pastes()).text,
+    keepDraft: (text) => { queueMicrotask(() => composerDraft.replace(text)); },
+    say: (text) => { dispatch({ type: "system", text }); },
+    restart: () => { controller.dispatchSlash?.("/restart"); },
+  });
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
   const stopTurnAndFlushHeldWork = (queuedAtEsc?: ReadonlySet<number>): void => {
@@ -3340,7 +3367,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       const payload = draft.trim().length > 0
-        ? expandPastePlaceholders(draft, composerDraft.pastes()).text
+        ? expandForController(draft).full
         : display;
       const disposition = resolveSteerDisposition({
         busy: state.status.busy,
@@ -3665,12 +3692,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     !pagerOpen &&
     !quickHelpOpen;
 
+  // `y` deletes stored keys, so it counts only as a key of its own, once the question could be read (consent rules 9 and 10).
+  const logoutClock = usePromptClock(logoutConfirmVisible ? `sign out ${pendingLogoutConfirm.summaryLabels.join(" ")}` : undefined);
+  const logoutPasting = useRef(false);
   useInput(
     (_input, key) => {
       if (!logoutConfirmVisible) return;
       const plan = pendingLogoutConfirm;
       if (plan === undefined) return;
+      if (carriesPasteMarker(_input)) logoutPasting.current = _input.lastIndexOf("[200~") > _input.lastIndexOf("[201~");
       if (_input === "y" || _input === "Y") {
+        const arm = { shownMs: logoutClock.shownMs(), strayText: logoutPasting.current, arrivalBarrier: false, keyHeld: logoutClock.keyHeld() };
+        if (asConsentKey(key).meta === true || !consentShortcutsArmed(arm)) return;
         setPendingLogoutConfirm(undefined);
         executeLogoutPlan(plan);
         return;
@@ -3765,7 +3798,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const captureOverlayDraft = composerDraft.capture;
+  /** Text typed at a card goes to the message box. Its line breaks may be Enters typed before the card was seen. */
+  const keepStrayText = (add: (text: string) => void, text: string): void => {
+    if (formHold.active()) {
+      formHold.add(() => undefined, text); // it came with the command that opened the card, so it is no message
+      return;
+    }
+    const before = liveInput().length;
+    add(text);
+    const added = liveInput().length - before;
+    joinedLines.add(added, added);
+  };
+  const captureOverlayDraft = (text: string): void => keepStrayText(composerDraft.capture, text);
+  const appendStrayText = (text: string): void => keepStrayText(composerDraft.append, text);
+  const eraseOverlayDraft = (): void => composerDraft.edit(withoutLastCharacter(composerDraft.editable()));
   const submitWizardCommand = (line: string): void => {
     if (liveSlashAnswer() !== undefined) return;
     composerDraft.stageCommand(line);
@@ -3781,11 +3827,32 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
+  /** Put lines that were not sent back into the message box, after what is there, with the pastes in them. */
+  const keepUnsent = (lines: readonly UnsentLine[]): void => {
+    for (const line of lines) {
+      const draft = liveInput();
+      const kept = renumberPastes(line.text, line.pastes, draft);
+      const added = draft.length > 0 ? `\n${kept.text}` : kept.text;
+      setInput(draft + added);
+      for (const paste of kept.pastes) addPaste(paste);
+      joinedLines.add(added.length, added.length);
+    }
+  };
   const submit = (text: string, options: ComposerSubmitOptions = {}): void => {
     // The channel listener updates synchronously; an old composer callback can outlive its paint.
     if (liveSlashAnswer() !== undefined) return;
+    // A command with lines after it that came in the same read (joined-lines.ts): they may be messages typed
+    // quickly, or a pasted script. Only the command's own line runs, and the box keeps the rest.
+    const lines = options.asMessage === true ? undefined : joinedLines.split(text);
+    if (lines !== undefined) {
+      const pastes = pastesIn(lines.rest, composerDraft.pastes());
+      submit(lines.command, options);
+      keepUnsent([{ text: lines.rest, pastes }]);
+      dispatch({ type: "system", text: "Only the first line ran. The rest is still in the message box: press Enter to send it." });
+      return;
+    }
     // Restore the held part before any command (including synchronous /paste and exit) runs.
-    const submittedDraft = composerDraft.take(text);
+    const submittedDraft = options.later === true ? text : composerDraft.take(text);
     const sanitizedDraft = sanitizeUserMessageText(submittedDraft);
     const line = sanitizedDraft.text.trim();
     draftStore.clear(draftSessionIdRef.current);
@@ -3832,6 +3899,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (modelRegistrySlash.answer(line)) return; if (pendingMcpBridgeRef.current !== undefined) {
       const offer = pendingMcpBridgeRef.current;
       const answer = mcpBridgeOfferAnswer(line);
+      if (answer !== "dismiss" && Date.now() - offer.askedAt < CONSENT_SHORTCUT_ARM_MS) {
+        // Enter alone means yes here, so a key typed before the question could be read must not answer it.
+        if (line.length > 0) setInput(line);
+        dispatch({ type: "system", text: `That key came before you could read the question about "${safeTuiText(offer.name)}", so it did not answer it. Press Enter again to answer.` });
+        return;
+      }
       if (answer === "bridge") {
         pendingMcpBridgeRef.current = undefined;
         dispatch({ type: "localEcho", text: line.length === 0 ? "y" : line });
@@ -3919,6 +3992,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       sendAsMessage(line, full);
       return;
     }
+    if (updateLineEnabled && /^\/restart(?:\s|$)/u.test(line)) { dispatch({ type: "localEcho", text: line }); updateLine.command(full); return; }
     // `!cmd` quick-shell (Gemini CLI / Claude Code parity): run through the governed sandbox.
     if (line.startsWith("!") && line.length > 1) {
       const cmd = full.slice(1).trim();
@@ -5189,6 +5263,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (!result.ok) dispatch({ type: "system", text: result.reason });
           return;
         }
+        const forbidden = controller.permissionModeRefusal?.(resolved.mode);
+        if (forbidden !== undefined) {
+          dispatch({ type: "system", text: `Not applied: ${forbidden}` });
+          return;
+        }
         controller.setPermissionMode?.(resolved.mode); // while the session starts, the controller says what happens to the choice
         if (controller.permissionModePending?.() !== true) dispatch({ type: "system", text: `permission mode → ${describePermissionMode(resolved.mode)}` });
       },
@@ -5237,7 +5316,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             .then((res) => {
               dispatch({ type: "system", text: safeTuiText(res.note) });
               if (res.ok && res.connected && res.name !== undefined) {
-                pendingMcpBridgeRef.current = { name: res.name, toolNames: res.toolNames ?? [] };
+                pendingMcpBridgeRef.current = { name: res.name, toolNames: res.toolNames ?? [], askedAt: Date.now() };
               }
             })
             .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-003", "MCP probe") }); });
@@ -5538,8 +5617,63 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       composerDraft.edit(next);
     }
   }, [composerDraft]);
+  // Lines sent from one read go one at a time, each after React has drawn the one before it: then a line
+  // meets the state the line before it left (a turn that runs, a cleared session), as when typed slowly.
+  const laterLinesRef = useRef<readonly (UnsentLine & { readonly options: ComposerSubmitOptions })[]>([]);
+  const [laterLines, nextLaterLine] = useReducer((count: number) => count + 1, 0);
+  // The message box is not the place for text now: a form, a card or a question has the keys.
+  const formOpenRef = useRef((): boolean => false);
+  formOpenRef.current = () => overlayActive || liveSlashAnswer() !== undefined || modelRegistrySlash.pending();
+  const [formHold] = useState(() => createFormInputHold());
+  useEffect(() => {
+    const [next, ...rest] = laterLinesRef.current;
+    if (next === undefined) {
+      // The command that can open a form has run and is drawn. What came with it is not for the model.
+      if (formHold.opening() === undefined) return;
+      if (formHold.opening() === "may-open" && !formOpenRef.current()) {
+        for (const again of formHold.end().again) again();
+        return;
+      }
+      const end = (): void => {
+        if (Date.now() - terminalInputAt() < FORM_QUIET_MS) nextLaterLine();
+        else if (formHold.end().hadText) dispatch({ type: "system", text: FORM_TEXT_DROPPED });
+      };
+      let afterReads: NodeJS.Immediate | undefined;
+      // What already waits in the terminal is read before the immediate runs, however late the timer was.
+      const timer = setTimeout(() => {
+        afterReads = setImmediate(end);
+      }, FORM_QUIET_MS - Math.min(FORM_QUIET_MS, Date.now() - terminalInputAt()));
+      return () => {
+        clearTimeout(timer);
+        clearImmediate(afterReads);
+      };
+    }
+    if (pendingTurnSubmitRef.current) return;
+    if (formOpenRef.current()) {
+      // These lines were typed before it was on screen, so they do not answer it.
+      laterLinesRef.current = [];
+      formHold.end();
+      dispatch({ type: "system", text: FORM_TEXT_DROPPED });
+      return;
+    }
+    laterLinesRef.current = rest;
+    // The box may show the next line by now, and a paste in it can have the same token as one in this line.
+    const line = renumberPastes(next.text, next.pastes, liveInput());
+    for (const paste of line.pastes) addPasteRef.current(paste);
+    submitRef.current(line.text, next.options);
+    if (rest.length > 0 || formHold.active()) nextLaterLine();
+  }, [laterLines, pendingTurnSubmit]);
   const stableComposerSubmit = useCallback((text: string, options?: ComposerSubmitOptions) => {
-    submitRef.current(text, options);
+    const opening = options?.asMessage === true ? undefined : formOpening(joinedLines.split(text)?.command ?? text);
+    if (opening !== undefined) formHold.start(opening);
+    if (options?.later !== true && laterLinesRef.current.length === 0) {
+      submitRef.current(text, options);
+      if (opening !== undefined) nextLaterLine();
+      return;
+    }
+    const pastes = pastesIn(text, composerDraft.pastes());
+    laterLinesRef.current = [...laterLinesRef.current, { text, pastes, options: { ...options, later: true } }];
+    nextLaterLine();
   }, []);
   const stableQuestionSubmit = useCallback((text: string) => {
     const qid = slashQuestionIdRef.current;
@@ -5615,10 +5749,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       recoverOnce
       {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}
     >
-      {/* R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
-          flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
-          + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript. */}
-      <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows) } : {})}>
+      {/* R3 — full-screen app mode: a fixed-height root with a bounded transcript (flex-end + overflow hidden clips the OLDEST rows;
+          the live region, composer and status stay pinned below). When an approval card needs the rows of the running turn above it,
+          those rows go, never the card's last row: its keys. Default (scrollback): the Ink <Static> native-scrollback transcript. */}
+      <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows), justifyContent: approvalShown ? "flex-end" as const : "flex-start" as const } : {})}>
       {fullscreen ? (
         <>
           {fullscreenTrustCeremony || compactFullscreen ? null : (
@@ -5798,6 +5932,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // used to be destroyed by it (and its letters used to make the security decision). Stray
           // typing now accumulates into the draft, which is waiting once the approval clears.
           onStrayInput={captureOverlayDraft}
+          onStrayErase={eraseOverlayDraft}
         />
       ) : termsCard !== undefined ? (
         // X03 — asked here, over the wizard and every menu, before anything says a browser is opening.
@@ -5836,8 +5971,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn, keysWereTaken })}
           // The card replaces the composer, so text typed at it goes to the draft (shown under the card) and Backspace
           // edits that draft. `onKeyState` keeps the footer row below to the keys that work now.
-          onStrayInput={(text) => setInput((draft) => draft + text)} onKeyState={setTrustKeyState}
-          onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
+          onStrayInput={appendStrayText} onKeyState={setTrustKeyState} draftKept={composerDraft.hasNonWhitespace}
+          onStrayErase={eraseOverlayDraft}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
         <OnboardingWizard
@@ -5852,7 +5987,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : fromTerminal ? { openedItself: true } : {})}
           onStateChange={(next) => { wizardStateRef.current = next; }}
           onStrayInput={captureOverlayDraft}
-          onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
+          onStrayErase={eraseOverlayDraft}
           onCommand={submitWizardCommand}
           onPickModel={(vendor) => {
             // TUI-B06 (FR-03): a provider with no key opens the key field for it; saving the key completes
@@ -5894,15 +6029,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 : "no AI model connected yet — /login connects one (about a minute)." });
             }
           }}
-          onQuickStart={() => {
-            // Express path: adopt the best already-configured model and drop straight into chat.
-            // (The wizard only offers this when a configured model exists; this guard is a fallback.)
-            const pick = pickQuickStartModelOption(setupOptions);
-            if (pick === undefined) {
-              dispatch({ type: "system", text: "no AI model is connected yet — press L to log in (about a minute)." });
-              return;
-            }
-            void completeOnboardingModel(pick.vendor).then((ok) => {
+          session={state.status}
+          onQuickStart={(pick: QuickStartPick) => {
+            // Express path: use exactly the provider and model the card named, and drop straight into chat.
+            void completeOnboardingModel(pick.option.vendor, pick.modelId).then((ok) => {
               if (ok) {
                 setOnboardingNotice(undefined);
                 dispatch({ type: "onboarding", show: false });
@@ -6299,7 +6429,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setAuthOverlayOpen(false);
             setApiKeyPick(undefined);
           }}
-          onStrayInput={(text) => setInput((draft) => draft + text)}
+          onStrayInput={appendStrayText}
           onKeyText={(text) => { keyFieldTextRef.current += text; }}
           onChoose={(method: AuthMethod) => {
             keyFieldUnaskedRef.current = loginMenuUnaskedRef.current;
@@ -6642,7 +6772,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (state.onboarding) openLoginMenuUnasked(); // keep wizard progress — back to the method menu
                 return;
               }
-              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding); const notInUse = r.notInUse === undefined ? "" : ` ${r.notInUse}`; if (r.ok) sayKeyHome("stored");
+              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding, pick?.modelId); const notInUse = r.notInUse === undefined ? "" : ` ${r.notInUse}`; if (r.ok) sayKeyHome("stored");
               if (completed?.ok) {
                 dispatch({ type: "onboarding", show: false });
                 dispatch({ type: "system", text: `✓ setup complete — saved your ${completed.vendor} API key.${notInUse}` });
@@ -6669,7 +6799,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               if (controller.hasStartupFailure?.()) {
                 dispatch({ type: "system", text: `✓ ${vendor} API key saved.${notInUse} Starting session…` });
                 try {
-                  const restarted = await controller.retryStart?.(vendor);
+                  const restarted = await controller.retryStart?.(vendor, pick?.modelId);
                   if (restarted?.ok) {
                     dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
                   } else if (restarted !== undefined) {
@@ -6752,7 +6882,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onDecline={() => finishElicitation(elicitation.id, declineElicitation())}
           onCancel={() => finishElicitation(elicitation.id, cancelElicitation())}
           // The form replaces the composer mid-sentence; what the user was typing stays theirs.
-          onStrayInput={(text) => setInput((draft) => draft + text)}
+          onStrayInput={appendStrayText}
         />
       ) : pagerSource !== undefined ? (
         <TranscriptPager
@@ -6819,6 +6949,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           answeringQuestion={slashQuestion !== undefined}
           draftStore={composerDraft}
           uncontrolledDraft={slashQuestion === undefined}
+          inputHold={formHold}
           value={slashAnswer?.draft ?? ""}
           onChange={stableComposerChange}
           onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={trustEnterHold.holds}
@@ -6904,7 +7035,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         motion={motionLevel}
         {...(liveActivity.settle !== undefined ? { settle: liveActivity.settle } : {})}
         society={societyMode || societyAuto} {...((trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette) ? { keys: trustCardFooterKeysForWidth(cols, { current: trustCommand?.current, compact: cols <= 60, state: trustKeyState }) } : {})}
-        {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})}
+        {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})} {...(updateLine.ready !== undefined ? { readyVersion: updateLine.ready } : {})}
         {...(state.societyTree !== undefined && state.societyTree.totalAgents > 0
           ? { societyCounts: { agents: state.societyTree.totalAgents, tools: state.societyTree.totalTools } }
           : {})}
@@ -6979,9 +7110,12 @@ function runModelListRefresh(dispatch: (event: TuiEvent) => void, afterRefresh?:
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry-slash.js";
 import { SocietyWaitLine } from "./components/SocietyWaitLine.js";
+import { useUpdateLine } from "./use-update-line.js";
 import { useFoundLoginRows } from "./start-with-found-login.js";
 import { foundLoginRefusal } from "./found-login-rows.js";
 import { useFoundLogins } from "./use-found-logins.js";
+
+// Imported last (imports are hoisted) so the lines above keep their numbers.
 import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
 import { keyHomeNote, keyHomeOf, keyHomes, keyLeftNote, signOutHomes } from "../key-homes.js";
 

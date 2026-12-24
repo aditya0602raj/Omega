@@ -489,7 +489,7 @@ function echoTailMerged(text: string): string {
 }
 
 /** The address of a model call that was refused at connect (`127.0.0.1:11434`); `undefined` for any other error. */
-export function refusedModelAddress(error: unknown): string | undefined {
+function refusedModelAddress(error: unknown): string | undefined {
   const failure = networkFailure(error);
   return failure?.code === "ECONNREFUSED" ? failure.host : undefined;
 }
@@ -507,9 +507,11 @@ export function localServerNotRunning(error: unknown): { readonly what: string; 
   };
 }
 
-/** The error text `omega chat "..."` prints: the error's own words, which scripts look for, then the address that refused. */
-export function failedTurnMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
+/**
+ * The error text `omega chat "..."` prints: `message`, the error's own words with secrets already hidden, which scripts
+ * look for, then the address that refused.
+ */
+export function withRefusedAddress(message: string, error: unknown): string {
   const notRunning = localServerNotRunning(error);
   return notRunning === undefined ? message : `${message}: ${notRunning.what}`;
 }

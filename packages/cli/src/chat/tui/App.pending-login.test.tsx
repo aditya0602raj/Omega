@@ -307,6 +307,7 @@ describe("a waiting browser login during first-run setup", () => {
     await vi.waitFor(() => expect(flat(lastFrame())).toMatch(/how do you want to start/i));
     await settle();
     stdin.write("2"); // "look around first": the guided tour, welcome step
+    stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("your terminal agent"));
     await settle();
     stdin.write("\r"); // → the login step
@@ -383,7 +384,9 @@ describe("finding where to connect a model", () => {
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/\b[1-9]\. \+ connect another provider/));
     await settle();
+    // A digit only highlights the row; Enter opens it.
     stdin.write(/\b([1-9])\. \+ connect another provider/.exec(lastFrame() ?? "")![1]!);
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
   });
 

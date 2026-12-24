@@ -24,12 +24,13 @@ import {
   resolveOmegaPluginMcpServers,
   setOmegaPluginEnabled,
   upsertOmegaPlugin,
-  type InstalledOmegaPlugin
+  type InstalledOmegaPlugin,
+  type OmegaPluginRegistry
 } from "@omega/core";
 
 import { closeInteractivePrompt, PromptInterruptedError, readLine } from "./auth-command.js";
 import { repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
-import { ciEnvironment } from "./chat/directory-trust-line-card.js";
+import { ciEnvironment } from "./chat/ci-environment.js";
 import { omegaToolCallContext, processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { managedPluginConfinement, pluginUnconfinedAnswer, withPluginAddedByScript, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { forgetPluginData, pluginDataFolders } from "./chat/plugin-mcp-servers.js";
@@ -38,6 +39,7 @@ import { allowedWithoutLimitsLine, notStartedHereLine, pluginServersNow, runsAsB
 import { approvedBeforeSandbox, forgetSandboxApproval, listSandboxApproval } from "./plugin-earlier-approval.js";
 import { ownField, regExpTest } from "./own-fields.js";
 
+import { listedPluginRows } from "./installed-plugin-rows.js";
 import {
   installedPluginRecord,
   isLegacyDependencyRecord,
@@ -341,19 +343,7 @@ async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t
   }
   const env = io.env ?? process.env;
   const registry = readPluginRegistry(env);
-  const rows = await Promise.all(registry.plugins.map(async (plugin) => ({
-    id: plugin.id,
-    version: plugin.version,
-    name: plugin.manifest.name,
-    root: plugin.root,
-    enabled: plugin.enabled,
-    availability: availabilityOf(plugin, io),
-    servers: contributedServerNames(plugin),
-    commands: contributedCommandNames(plugin),
-    unsupportedContributions: plugin.manifest.unsupportedContributions,
-    ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
-    ...(await withoutLimitsNote(plugin, env).then((line) => (line === undefined ? {} : { withoutSandbox: line })))
-  })));
+  const rows = await listedPluginRows(env, { plugins: registry.plugins, ...(io.integrityOf !== undefined ? { integrityOf: io.integrityOf } : {}) });
   if (args.includes("--json")) {
     out(`${JSON.stringify({
       protocol: OMEGA_PLUGINS_LIST_PROTOCOL,
@@ -549,6 +539,15 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     return 1;
   }
 
+  const env = io.env ?? process.env;
+  /** The record this install takes the place of; the same files from the same folder are no other plugin. */
+  const replacedIn = (registry: OmegaPluginRegistry): InstalledOmegaPlugin | undefined => registry.plugins.find((entry) =>
+    entry.id === manifest.id && (entry.root !== root || entry.integrity.fingerprint !== integrity.fingerprint));
+  const replacedField = (entry: InstalledOmegaPlugin | undefined): object =>
+    entry === undefined ? {} : { replaced: { version: maskEchoedField(entry.version), root: maskEchoedField(entry.root) } };
+  const installed = replacedIn(readPluginRegistry(env));
+  const installedLabel = (entry: InstalledOmegaPlugin): string => printableName(`${entry.id}@${maskEchoedSpan(entry.version)} from ${maskEchoedSpan(entry.root)}`);
+
   // `--json` is a machine surface: it must never block on an interactive prompt, so it requires the
   // same explicit `--yes` an operator gives off a TTY. Refusing is the fail-closed answer.
   if (asJson && !args.includes("--yes")) {
@@ -558,12 +557,14 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       root: maskEchoedField(root),
       id: maskEchoedField(manifest.id),
       version: manifest.version,
-      errors: ["refusing to install non-interactively without --yes"]
+      errors: [
+        "refusing to install non-interactively without --yes",
+        ...(installed === undefined ? [] : [`it would replace ${installed.id}@${maskEchoedSpan(installed.version)} from ${maskEchoedSpan(installed.root)}`])
+      ]
     })}\n`);
     return 1;
   }
 
-  const env = io.env ?? process.env;
   // In a script `--yes` means what it meant before there were limits. Not for a command that a model's own tool call runs.
   // A build job with a terminal (`docker run -t`) is a script too: CI is read from the process, which loads no project file.
   const atTerminal = isAtTerminal(io) && !(args.includes("--yes") && ciEnvironment(env));
@@ -610,6 +611,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     if (manifest.unsupportedContributions.length > 0) {
       say(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${consentText(manifest.unsupportedContributions.join(", "))}\n`);
     }
+    if (installed !== undefined) say(`\n  Replaces the installed ${installedLabel(installed)}\n`);
     if (manifest.contributes.commands.length > 0) {
       say("\n  Prompt commands queue a normal model turn (plugin code is never loaded):\n");
       for (const command of manifest.contributes.commands) {
@@ -627,7 +629,8 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   }
   const skipPrompt = args.includes("--yes");
   if (!skipPrompt) {
-    const confirmed = await askConfirm(io, preview, `Install ${pluginLabel}?`);
+    const question = installed === undefined ? `Install ${pluginLabel}?` : `Replace ${installedLabel(installed)} with ${pluginLabel}?`;
+    const confirmed = await askConfirm(io, preview, question);
     if (!confirmed) {
       out("Nothing was installed.\n");
       return 1;
@@ -645,11 +648,12 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     out(`Nothing was installed: the files in ${visibleText(root)} changed while the question was open. Run the command again to see what they hold now.\n`);
     return 1;
   }
+  let replaced: InstalledOmegaPlugin | undefined;
   try {
-    stored = await updatePluginRegistry(env, (current) => {
+    ({ stored, replaced } = await updatePluginRegistry(env, (current) => {
       const next = recordAt(now, current.plugins.find((entry) => entry.id === record.id));
-      return { registry: upsertOmegaPlugin(current, next), result: next };
-    });
+      return { registry: upsertOmegaPlugin(current, next), result: { stored: next, replaced: replacedIn(current) } };
+    }));
   } catch (error) {
     out(`${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;
@@ -673,6 +677,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       id: manifest.id,
       version: manifest.version,
       root,
+      ...replacedField(replaced),
       registry: pluginRegistryPath(env),
       enabled: record.enabled,
       availability,
@@ -686,7 +691,8 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     })}\n`);
     return 0;
   }
-  out(`Installed ${manifest.id}@${manifest.version} → ${pluginRegistryPath(env)}\n`);
+  const inPlaceOf = replaced === undefined ? "" : ` in place of ${maskEchoedSpan(replaced.version)} from ${maskEchoedSpan(replaced.root)}`;
+  out(`Installed ${manifest.id}@${manifest.version}${inPlaceOf} → ${pluginRegistryPath(env)}\n`);
   out(`Status: ${describeOmegaPluginAvailability(availability)}\n`);
   if (availability.status === "available") {
     out("Its tools bridge into the next `omega chat` session.\n");

@@ -508,6 +508,12 @@ export interface ChatTuiController {
   /** User submitted a line (a task or a /slash command). */
   submit(text: string): void;
   /**
+   * The text behind the paste tokens of the line about to be submitted (now, or later from the queue). A controller
+   * that attaches `@path` files or images reads them from the rest of the line only. Optional: absent, the whole line
+   * is read as typed.
+   */
+  notePastedText?(payloads: readonly string[]): void;
+  /**
    * Submit a prompt from a local automation client without touching the visible composer. The reply is
    * an admission receipt, not a model completion receipt; the prompt may still be queued behind a turn.
    */
@@ -569,8 +575,11 @@ export interface ChatTuiController {
    * chooser opens, so a running server shows as ready with its installed models (TUI-B06).
    */
   refreshModelOptions?(): void;
-  /** Complete first-run onboarding with a real provider/model and persist setup completion. */
-  completeOnboarding?(vendor: string): TuiOnboardingCompletion | Promise<TuiOnboardingCompletion>;
+  /**
+   * Complete first-run onboarding with a real provider and model (the provider's default when `modelId` is absent)
+   * and persist setup completion. A session whose start was refused is started on that choice first.
+   */
+  completeOnboarding?(vendor: string, modelId?: string): TuiOnboardingCompletion | Promise<TuiOnboardingCompletion>;
   /**
    * Read and persist an existing Codex login; never a Claude Code login.
    * Omitted vendors preserves unrestricted Codex reuse. An empty list reads and stores nothing.
@@ -680,6 +689,8 @@ export interface ChatTuiController {
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */
   loadSessionTranscript?(id: string): Promise<readonly TuiMessage[]>;
+  /** The command the exit line gives to reopen this session. */
+  resumeHint?(session: { readonly sessionId: string; readonly recordId: string }): string;
   /** Attach this controller to an existing remote session and replay its governed event stream. */
   attachSession?(id: string): Promise<void>;
   /** Select a durable managed conversation, restore its state, and resume its stream when active. */
@@ -749,6 +760,8 @@ export interface ChatTuiController {
   permissionMode?(): ChatPermissionMode;
   /** Set the named permission mode (Phase Y) — drives the approval-gate policy + HUD tag. */
   setPermissionMode?(mode: ChatPermissionMode): void;
+  /** Why the managed settings forbid this mode, or undefined when it may be set. A forbidden one is not taken over. */
+  permissionModeRefusal?(mode: ChatPermissionMode): string | undefined;
   /**
    * Operator-only `/mode full-access --task`: full access until the current (or next) task ends,
    * then the session mode returns. Refused from plan mode, by managed settings, or by an untrusted
@@ -787,7 +800,7 @@ export interface ChatTuiController {
   /** The key or sign-in of this chat is gone and another one is left: the model in use has to be chosen again to use that one. */
   awaitsModelChoice?(): boolean;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
-  retryStart?(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }>;
+  retryStart?(overrideVendor?: string, overrideModel?: string): Promise<{ ok: boolean; reason?: string }>;
   /**
    * F30 — the display settings this screen owns (the App keeps them in React state + the preferences
    * file). The App calls this at mount and on every change so the backend receipts that report them

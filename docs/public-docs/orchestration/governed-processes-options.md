@@ -450,7 +450,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The release gate translates recorded gates to `medium` or `weak` receipts and defaults to `medium` (`packages/core/src/harness-os/runtime/release-gate.ts:57-88`, `:179-216`). `minTrustTier` joins the contract's tier in `resolveRequiredTrustTier` (`packages/core/src/harness-os/promotion/internal.ts:37-54`). The harness forwards both (`packages/core/src/harness-os/sdk/define-harness.ts:86-103`).
+The release gate translates recorded gates to `medium` or `weak` receipts and defaults to `medium` (`packages/core/src/harness-os/runtime/release-gate.ts:57-88`, `:179-218`). `minTrustTier` joins the contract's tier in `resolveRequiredTrustTier` (`packages/core/src/harness-os/promotion/internal.ts:37-54`). The harness forwards both (`packages/core/src/harness-os/sdk/define-harness.ts:86-103`).
 
 </details>
 
@@ -588,7 +588,7 @@ Keep `allowSelfAuthoredGrader` off. With it on, a result the grader produced its
 
 <details><summary>Source</summary>
 
-The three rules (`packages/core/src/harness-os/promotion/rules.ts:344-389`). Declared hygiene is read from the decision input or the subject's metadata (`packages/core/src/harness-os/promotion/internal.ts:85-103`); `promoteReceipt` passes a governed command's or `ctx.verify`'s `evidenceHygiene` as the decision input (`packages/core/src/harness-os/sdk/internal.ts:255-268`). The release gate declares none (`packages/core/src/harness-os/runtime/release-gate.ts:179-216`).
+The three rules (`packages/core/src/harness-os/promotion/rules.ts:344-389`). Declared hygiene is read from the decision input or the subject's metadata (`packages/core/src/harness-os/promotion/internal.ts:85-103`); `promoteReceipt` passes a governed command's or `ctx.verify`'s `evidenceHygiene` as the decision input (`packages/core/src/harness-os/sdk/internal.ts:255-268`). The release gate declares none (`packages/core/src/harness-os/runtime/release-gate.ts:179-218`).
 
 </details>
 

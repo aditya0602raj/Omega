@@ -8,11 +8,14 @@ import {
   listChatSessionSummaries,
   createForkedSession,
   formatForkReceipt,
+  adoptLoadedTranscript,
+  loadedSessionRoute,
   loadSessionTranscript,
   persistSessionTitle,
   persistTranscript,
   updateSessionMetadata,
   chatFailedTurnOf,
+  failedTurnCard,
   type ChatFailedTurnRecord,
   type ChatSessionSummary
 } from "./session-controls.js";
@@ -40,17 +43,22 @@ import {
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { answeredTurns, countTranscriptTurns, failedTurnsFields, failedTurnsSuffix, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
 import { textAndBytes, writeOut } from "./utils.js";
+import { sessionOpenElsewhereNote } from "./live-sessions.js";
+import { sessionRouteChangeNote, type ChatSessionRoute } from "./session-route.js";
+import { answerCaveatOf } from "./answer-caveat.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
-import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; import type { TurnRecordErasure } from "./trajectory-erasure.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
 import type { ChatSessionIndexLookup } from "./session-store-v2.js";
 
 export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
+  /** The provider and model the next message goes to; `/resume` says when the session last used another one. */
+  readonly getRoute?: () => ChatSessionRoute; /** Line mode: `/model` cannot change the provider (session-route.ts `SessionRouteRelaunch`). */ readonly routeNeedsRelaunch?: boolean;
   readonly json: boolean;
   readonly sessionStore: DurableRunStore;
   readonly agent: AgentSpec;
@@ -65,7 +73,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: () => Promise<void>;
+  /** Its value says what happened to the records of the session's past turns. */ readonly afterDelete: () => Promise<void | TurnRecordErasure>;
   readonly afterResume: (turns: number) => Promise<void>;
   readonly afterFork?: (turns: number) => Promise<void> | void;
   /**
@@ -232,12 +240,12 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       const activeSessionId = liveSessionId(input);
       const removedMessages = input.history.length;
       input.history.length = 0;
-      await input.afterDelete();
-      await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.());
+      const turnRecords = (await input.afterDelete()) ?? { turnRecordsErased: 0 };
+      await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.(), { replace: true });
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
       writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
-        removedMessages,
+        removedMessages, turnRecords,
         sessionId: activeSessionId,
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
@@ -332,6 +340,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       switchLiveChatSession(input.sessionStore, { sessionId: target, recordId: loaded.recordId });
       input.history.length = 0;
       input.history.push(...loaded.history);
+      adoptLoadedTranscript(input.sessionStore, loaded);
       const turnCount = countTranscriptTurns(input.history); const turns = turnCount.live; // a `/compact` summary row is not a turn
       input.restoreChatUsageAccounting?.(loaded.usage);
       const restoredQueueItems = input.restoreActiveTurnQueue?.(loaded.tuiTurnQueue) ?? 0;
@@ -354,11 +363,16 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         switched,
         sessionId: target,
         previousSessionId: previous.sessionId,
-        turns, ...(turnCount.summaries > 0 || turnCount.failed !== undefined ? { turnCount } : {}),
+        turns, ...(turnCount.summaries > 0 || answeredTurns(turnCount) !== turns ? { turnCount } : {}),
         ...(loaded.title !== undefined ? { title: loaded.title } : {}),
         ...(restoredTaskTreeReceipts > 0 ? { taskTreeReceipts: restoredTaskTreeReceipts } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
+      const current = parsed.json ? undefined : input.getRoute?.();
+      const routeNote = current === undefined ? undefined : sessionRouteChangeNote(loadedSessionRoute(loaded), current, input.routeNeedsRelaunch === true ? { sessionId: target } : undefined);
+      if (routeNote !== undefined) writeOut(input.io, `${routeNote}\n`);
+      const openElsewhere = switched && !parsed.json ? sessionOpenElsewhereNote(target, input.io.env ?? process.env) : undefined;
+      if (openElsewhere !== undefined) writeOut(input.io, `${openElsewhere}\n`);
     }
   };
 }
@@ -1137,7 +1151,7 @@ function formatArchiveReceipt(input: {
 function formatDeleteReceipt(input: {
   readonly json: boolean;
   /** How many messages the stored transcript held before it was emptied (OMEGA-QA-045). */
-  readonly removedMessages: number;
+  readonly removedMessages: number; readonly turnRecords: TurnRecordErasure;
   /** The durable record the deletion was applied to. */
   readonly sessionId: string;
   readonly workflow?: ChatWorkflowCockpitSummary;
@@ -1146,7 +1160,7 @@ function formatDeleteReceipt(input: {
   const receipt = {
     ok: true,
     transcriptCleared: true,
-    removedMessages: input.removedMessages,
+    removedMessages: input.removedMessages, ...(input.turnRecords.turnRecordsErased > 0 || input.turnRecords.turnRecordsUnclear !== undefined || input.turnRecords.turnRecordsKept !== undefined ? input.turnRecords : {}),
     sessionId: input.sessionId,
     memoryPreserved: true,
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
@@ -1157,7 +1171,7 @@ function formatDeleteReceipt(input: {
   }
   return [
     "",
-    `  Deleted the stored transcript of session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record.`,
+    `  Deleted the stored transcript of session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record.`, ...turnRecordLines(input.turnRecords),
     "  /history is now empty for this session. Project memory and files were not deleted.",
     ...(input.workflow !== undefined ? [
       `  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`,
@@ -1448,6 +1462,10 @@ function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTur
 function historyRowText(message: Message | undefined, labelled = true): string {
   if (message === undefined) return "";
   const text = historyText(message.content);
+  const failedTurn = chatFailedTurnOf(message);
+  if (failedTurn !== undefined) return failedTurn.partialText.length > 0 ? `${failedTurnCard(failedTurn)}\n\nPartial answer:\n${failedTurn.partialText}` : failedTurnCard(failedTurn);
+  const caveat = answerCaveatOf(message);
+  if (caveat !== undefined) return `${text}\n${caveat}`;
   if (!isCompactionSummaryMessage(message)) return text;
   const readable = readableCompactSummary(text);
   if (readable === undefined) return text.trimStart().slice(COMPACT_SUMMARY_HEADER.length).trim();
@@ -1787,4 +1805,13 @@ function formatLifecycleMissingArgumentError(
     `  Search: /help ${command.slice(1)}`,
     ""
   ].join("\n");
+}
+
+/** The receipt's line about the records of the session's past turns; none when there were none. */
+function turnRecordLines({ turnRecordsErased, turnRecordsUnclear = 0, turnRecordsKept }: TurnRecordErasure): string[] {
+  if (turnRecordsKept !== undefined) return [`  The records of its past turns could not be erased (${turnRecordsKept}). They are still in trajectories.jsonl.`];
+  return [
+    ...(turnRecordsErased > 0 ? [`  Erased ${turnRecordsErased} record${turnRecordsErased === 1 ? "" : "s"} of its past turns.`] : []),
+    ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be this session's, but the name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut, and other sessions can share that name. Not erased: still in trajectories.jsonl.`] : [])
+  ];
 }

@@ -1,9 +1,10 @@
 /**
  * What a `/compact` the person typed reports when the model call for the summary fails: nothing was folded, and why, in
- * fixed words. The chat goes on, so a piped session keeps answering its next lines. A stop, a spent budget and a
- * directory that ends the run are not such failures; they are thrown on, as before.
+ * fixed words. The chat goes on, so a piped session keeps answering its next lines. A stop, a spent budget, a refused
+ * held secret and a directory that ends the run are not such failures; they are thrown on, as before.
  */
 import { OmegaFinalResponseRequiredError, OmegaSpendBudgetExceededError } from "@omega/core";
+import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
 import { decorateTurnError } from "./auth-error-hint.js";
 import { COMPACT_CHAT_TOO_LONG, isContextWindowFullError } from "./context-window-full.js";
 import { findChatHardBudgetExceededError } from "./hard-budget.js";
@@ -22,7 +23,8 @@ export function compactSummaryFailure(
     (error instanceof Error && error.name === "AbortError") ||
     error instanceof OmegaSpendBudgetExceededError ||
     findChatHardBudgetExceededError(error) !== undefined ||
-    reducedDirectoryRunStop(error) !== undefined
+    reducedDirectoryRunStop(error) !== undefined ||
+    isHeldSecretAdmissionRefused()
   ) {
     throw error;
   }

@@ -1,4 +1,6 @@
+import { recordConfigWrite } from "./config-forensics.js";
 import {
+  pickChatConfig,
   projectChatConfigPath,
   readChatConfigFileForWrite,
   readJsonFileSafely,
@@ -65,9 +67,15 @@ export function persistOnboardingProviderChoice(
     // A corrupt config file REFUSES the write (quarantined by the reader) — persisting a provider
     // choice must never rebuild the whole project config from `{}` over one bad byte.
     const raw = readChatConfigFileForWrite(file);
+    const before = pickChatConfig(raw);
     const target = chatSectionOf(raw);
     const currentSetup = setupSectionOf(target);
     const otherProvider = typeof target.backend === "string" && chatProviderBackendId(target.backend) !== chatProviderBackendId(backend);
+    const save = (): void => {
+      writeChatConfigFileAtomicallyWhileLocked(file, raw);
+      // The pick replaces what the project ran on, so the config history says so, as for a `/model` pick.
+      recordConfigWrite(input.workspaceRoot, { before, after: input.modelNamed === true ? pickChatConfig(raw) : { ...before, backend, model: input.model }, actor: "model-pick" });
+    };
     target.backend = backend;
     if (input.modelNamed !== true) setModelUnlessDefault(target, backend, input.model);
     else if (otherProvider) delete target.model;
@@ -80,7 +88,7 @@ export function persistOnboardingProviderChoice(
         ...restSetup,
         completedAt,
       };
-      writeChatConfigFileAtomicallyWhileLocked(file, raw);
+      save();
       return {
         backend,
         model: input.model,
@@ -94,7 +102,7 @@ export function persistOnboardingProviderChoice(
       ...restSetup,
       pendingProvider: backend,
     };
-    writeChatConfigFileAtomicallyWhileLocked(file, raw);
+    save();
     return {
       backend,
       model: input.model,

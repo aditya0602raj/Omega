@@ -27,6 +27,9 @@ import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatCommandIo } from "../types.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const KEY = ["fixture", "tui", "billing", "key"].join("-");
 const OAUTH = ["fixture", "tui", "oauth", "value"].join("-");

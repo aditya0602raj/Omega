@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/model-provider-errors.md": {
       "packages/core/src/framework.ts:2993-2995": [{ "text": "agentLike: OmegaAgent | DefineAgentOptions,", "sha": "36eff3df2c75" }],
-      "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "5093a2255bf3" }],
+      "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "5bef531d2f9c" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:23": [{ "text": "const SPENT_QUOTA = /insufficient[_ ]quota|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit/i;", "sha": "72f7709cd430" }],
       "packages/core/src/model-provider-http-error.ts:90": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && isSpentQuota(message, retryAfterMs));", "sha": "b2223405cae3" }],

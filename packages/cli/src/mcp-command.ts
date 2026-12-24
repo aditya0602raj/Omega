@@ -11,8 +11,7 @@ import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
 import { readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
 import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { applyMcpToolToggle, buildMcpToolChecklist, type McpToolSelectionConfig } from "./chat/mcp-tool-selection.js";
-import { ownField } from "./own-fields.js";
-import { REDACTED_VALUE, shownServer } from "./import/settings-secrets.js";
+import { ownField, regExpReplace } from "./own-fields.js";
 import {
   McpOAuthError,
   loginMcpServer,
@@ -143,7 +142,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
         servers: mergedServers.map((s) => ({
           name: s.name,
           transport: s.url !== undefined ? s.transport ?? "http" : "stdio",
-          ...shownServer({ ...s, args: s.args !== undefined && s.args.length > 0 ? s.args : undefined }),
+          ...shownTarget(s as McpServerEntry),
           ...(s.cwd !== undefined ? { cwd: s.cwd } : {}),
           envKeys: Object.keys(s.env ?? {}).sort(),
           headerNames: Object.keys(s.headers ?? {}).sort(),
@@ -172,10 +171,9 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     }
     out(`MCP servers (${scope} scope):\n`);
     for (const s of mergedServers) {
-      const shown = shownServer(s);
-      const target = shown.url
-        ? `${shown.url} (${s.transport ?? "http"})`
-        : consentCommandLine(shown.command ?? "?", shown.args ?? []);
+      const target = ownField(s, "url")
+        ? `${printableName(shownMcpServer(s))} (${s.transport ?? "http"})`
+        : printableName(shownMcpServer({ command: s.command, args: s.args }));
       const flags = [
         ...(s.enabled === false ? ["disabled"] : []),
         s.trusted ? "trusted" : "gated",
@@ -227,8 +225,18 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
           `  omega mcp add <name> --url <https://…/mcp> --transport auto  (try Streamable HTTP, fall back to SSE)\n`);
       return 2;
     }
+    const clash = nameClashRefusal(addFile, name, "added");
+    if (clash !== undefined) {
+      out(clash);
+      return 2;
+    }
+    const problem = (url !== undefined ? mcpUrlProblem(url, "--url", shownMcpUrl) : undefined)
+      ?? mcpKeyValueProblem(pre, "--env") ?? (url === undefined && positional[1]?.trim() === "" ? "the command is empty" : undefined);
+    if (problem !== undefined) {
+      out(`Nothing was added: ${problem}.\n`);
+      return 2;
+    }
     if (url) {
-      if (!isWebAddress(url)) { out(webAddressError("added", url)); return 2; }
       if (cwd !== undefined) {
         out("Nothing was added: --cwd applies to local stdio servers, not --url servers.\n");
         return 2;
@@ -248,10 +256,10 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
         ...(oauth !== undefined ? { oauth } : {}),
         ...(pre.includes("--trusted") ? { trusted: true } : {})
       };
-      const written = upsert(addFile, entry, io);
+      const { written, replaced } = upsert(addFile, entry, io);
       repinAdded(name, addScope, io);
       const oauthTail = written.oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
-      out(`Added remote MCP server '${name}' → ${url} (${written.transport ?? "http"}, ${addScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${oauthTail}${addScopeTail(addScope)}${unreadHeadersNote(pre)}${signInTail(written)}`); writeShortMcpCredentialWarnings("omega mcp add", written, io.env ?? process.env, false);
+      out(`Added remote MCP server '${name}' → ${shownMcpUrl(url)} (${written.transport ?? "http"}, ${addScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${oauthTail}${addScopeTail(addScope)}${unreadHeadersNote(pre)}${replacedMcpEntryNote(name, replaced)}${signInTail(written)}`); writeShortMcpCredentialWarnings("omega mcp add", written, io.env ?? process.env, false);
       return 0;
     }
     const command = positional[1];
@@ -269,9 +277,9 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       ...(Object.keys(env).length ? { env } : {}),
       ...(pre.includes("--trusted") ? { trusted: true } : {})
     };
-    const written = upsert(addFile, entry, io);
+    const { written, replaced } = upsert(addFile, entry, io);
     repinAdded(name, addScope, io);
-    out(`Added MCP server '${name}' (${addScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${addScopeTail(addScope)}`); writeShortMcpCredentialWarnings("omega mcp add", written, io.env ?? process.env, false);
+    out(`Added MCP server '${name}' (${addScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${addScopeTail(addScope)}${replacedMcpEntryNote(name, replaced)}${await missingCommandNote(written, io)}`); writeShortMcpCredentialWarnings("omega mcp add", written, io.env ?? process.env, false);
     return 0;
   }
 
@@ -286,9 +294,14 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     const json = rest.includes("--json");
     const pos = positionals(rest);
     const urlFlag = valueAfter(rest, "--url");
-    const url = urlFlag ?? pos.find((a) => /^https?:\/\//i.test(a)); if (url && !isWebAddress(url)) { out(webAddressError("connected", url)); return 2; }
+    const url = urlFlag ?? pos.find((a) => /^https?:\/\//i.test(a));
     if (!url) {
       out(`usage: omega mcp connect --url <https://…/mcp> [--name <name>] [--auth bearer|oauth] [--auth-token-env ENV] [--transport http|sse|auto] [--scope user|project] [--json]\n`);
+      return 2;
+    }
+    const problem = mcpUrlProblem(url, "--url", shownMcpUrl);
+    if (problem !== undefined) {
+      out(`Nothing was connected: ${problem}.\n`);
       return 2;
     }
     const name = valueAfter(rest, "--name") ?? pos.find((a) => !/^https?:\/\//i.test(a)) ?? "future-agi-mcp";
@@ -314,14 +327,19 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       ...(oauth !== undefined ? { oauth } : {}),
       ...(rest.includes("--trusted") ? { trusted: true } : {})
     };
-    upsert(connectFile, entry, io);
+    const clash = nameClashRefusal(connectFile, name, "connected");
+    if (clash !== undefined) {
+      out(clash);
+      return 2;
+    }
+    const { written, replaced } = upsert(connectFile, entry, io);
     repinAdded(entry.name, connectScope, io);
     if (json) {
-      out(`${JSON.stringify({ protocol: "omega-mcp-connect/v1", scope: connectScope, server: redactServerSecrets(entry) })}\n`);
+      out(`${JSON.stringify({ protocol: "omega-mcp-connect/v1", scope: connectScope, server: shownEntry(written), ...(replaced !== undefined ? { replaced } : {}) })}\n`);
     } else {
-      const oauthTail = oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
-      out(`Connected remote MCP server '${name}' → ${url} (${entry.transport ?? "http"}, ${connectScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${oauthTail}${addScopeTail(connectScope)}${unreadHeadersNote(rest)}`);
-      writeShortMcpCredentialWarnings("omega mcp connect", entry, io.env ?? process.env, false);
+      const oauthTail = written.oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
+      out(`Connected remote MCP server '${name}' → ${shownMcpUrl(url)} (${written.transport ?? "http"}, ${connectScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${oauthTail}${addScopeTail(connectScope)}${unreadHeadersNote(rest)}${replacedMcpEntryNote(name, replaced)}`);
+      writeShortMcpCredentialWarnings("omega mcp connect", written, io.env ?? process.env, false);
     }
     return 0;
   }
@@ -356,15 +374,30 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(`add-json requires a server name and a config with a "command" string, or a "url" that starts with https://.\n`);
       return 2;
     }
+    const problem = mcpJsonEntryProblem(asMcpRecord(selected.config) ?? {});
+    if (problem !== undefined) {
+      out(`Nothing was added: ${problem}.\n`);
+      return 2;
+    }
     const entry = normalizeMcpJsonEntry(selected.name, selected.config);
-    const url = entry !== undefined && Object.hasOwn(entry, "url") ? entry.url : undefined;
-    if (entry === undefined || (entry.command === undefined && !isWebAddress(url))) {
+    if (entry === undefined) {
       out(`add-json requires a "command" string, or a "url" that starts with https://.\n`);
       return 2;
     }
-    upsert(file, entry, io);
+    const url = ownField(entry, "url");
+    const urlProblem = url !== undefined ? mcpUrlProblem(url, '"url"', shownMcpUrl) : undefined;
+    if (urlProblem !== undefined) {
+      out(`Nothing was added: ${urlProblem}.\n`);
+      return 2;
+    }
+    const clash = nameClashRefusal(file, entry.name, "added");
+    if (clash !== undefined) {
+      out(clash);
+      return 2;
+    }
+    const { written, replaced } = upsert(file, entry, io);
     repinAdded(entry.name, scope, io);
-    out(`Added MCP server '${entry.name}' from JSON (${scope} scope).${trustedServerNote(entry.trusted)}${scope === "project" ? addScopeTail(scope) : "\n"}${url !== undefined ? signInTail(entry) : ""}`); writeShortMcpCredentialWarnings("omega mcp add-json", entry, io.env ?? process.env, false);
+    out(`Added MCP server '${written.name}' from JSON (${scope} scope).${trustedServerNote(written.trusted)}${scope === "project" ? addScopeTail(scope) : "\n"}${replacedMcpEntryNote(written.name, replaced)}${await missingCommandNote(written, io)}${url !== undefined ? signInTail(written) : ""}`); writeShortMcpCredentialWarnings("omega mcp add-json", written, io.env ?? process.env, false);
     return 0;
   }
 
@@ -394,7 +427,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     servers[index] = updated;
     writeServers(file, servers, io);
     if (rest.includes("--json")) {
-      out(`${JSON.stringify({ protocol: "omega-mcp-edit/v1", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf("="))), server: redactServerSecrets(updated) })}\n`);
+      out(`${JSON.stringify({ protocol: "omega-mcp-edit/v1", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf("="))), server: shownEntry(updated) })}\n`);
     } else {
       out(`Updated MCP server '${updated.name}' (${scope} scope): ${sets.map((set) => set.slice(0, set.indexOf("="))).join(", ")}.\n`);
     }
@@ -437,14 +470,14 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       }
       return 1;
     }
-    // Secret VALUES never print (same rule as `list`/`test`): env and header values are masked, their
-    // names stay visible. The config file itself is unchanged.
-    const shown = redactServerSecrets(entry);
+    // Secret VALUES never print: env and header values and the credentials found in the command, the arguments and
+    // the address are masked, their names stay visible. The config file itself is unchanged.
+    const shown = shownEntry(entry);
     if (json) {
       out(`${JSON.stringify({ protocol: "omega-mcp-get/v1", scope, found: true, server: shown, safety: { secretValuesPrinted: false } })}\n`);
       return 0;
     }
-    out(JSON.stringify(shown, null, 2) + "\n");
+    out(`${JSON.stringify(shown, null, 2)}\n`);
     return 0;
   }
 
@@ -579,7 +612,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(`usage: omega mcp test <name> [--scope user|project] [--json]\n`);
       return 2;
     }
-    const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());
+    const entry = findMcpServerByName(readServers(file), name);
     if (!entry) {
       if (json) {
         out(`${JSON.stringify({ protocol: "omega-mcp-test/v1", scope, name: maskEchoedField(name), found: false })}\n`);
@@ -854,7 +887,7 @@ export function configuredServers(scope: Scope, io: McpCommandIo = {}): readonly
 /**
  * W1-08 — flip a configured server's `enabled` flag WITHOUT touching anything else in its entry
  * (command/args/env/auth all kept). Enable deletes the key (enabled is the default), disable stores
- * `enabled: false`. Case-insensitive name match, same as the in-chat duplicate check. Exported so the
+ * `enabled: false`. Letter case may differ when only one name matches (`findMcpServerByName`). Exported so the
  * chat TUI toggle writes through the SAME path/shape as `omega mcp enable|disable` — no parallel state.
  */
 export function setMcpServerEnabled(
@@ -865,7 +898,7 @@ export function setMcpServerEnabled(
 ): { readonly found: boolean; readonly changed: boolean; readonly name: string } {
   const file = scopeFile(scope, io);
   const servers = readServers(file);
-  const target = servers.find((s) => s.name.toLowerCase() === name.toLowerCase());
+  const target = findMcpServerByName(servers, name);
   if (target === undefined) {
     return { found: false, changed: false, name };
   }
@@ -903,7 +936,8 @@ export function setMcpServerToolSelection(
   return { found: true, changed: before !== after, name: target.name };
 }
 
-/** The mask `get` prints in place of an env or header value. */
+/** The mask `get` prints in place of an env or header value, and of a credential it finds. */
+const REDACTED_VALUE = "[redacted]";
 
 /** A copy of the entry with every env value and header value masked (names kept, empty values kept). */
 function redactServerSecrets(entry: McpServerEntry): McpServerEntry {
@@ -911,9 +945,80 @@ function redactServerSecrets(entry: McpServerEntry): McpServerEntry {
     Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === "" ? "" : REDACTED_VALUE]));
   return {
     ...entry,
-    ...shownServer(entry),
-    ...(entry.env !== undefined ? { env: mask(entry.env) } : {}),
-    ...(entry.headers !== undefined ? { headers: mask(entry.headers) } : {})
+    ...(entry.env ? { env: mask(entry.env) } : {}),
+    ...(entry.headers ? { headers: mask(entry.headers) } : {})
+  };
+}
+
+/** `shown`, the text for `arg` with its credentials masked. An argument that is no text and has none stays what it is. */
+function unlessMasked(arg: string, shown: string): string {
+  return typeof arg === "string" || shown !== String(arg) ? shown : arg;
+}
+/** A copy of the entry with the credentials that are found in its command, arguments and address masked. A field that
+ *  was written by hand and does not hold text stays as it is, so that it can be seen and repaired, unless it is one of
+ *  these credentials, as the number in `["--password", 12345]` is. */
+function withoutCredentials(entry: McpServerEntry): McpServerEntry {
+  const secrets = createMcpSecretPlaceholders("omega_masked");
+  const masked = (text: string): string => regExpReplace(text, /\$\{OMEGA_MASKED_\w+\}/gu, REDACTED_VALUE);
+  const [command, args, url] = [ownField(entry, "command"), ownField(entry, "args"), ownField(entry, "url")];
+  // A key without a name of its own, such as one in the path of an address, is found by how it looks.
+  const shown = shownServer({
+    ...(typeof command === "string" ? { command: secrets.command(command) } : {}),
+    ...(Array.isArray(args) ? { args: secrets.args(args.map(String)) } : {}),
+    ...(typeof url === "string" ? { url: secrets.url(url) } : {})
+  });
+  return {
+    ...entry,
+    ...(shown.command !== undefined ? { command: masked(shown.command) } : {}),
+    ...(Array.isArray(args)
+      ? { args: args.map((arg, index) => unlessMasked(arg, masked(shown.args![index]!))) }
+      : {}),
+    ...(ownField(shown, "url") !== undefined ? { url: masked(ownField(shown, "url")!) } : {})
+  };
+}
+
+/** Programs with a short option of their own for a password. In other programs the same letter means something else. */
+const PASSWORD_OPTIONS: ReadonlyMap<string, string> = new Map([["redis-cli", "-a"], ["sqlcmd", "-P"]]);
+/** The words of a command line with their quotes, and what stands between two commands. */
+const LINE_WORDS = /\\\r?\n|[;|&\n]+|(?:"(?:[^"\\]|\\[\s\S])*"|'[^']*'|\\[\s\S]|[^\s;|&\\])+/gu;
+
+/** A copy of the entry for a person, with the word after `redis-cli -a` and `sqlcmd -P` masked too. */
+function withoutProgramPasswords(entry: McpServerEntry): McpServerEntry {
+  let option: string | undefined;
+  let isPassword = false;
+  /** The words of a line within the command. A `;` in it, such as in a query, does not end the program around it. */
+  const line = (text: string): string => {
+    const around = option;
+    const shown = regExpReplace(text, LINE_WORDS, word);
+    option = around ?? option;
+    return shown;
+  };
+  const word = (text: string): string => {
+    if (/^\\\r?\n$/u.test(text)) return text;
+    if (/^[;|&\n]+$/u.test(text)) {
+      option = undefined;
+      isPassword = false;
+      return text;
+    }
+    if (isPassword) {
+      isPassword = false;
+      return /^["']?\$\{?[\w:]+\}?["']?$/u.test(text) ? text : REDACTED_VALUE;
+    }
+    const [, quote = "", quoted = ""] = /^(["'])([\s\S]*)\1$/u.exec(text) ?? [];
+    if (quote !== "") return quote + line(quoted) + quote;
+    const own = PASSWORD_OPTIONS.get(programName(text));
+    if (own !== undefined) option = own;
+    else if (text === option) isPassword = true;
+    else if (option === "-P" && text.startsWith(option)) return option + REDACTED_VALUE;
+    return text;
+  };
+  /** An argument of its own: a password in it may have spaces, and a line such as that of `sh -c` has words. */
+  const argument = (text: string): string => (!isPassword && /\s/u.test(text) ? line(text) : word(text));
+  const [command, args] = [ownField(entry, "command"), ownField(entry, "args")];
+  return {
+    ...entry,
+    ...(typeof command === "string" ? { command: argument(command) } : {}),
+    ...(Array.isArray(args) ? { args: args.map((arg) => unlessMasked(arg, argument(String(arg)))) } : {})
   };
 }
 
@@ -1016,20 +1121,21 @@ function mergeMcpServerEntry(existing: McpServerEntry, incoming: McpServerEntry)
 }
 
 /**
- * Add or re-add a server and return the entry written. Re-adding the same target keeps the settings
+ * Add or re-add a server; returns the entry written and what became of an earlier one of that name. Re-adding the same target keeps the settings
  * the caller did not repeat; a different command line or URL origin starts from the new entry alone,
  * so no credential follows the name to a new host or binary. Trust is never carried over: it holds
  * only when this add passes --trusted.
  */
-function upsert(file: string, entry: McpServerEntry, io: McpCommandIo): McpServerEntry {
+function upsert(file: string, entry: McpServerEntry, io: McpCommandIo): { readonly written: McpServerEntry; readonly replaced: ReplacedMcpEntry | undefined } {
   const servers = readServers(file);
   const index = servers.findIndex((server) => server.name === entry.name);
   const existing = index === -1 ? undefined : servers[index]!;
-  const written = existing !== undefined && sameMcpTarget(existing, entry) ? mergeMcpServerEntry(existing, entry) : entry;
+  const sameServer = existing !== undefined && sameMcpTarget(existing, entry);
+  const written = sameServer ? mergeMcpServerEntry(existing, entry) : entry;
   if (index === -1) servers.push(written);
   else servers[index] = written;
   writeServers(file, servers, io);
-  return written;
+  return { written, replaced: replacedMcpEntry(existing, written, sameServer) };
 }
 
 type McpRecord = Record<string, unknown>;
@@ -1307,6 +1413,12 @@ function valuesFor(args: readonly string[], flag: string): string[] {
   return values;
 }
 
+/** Say that a header was left out, without its text, which may be the key itself. */
+function unreadHeadersNote(args: readonly string[]): string {
+  const unread = valuesFor(args, "--header").filter((header) => splitKeyVal(header, "--header") === undefined).length;
+  return unread === 0 ? "" : `note: ${unread} --header left out: write it as --header "Name: value" and add the server again.\n`;
+}
+
 /** W3-01 — assemble the optional `oauth` block from `--oauth-*` add flags (undefined when none given). */
 function collectOAuthConfig(args: readonly string[]): McpServerOAuthConfig | undefined {
   const authorizeUrl = valueAfter(args, "--oauth-authorize");
@@ -1413,9 +1525,47 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
 // Imported last (hoisted) so the lines above keep their numbers.
 import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";
 import { assertMcpTokensCanBeSaved, getMcpToken, mcpStoreNotes } from "./chat/mcp-token-store.js";
+
+/** A copy of a saved server for `--json` output: no env value, header value or credential in it. */
+function shownEntry(entry: McpServerEntry): McpServerEntry {
+  return withoutProgramPasswords(withoutCredentials(redactServerSecrets(entry)));
+}
+
+/** The command, arguments and address of a saved server for `list --json`, with every credential in them masked. */
+function shownTarget(entry: McpServerEntry): Pick<McpServerEntry, "command" | "args" | "url"> {
+  const shown = withoutProgramPasswords(withoutCredentials(entry)), { command, args } = shown, url = ownField(shown, "url");
+  return {
+    ...(command !== undefined ? { command } : {}),
+    ...(args !== undefined && args.length > 0 ? { args } : {}),
+    ...(url !== undefined ? { url } : {})
+  };
+}
+
+/** The refusal for a new name that cannot be loaded next to an existing one, or undefined when the name is free. */
+function nameClashRefusal(file: string, name: string, outcome: "added" | "connected"): string | undefined {
+  const other = clashingMcpServerName(name, readServers(file).map((server) => server.name));
+  if (other === undefined) return undefined;
+  const reason = mcpNameClashReason(name, other, (quoted) => `'${quoted}'`);
+  return `Nothing was ${outcome}: '${name}' cannot be used next to an existing server, because ${reason}. ` +
+    `Use another name, or remove '${other}' first.\n`;
+}
+
+/** A line for a saved server whose command is not installed: it is added anyway, since it can be installed later. */
+async function missingCommandNote(entry: McpServerEntry, io: McpCommandIo): Promise<string> {
+  const env = io.env ?? process.env;
+  if (entry.command === undefined || env.PATH === undefined) return "";
+  const { commandOnPath } = await import("./doctor/doctor-command.js");
+  return commandOnPath(entry.command, env) ? "" : `note: command "${shownMcpCommand(entry.command)}" was not found${/[\\/]/u.test(entry.command) ? "" : " on PATH"}. Install it, or correct the entry; omega mcp test ${entry.name} checks it.\n`;
+}
+
+import { shownServer } from "./import/settings-secrets.js";
+import { shownMcpCommand, shownMcpServer, shownMcpUrl } from "./mcp-shown-server.js";
+import { createMcpSecretPlaceholders, programName } from "./migrate/mcp-secrets.js";
+import { replacedMcpEntry, replacedMcpEntryNote, type ReplacedMcpEntry } from "./mcp-replaced-entry.js";
+import { mcpJsonEntryProblem, mcpKeyValueProblem, mcpUrlProblem } from "./mcp-entry-check.js";
+import { clashingMcpServerName, findMcpServerByName, mcpNameClashReason } from "./chat/mcp-server-names.js";
+import { outsideLines, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
 import { parseJsonText, readJsonFileSync, readTextFileSync } from "./json-file.js";
-// Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { consentCommandLine, outsideLines, terminalColumns, wrapOutside } from "./consent-text.js";
 
 /**
  * One `KEY=VALUE` pair. A header may also be written `Name: value`, as curl and other MCP clients take it: the first
@@ -1426,12 +1576,6 @@ export function splitKeyVal(text: string, flag: string): { readonly key: string;
   const colon = flag === "--header" ? text.indexOf(":") : -1;
   if (colon > 0 && (eq === -1 || colon < eq)) return { key: text.slice(0, colon).trim(), value: text.slice(colon + 1).trim() };
   return eq > 0 ? { key: text.slice(0, eq), value: text.slice(eq + 1) } : undefined;
-}
-
-/** Say that a header was left out, without its text, which may be the key itself. */
-function unreadHeadersNote(args: readonly string[]): string {
-  const unread = valuesFor(args, "--header").filter((header) => splitKeyVal(header, "--header") === undefined).length;
-  return unread === 0 ? "" : `note: ${unread} --header left out: write it as --header "Name: value" and add the server again.\n`;
 }
 
 const SHORT_ADD_FLAGS: Readonly<Record<string, string>> = Object.assign(Object.create(null) as Record<string, string>, {
@@ -1460,16 +1604,6 @@ function longAddFlags(args: readonly string[]): string[] {
     if (words === 2) remote = /^https?:\/\/[^/]/i.test(arg);
   }
   return out;
-}
-
-/** Whether the MCP client can call this address: it reads it with `new URL`, which also takes blanks around it and `http:host`. */
-function isWebAddress(text: unknown): text is string {
-  return typeof text === "string" && URL.canParse(text) && /^https?:$/.test(new URL(text).protocol);
-}
-
-function webAddressError(outcome: string, url: string): string {
-  const guess = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:\/|$)/i.test(url) ? ` Did you mean https://${url} ?` : "";
-  return `Nothing was ${outcome}: --url takes the server's full address, starting with https://.${maskEchoedSpan(guess)}\n`;
 }
 
 /** The transport to save: the one asked for; without one, an address that ends in /sse also tries the older SSE transport. */

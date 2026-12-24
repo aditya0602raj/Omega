@@ -37,34 +37,38 @@ _DIRECTORIES = {
     ".git": "version-control", ".hg": "version-control", ".svn": "version-control",
     "secrets": "secret", ".secrets": "secret", ".ssh": "secret", ".aws": "secret", ".kube": "secret",
 }
-_SECRET_NAMES = frozenset((
-    ".npmrc", ".netrc", ".pypirc", ".htpasswd", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
-    "credentials.json", "token.json", "secrets.json", "secrets.yaml", "secrets.yml",
-    "kubeconfig", "kubeconfig.yaml", "kubeconfig.yml",
-))
+_EXCLUDED_FILES = {
+    "os": [".DS_Store", "Thumbs.db"],
+    "kept": [".env.example"],
+    "names": [
+        ".env", ".envrc", ".dev.vars", ".npmrc", ".netrc", ".pypirc", ".htpasswd",
+        "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+        "credentials.json", "token.json", "secrets.json", "secrets.yaml", "secrets.yml",
+        "kubeconfig", "kubeconfig.yaml", "kubeconfig.yml",
+    ],
+    "startsWith": [".env.", ".dev.vars."],
+    "patterns": [
+        [r"^credentials[^/]*\.json$", "i"],
+        [r"(?:^|[-_.])service[-_]?account(?:[-_.][^/]*)?\.json$", "i"],
+        [r"\.tfstate(?:\.backup)?$", "i"],
+        [r"\.tfvars(?:\.json)?$", "i"],
+        [r"\.(?:pem|key|p12|pfx|jks|keystore)$", "i"],
+    ],
+}
 # JS /i (without /u) folds ASCII only here; its $ does not allow a final newline.
-_SECRET_PATTERNS = tuple(re.compile(pattern, re.IGNORECASE | re.ASCII) for pattern in (
-    r"^credentials[^/]*\.json\Z",
-    r"\.tfstate(?:\.backup)?\Z",
-    r"\.tfvars(?:\.json)?\Z",
-    r"\.(?:pem|key|p12|pfx|jks|keystore)\Z",
-))
-_JSON_NAME = re.compile(r"\.json\Z", re.IGNORECASE | re.ASCII)
-_SERVICE_ACCOUNT = re.compile(r"(?:^|[-_.])service[-_]?account(?:[-_.]|\Z)", re.IGNORECASE | re.ASCII)
+_FILE_PATTERNS = tuple(re.compile(source.replace("$", r"\Z"), re.ASCII | (re.IGNORECASE if "i" in flags else 0))
+                       for source, flags in _EXCLUDED_FILES["patterns"])
 
 
 def file_exclusion(name):
     """Why a file is never bundled, or None when it is."""
-    if name in (".DS_Store", "Thumbs.db"):
+    if name in _EXCLUDED_FILES["os"]:
         return "os"
     lower = name.lower()
-    if (lower in (".env", ".envrc") or lower.startswith(".env.")) and lower != ".env.example":
-        return "secret"
-    if lower == ".dev.vars" or lower.startswith(".dev.vars."):
-        return "secret"
-    if lower in _SECRET_NAMES or any(pattern.search(name) for pattern in _SECRET_PATTERNS):
-        return "secret"
-    if _JSON_NAME.search(name) and _SERVICE_ACCOUNT.search(name[:-5]):
+    if lower in _EXCLUDED_FILES["kept"]:
+        return None
+    if (lower in _EXCLUDED_FILES["names"] or lower.startswith(tuple(_EXCLUDED_FILES["startsWith"]))
+            or any(pattern.search(name) for pattern in _FILE_PATTERNS)):
         return "secret"
     return None
 

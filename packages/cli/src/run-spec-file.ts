@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { modelRetryEnabled, namedModelRetries, type AgentSpec } from "@omega/core";
+import { modelRetryEnabled, namedModelRetries, parseAgentSpec, type AgentSpec } from "@omega/core";
 import { createProviderFromModel, NATIVE_PROTOCOL_VENDOR_INFO, type CreateProviderFromModelOptions, type ModelProvider, type ModelRetryOptions } from "@omega/core";
 import { parseStrictFlags, refuseStrictFlags } from "./strict-flags.js";
-import { RUN_FLAG_TABLE } from "./strict-flag-tables.js";
+import { RUN_FLAG_TABLE } from "./strict-flag-tables.js"; import { withExitReason } from "./telemetry/exit-reason.js";
 
 /**
  * `omega run`'s arguments with every `--flag=value` split, or undefined after refusing a flag `omega run`
@@ -125,14 +125,14 @@ export async function readRunSpecJson(specPath: string, command = "omega run"): 
     text = await readTextFile(specPath);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new Error(`${command}: cannot read the agent spec ${specPath}: no such file. Pass --spec <file> (default omega.agent.json).${specPath === "omega.agent.json" ? " This folder has no agent project. To create one, type: omega init my-agent. To chat without one, type: omega chat" : specHereHint(command)}`);
+      throw withExitReason(new Error(`${command}: cannot read the agent spec ${specPath}: no such file. Pass --spec <file> (default omega.agent.json).${specPath === "omega.agent.json" ? " This folder has no agent project. To create one, type: omega init my-agent. To chat without one, type: omega chat" : specHereHint(command)}`), "file_not_found");
     }
     throw error;
   }
   try {
     return parseJsonText(text);
   } catch (error) {
-    throw new Error(`${command}: the agent spec ${specPath} is not valid JSON: ${(error as Error).message}`);
+    throw withExitReason(new Error(`${command}: the agent spec ${specPath} is not valid JSON: ${(error as Error).message}`), "invalid_spec");
   }
 }
 
@@ -149,12 +149,12 @@ function specHereHint(command: string): string {
  * A provider from @omega/core's own `vendor:model` routes, for a `--backend` the connect store does not
  * know (cohere, bedrock, azure, ...). Never called for a vendor the store knows: a missing key there is the
  * store's own message. Returns the reason instead of a provider when `--model` is missing, a key variable
- * is unset (so the prompt is never sent unauthenticated), or core has no route. `call` is what the chat sets: its fetch and stall limits. `maxRetries` caps refused and dropped requests together; 0 turns that retry off. `isAdditionalReplaySafe` adds failures it sends again.
+ * is unset (so the prompt is never sent unauthenticated), or core has no route. `call` is what the chat sets: its fetch and stall limits. `maxRetries` caps refused and dropped requests together; 0 turns that retry off. `isAdditionalReplaySafe` adds failures it sends again, `random` sets the random part of its waits, `onRetry` and `onRetryResume` are told of them.
  */
 export function coreRouteProvider(
   backend: string | undefined,
   model: string | undefined,
-  env: NodeJS.ProcessEnv, { maxRetries, isAdditionalReplaySafe, ...call }: Pick<CreateProviderFromModelOptions, "fetch" | "firstByteTimeoutMs" | "streamIdleTimeoutMs"> & Pick<ModelRetryOptions, "isAdditionalReplaySafe"> & { readonly maxRetries?: number | undefined } = {}
+  env: NodeJS.ProcessEnv, { maxRetries, isAdditionalReplaySafe, random, onRetry, onRetryResume, ...call }: Pick<CreateProviderFromModelOptions, "fetch" | "firstByteTimeoutMs" | "streamIdleTimeoutMs"> & Pick<ModelRetryOptions, "isAdditionalReplaySafe" | "random" | "onRetry" | "onRetryResume"> & { readonly maxRetries?: number | undefined } = {}
 ): { readonly provider: ModelProvider } | { readonly reason: string } {
   if (backend === undefined || backend.length === 0) return { reason: "--backend needs a vendor name" };
   if (model === undefined || model.length === 0) {
@@ -168,7 +168,7 @@ export function coreRouteProvider(
   }
   try {
     // `omega run` sends a call the vendor refuses (429, 502, 503, 504, 529) again, as `runAgent` does.
-    return { provider: createProviderFromModel(`${backend}:${coreRouteModelId(backend, model)}`, { ...call, env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe } : {}), ...(maxRetries === undefined ? { connectionBackoff: {} } : { ...namedModelRetries(maxRetries), connectionBackoff: { maxResends: maxRetries } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
+    const includeCallerRule = isAdditionalReplaySafe !== undefined; return { provider: createProviderFromModel(`${backend}:${coreRouteModelId(backend, model)}`, { ...call, env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe } : {}), ...(random !== undefined ? { random } : {}), ...(onRetry !== undefined ? { onRetry } : {}), ...(onRetryResume !== undefined ? { onRetryResume } : {}), ...(maxRetries === undefined ? { connectionBackoff: { includeCallerRule } } : { ...namedModelRetries(maxRetries), connectionBackoff: { maxResends: maxRetries, includeCallerRule } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
   } catch (error) {
     return { reason: maskCaughtErrorText(error, (error as Error).message) };
   }
@@ -202,5 +202,16 @@ export function coreRouteModelId(backend: string, model: string): string {
   const lead = model.slice(0, backend.length + 1).toLowerCase();
   const named = lead === `${backend.toLowerCase()}:` || lead === "bedrock/" && backend.toLowerCase() === "bedrock";
   return named && model.length > lead.length ? model.slice(lead.length) : model;
+}
+
+/** Check a spec that was read. The message of a refusal is core's; the usage data says only that the spec is not valid. */
+export function checkedRunSpec(value: unknown): AgentSpec {
+  try {
+    return parseAgentSpec(value);
+  } catch (error) {
+    // A refusal is a plain Error. A TypeError or a RangeError here is a fault of Omega and stays a crash.
+    const refused = error instanceof Error && Object.getPrototypeOf(error) === Error.prototype;
+    throw refused ? withExitReason(error, "invalid_spec") : error;
+  }
 }
 import { parseJsonText, readTextFile } from "./json-file.js";

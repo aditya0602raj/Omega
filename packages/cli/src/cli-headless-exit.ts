@@ -115,12 +115,3 @@ export function isHeadlessChatLaunch(args: readonly string[]): boolean {
     return true;
   return hasChatPromptArgument(args) || !process.stdin.isTTY || !process.stdout.isTTY;
 }
-
-/**
- * A CI run (`CI` set to anything but empty, `0` or `false`) is not asked the trust question, terminal or not: it is a
- * headless run, so the directory stays undecided (reduced) unless `--trust-directory trusted` answered in advance.
- */
-export function ciEnvironment(env: NodeJS.ProcessEnv): boolean {
-  const value = env["CI"];
-  return value !== undefined && value !== "" && value !== "0" && value.toLowerCase() !== "false";
-}

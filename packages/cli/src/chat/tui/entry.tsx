@@ -35,7 +35,7 @@ import {
   resolveGitRootAsync,
 } from "../directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
-import { ciEnvironment } from "../directory-trust-line-card.js";
+import { ciEnvironment } from "../ci-environment.js";
 import { detectProviders } from "../onboarding-wizard.js";
 import { requestIdeBridgeApproval } from "../../ide-command.js";
 import { defaultModelForVendor, VENDOR_PROFILES, vendorForBackend } from "../../connect/backend.js";
@@ -270,7 +270,7 @@ type TuiTerminationSignal = "SIGTERM" | "SIGHUP" | "disconnect";
 type TuiLifecycleEvent = TuiTerminationSignal | "exit";
 
 interface TuiLifecycleProcess {
-  once(event: TuiLifecycleEvent, listener: () => void): unknown;
+  on(event: TuiLifecycleEvent, listener: () => void): unknown; once(event: TuiLifecycleEvent, listener: () => void): unknown;
   removeListener(event: TuiLifecycleEvent, listener: () => void): unknown;
 }
 
@@ -284,7 +284,7 @@ export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE
 interface TuiLifecycleOutput {
   write(value: string): unknown;
   /** Present on a real stdout; absent on the fake outputs the lifecycle tests pass. */
-  readonly fd?: number;
+  readonly fd?: number; readonly writableLength?: number;
 }
 
 /**
@@ -315,7 +315,7 @@ interface TuiLifecycleInput {
   pause?(): unknown; readonly isTTY?: boolean; on?: NodeJS.ReadStream["on"]; removeListener?: NodeJS.ReadStream["removeListener"];
 }
 
-export const TUI_SHUTDOWN_TIMEOUT_MS = 1_500;
+export const TUI_SHUTDOWN_TIMEOUT_MS = 1_500; /** `/restart` comes back to this chat, so its saving is waited for. */ export const RESTART_SHUTDOWN_TIMEOUT_MS = 10_000;
 
 /**
  * Keep the TUI event loop readable while Ink floods the PTY. A blocking stdout write during a live
@@ -461,12 +461,12 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   };
   const terminate = (code: number): void => {
     if (terminating) return;
-    terminating = true; leaveExitToShutdown();
-    cleanup();
-    const requestedTimeout = options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS;
+    terminating = true; leaveExitToShutdown(); if (options.output.writableLength) { void awaitBounded(lastFrameWritten(options.output), options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS).then(() => { leave(code); }); return; } leave(code);
+  }; const leave = (code: number): void => { cleanup();
+    const requestedTimeout = options.shutdownTimeoutMs ?? (pendingChatRelaunch()?.restart !== undefined ? RESTART_SHUTDOWN_TIMEOUT_MS : TUI_SHUTDOWN_TIMEOUT_MS);
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     void awaitBounded(shutdown(), timeoutMs).then(() => {
-      dispose();
+      dispose(); if (options.output.writableLength && !options.alternateScreen) writeTerminalRestore(options.output, "\r\n\x1b[J"); // the rest is dropped, so the shell's prompt would stand behind half a line
       (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
   };
@@ -476,7 +476,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     disconnect: () => terminate(1)
   };
   for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
-    processRef.once(signal, listener);
+    processRef.on(signal, listener); // `once` is gone before the next listener runs, and Ink's exit hook then kills the process mid-save
   }
   // An uncaught exception skips every signal path but still emits `exit`; only synchronous work
   // runs there, which is exactly what the terminal restore is.
@@ -873,7 +873,7 @@ export async function prepareChatTuiLaunch(
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
     freezeRenderer: () => {
       try {
-        exitText = readTuiExitEpilogue(controller);
+        exitText = pendingChatRelaunch()?.restart !== undefined ? "" : readTuiExitEpilogue(controller); // a restart comes right back
         unmountRenderer?.();
       } finally { terminalTitle?.close((sequence) => writeTerminalRestore(out, sequence)); } // every exit path (/exit, Ctrl-C, a signal, a crash) gets the terminal's own title back, even when the renderer throws
     },
@@ -975,7 +975,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
 import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession } from "../live-sessions.js";
 import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
-import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
+import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
 
 /** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */
@@ -1003,7 +1003,7 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
     if (controller.submitExternal?.(text).accepted !== true) controller.submit(text);
   });
   tuiLiveSession = live;
-  const otherChat = sayOtherChat ? anotherChatNotice(workspaceRoot, { env }) : undefined;
+  const otherChat = sayOtherChat ? anotherChatNotice(workspaceRoot, { env, ownSession: controller.currentSessionId?.() }) : undefined;
   const operatorChannel: OperatorChannel | undefined = controller.submitExternal === undefined
     ? undefined
     : createOperatorChannel({
@@ -1133,5 +1133,15 @@ function whenTerminalIsGone(input: TuiLifecycleInput, hangUp: () => void): () =>
     input.removeListener?.("end", hangUp);
     input.removeListener?.("error", onError);
   };
+}
+
+/**
+ * On a slow line the last frame may still be on its way. The restore does not wait in that queue: it would pass the
+ * frame, which then landed on the shell's screen.
+ */
+function lastFrameWritten(output: TuiLifecycleOutput): Promise<void> {
+  return new Promise((resolve) => {
+    (output.write as (value: string, written: () => void) => unknown).call(output, "", resolve);
+  });
 }
 import { agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";

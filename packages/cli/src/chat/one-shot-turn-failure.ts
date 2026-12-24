@@ -64,21 +64,31 @@ function statusAndJson(flat: string): { readonly status: string; readonly json: 
   return { status: start[1]!, json: flat.slice(start.index + start[0].length, last + 1), note: note.trim() };
 }
 
+/** `text` on one line, without a known value. Hidden characters stay for safeTuiDetailText, which looks for keys across them. */
+function onOneLine(text: string): string {
+  return maskExternalText(boundedErrorText(text), { mayBeCut: true, shapes: (known) => known }).replace(/[\t-\r ]+/gu, " ").trim();
+}
+
+/** The status and the vendor's sentence out of the JSON body in `text`, or undefined when it holds none. */
+function vendorWords(text: string): string | undefined {
+  const body = statusAndJson(text);
+  if (body === undefined) return undefined;
+  try {
+    const parsed = JSON.parse(body.json) as { error?: { message?: unknown } | string; message?: unknown };
+    const words = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message ?? vendorReplyMessage(parsed);
+    if (typeof words === "string" && words.trim().length > 0) return `${body.status} ${words}${body.note === "" ? "" : ` (${body.note})`}`;
+  } catch {
+    // Not JSON after all: the whole line then.
+  }
+  return undefined;
+}
+
 /** The provider's own words: `401 Incorrect API key provided: ...` from `Model provider x failed: 401 {"error":{...}}`. */
 export function oneShotFailureDetail(message: string): string {
-  const flat = oneLine(message);
-  const body = statusAndJson(flat);
-  if (body !== undefined) {
-    try {
-      const parsed = JSON.parse(body.json) as { error?: { message?: unknown } | string; message?: unknown };
-      const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message ?? vendorReplyMessage(parsed);
-      if (typeof text === "string" && text.trim().length > 0) {
-        return truncateText(safeTuiDetailText(`${body.status} ${oneLine(text)}${body.note === "" ? "" : ` (${body.note})`}`, Number.MAX_SAFE_INTEGER), 300);
-      }
-    } catch {
-      // Not JSON after all: the whole line below.
-    }
-  }
+  const flat = onOneLine(message);
+  // A text too long to mask whole is cut, and its body then no longer reads as JSON: the sentence is taken out of the whole text first and masked by itself.
+  const words = vendorWords(flat) ?? (boundedErrorText(message) === message ? undefined : vendorWords(message));
+  if (words !== undefined) return truncateText(safeTuiDetailText(onOneLine(words), Number.MAX_SAFE_INTEGER), 300);
   const stripped = errorPage(flat) ?? flat.replace(/^Model provider \S+ failed:\s*/u, "");
   return truncateText(safeTuiDetailText(stripped.length > 0 ? stripped : "the provider returned an empty error", Number.MAX_SAFE_INTEGER), 300);
 }
@@ -234,10 +244,13 @@ function modelOnBackend(args: readonly string[], model: string): string {
 }
 
 /** A flag value as a shell word: bare when it is plain, single-quoted otherwise. */
-function shellWord(value: string): string {
+export function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:@+=-]+$/u.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`;
 }
 import { CUT_ANSWER_HEADLINE } from "./cut-answer.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { boundedErrorText, maskExternalText } from "../environment-variable-name.js";
 
 /** The next step for a failure without a class of its own: its status or wording says whether waiting, another model or the network can help. */
 function otherFailureFix(message: string, name: string, model: string, again: string): string {

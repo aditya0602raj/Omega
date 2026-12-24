@@ -45,7 +45,7 @@ export * from "@omega/memory/conformance";
 export * from "@omega/memory/backends";
 export * from "@omega/memory/living";
 export * from "@omega/memory/dreaming";
-export * from "./spend-budget.js";
+export * from "./spend-budget.js"; export { mayRefuseOutputCap } from "./model-chain-output-cap.js";
 export * from "./model-output-reserve.js";
 export * from "./model-provider-declaration.js";
 export * from "./model-finish-reason.js";
@@ -921,7 +921,7 @@ export {
   VERTEX_REGION_PLACEHOLDER,
   type OmegaModelListPrice, type OmegaModelPricedCall,
   type OmegaModelListPriceSource
-} from "./model-list-prices.js"; export { modelRequestServiceTier } from "./model-request-reasoning.js";
+} from "./model-list-prices.js"; export { modelRequestServiceTier, modelResponseServiceTier } from "./model-request-reasoning.js";
 // Where a tool comes from and whether its own hints count: the rule the approval gates and every read-only tool set read.
 export * from "./tool-source.js";
 // Keys the process holds never reach a model provider in tool or system text.
@@ -1331,8 +1331,8 @@ export * from "./named-team-tools.js";
 export * from "./workflow-expiry-sweep.js";
 export * from "./speech-google.js";
 // @internal: Omega's own provider wrappers in @omega/cli that expose no physical map link the provider they wrap, for
-// remote-effects detection only.
-export { linkWrappedProviderForDetection } from "./provider-detection-link.js";
+// remote-effects detection only, and @omega/studio reads that link to apply a model policy.
+export { linkWrappedProviderForDetection, wrappedProviderForDetection } from "./provider-detection-link.js";
 export { UNTRUSTED_TOOL_RESULT_NOTE, UNTRUSTED_TOOL_RESULT_SCREEN_MAX_SCAN_CHARS, UNTRUSTED_TOOL_RESULT_SCREEN_VERSION, isUntrustedResultScreenOptedOut, optOutUntrustedResultScreen, screenUntrustedToolResult, untrustedResultSource, type UntrustedContentEnvelope, type UntrustedResultSource, type UntrustedToolResultScreen } from "./untrusted-tool-result-screen.js";
 export { RUN_INJECTION_ESCALATION_PREFIX, noteRunInjection, runInjectionEscalationReason, runInjectionTaint, type RunInjectionFinding, type RunInjectionTaint, type RunInjectionTaintRecord } from "./run-injection-taint.js";
 export { pauseModelStreamFirstByte } from "./model-stream-stall.js";

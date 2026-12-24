@@ -21,7 +21,7 @@
       "packages/core/src/runtime.ts:4652-4659": [{ "text": "}", "sha": "cf63f1ce43e3" }],
       "packages/core/src/runtime.ts:7270-7284": [{ "text": "};", "sha": "9a35d4298d0c" }],
       "packages/core/src/runtime.ts:7285-7288": [{ "text": "name: call.name,", "sha": "e2f33317eb85" }],
-      "packages/core/src/runtime.ts:9684-9720": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "87ab2e6cf42e" }]
+      "packages/core/src/runtime.ts:9684-9720": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "df19693548b8" }]
     }
   }
 }
