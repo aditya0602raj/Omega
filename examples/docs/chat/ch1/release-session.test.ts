@@ -53,7 +53,7 @@ test("the page's output: modes, a held command, an approval, memory and a read-o
   // and the release turn's count does not change.
   assert.ok(browser.researcher.length === 0 || browser.researcher.length === 11, `browser tools for the researcher: ${browser.researcher.join(", ")}`);
   assert.deepEqual(browser.prepare, [], "the release turn is offered no browser tool");
-  assert.equal(researcher[0]!.toolNames.length, 28 + browser.researcher.length);
+  assert.equal(researcher[0]!.toolNames.length, 30 + browser.researcher.length);
 
   // The receipts behind the digest.
   const delegate = records.find((r) => r.delegate)!.delegate;
