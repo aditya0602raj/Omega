@@ -207,6 +207,7 @@ mem_2 workspace/semantic Deploys to production need two approvals.
 $ omega memory search -q deploys --workspace-id acme --limit 1
 Ranked as a single-answer question (picked from the query's wording)
 3.80 mem_1 Deploys need the staging smoke test first.
+1 record of named users is not searched: add --user <id> to search one user's; omega memory list --json shows whose they are
 
 $ omega memory search deploys --workspace-id acme --kind semantic
 Ranked as a single-answer question (picked from the query's wording)
