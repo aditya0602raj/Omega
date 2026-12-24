@@ -228,9 +228,12 @@ export function parseUnifiedDiffHunks(unifiedDiff: string): readonly ParsedDiffH
     if (line.startsWith("diff --git ")) {
       currentPath = undefined;
       isNewFile = false;
-      const match = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
-      if (match && match[2]) {
-        currentPath = normalizeLeasePath(match[2]);
+      const bIdx = line.indexOf(" b/", "diff --git a/".length);
+      if (bIdx !== -1) {
+        const bPath = line.slice(bIdx + 3).trim();
+        if (bPath.length > 0) {
+          currentPath = normalizeLeasePath(bPath);
+        }
       }
       continue;
     }
@@ -403,10 +406,14 @@ export class FileRegionLeaseCoordinator {
     readonly path?: string;
   }): readonly FileRegionLease[] {
     this.sweepExpired();
-    const normPath = filter?.path !== undefined ? normalizeLeasePath(filter.path) : undefined;
+    const filterAgentId =
+      filter !== undefined && Object.hasOwn(filter, "agentId") ? filter.agentId : undefined;
+    const filterPath =
+      filter !== undefined && Object.hasOwn(filter, "path") ? filter.path : undefined;
+    const normPath = filterPath !== undefined ? normalizeLeasePath(filterPath) : undefined;
     const out: FileRegionLease[] = [];
     for (const lease of this.leases.values()) {
-      if (filter?.agentId !== undefined && lease.agentId !== filter.agentId) continue;
+      if (filterAgentId !== undefined && lease.agentId !== filterAgentId) continue;
       if (normPath !== undefined && lease.claim.path !== normPath) continue;
       out.push(lease);
     }
