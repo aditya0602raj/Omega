@@ -22,7 +22,9 @@ export class SseDecoder {
   private buffer = "";
 
   push(chunk: string): SseEvent[] {
-    this.buffer += chunk.replace(/\r\n/g, "\n");
+    // Normalize the whole buffer, not just the chunk: a CRLF pair cut between two chunks keeps its CR otherwise, and
+    // "event: permission.prompt\r" is dropped by the filter below (PPOLL-WATCH-crlf-split).
+    this.buffer = (this.buffer + chunk).replace(/\r\n/g, "\n");
     const events: SseEvent[] = [];
     let boundary = this.buffer.indexOf("\n\n");
     while (boundary >= 0) {

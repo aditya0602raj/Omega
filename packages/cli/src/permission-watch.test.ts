@@ -38,6 +38,20 @@ describe("permission watch helpers", () => {
     });
   });
 
+  it("keeps a CRLF frame's fields intact however a chunk splits it", () => {
+    const data = JSON.stringify({ id: "evt_crlf", kind: "permission.prompt", message: "Approval needed", createdAt: "2026-05-23T00:00:00.000Z" });
+    const frame = `id: evt_crlf\r\nevent: permission.prompt\r\ndata: ${data}\r\n\r\n`;
+    for (const cut of [...frame.matchAll(/\r(?=\n)/g)].map((match) => match.index!)) {
+      const decoder = new SseDecoder();
+      const events = [...decoder.push(frame.slice(0, cut + 1)), ...decoder.push(frame.slice(cut + 1))];
+
+      expect(events).toHaveLength(1);
+      expect(events[0]!.event).toBe("permission.prompt");
+      expect(events[0]!.data).toBe(data);
+      expect(parsePersonalProcessPermissionEvent(events[0]!)).toMatchObject({ id: "evt_crlf" });
+    }
+  });
+
   it("builds native desktop notification commands without shell interpolation", () => {
     const mac = buildDesktopNotificationCommand({
       title: "Omega \"prompt\"",
