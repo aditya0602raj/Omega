@@ -89,6 +89,36 @@ export function chatCompletionsReasoningCaptureOf(toolCalls: readonly ToolCall[]
   return undefined;
 }
 
+/** Serialize captured reasoning for message-level metadata (preserving reasoning on non-tool-call turns too). */
+export function chatCompletionsReasoningMetadataPayload(
+  capture: ChatCompletionsReasoningCapture | undefined,
+  origin?: string
+): JsonObject | undefined {
+  if (capture === undefined) return undefined;
+  return {
+    [CHAT_COMPLETIONS_REPLAY_METADATA_KEY]: {
+      ...(capture.details !== undefined ? { reasoningDetails: [...capture.details] } : {}),
+      ...(capture.reasoning !== undefined ? { reasoning: capture.reasoning } : {}),
+      ...(capture.reasoningContent !== undefined ? { reasoningContent: capture.reasoningContent } : {}),
+      ...(origin !== undefined ? { reasoningOrigin: origin } : {})
+    }
+  };
+}
+
+/** Read captured reasoning from assistant message metadata when no tool calls carried it. */
+export function chatCompletionsReasoningCaptureFromMetadata(
+  metadata: JsonObject | undefined
+): ChatCompletionsReasoningCapture | undefined {
+  const meta = isJsonObject(metadata) ? metadata[CHAT_COMPLETIONS_REPLAY_METADATA_KEY] : undefined;
+  if (!isJsonObject(meta)) return undefined;
+  const found = pickChatCompletionsReasoning({
+    ...(Array.isArray(meta.reasoningDetails) ? { details: meta.reasoningDetails } : {}),
+    ...(typeof meta.reasoning === "string" ? { reasoning: meta.reasoning } : {}),
+    ...(typeof meta.reasoningContent === "string" ? { reasoningContent: meta.reasoningContent } : {})
+  });
+  return found !== undefined && typeof meta.reasoningOrigin === "string" ? { ...found, origin: meta.reasoningOrigin } : found;
+}
+
 function reasoningDetailChars(detail: JsonValue): number {
   if (typeof detail === "string") return detail.length;
   if (isJsonObject(detail)) {

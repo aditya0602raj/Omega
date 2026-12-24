@@ -16,8 +16,8 @@
 export const COMMAND_OUTPUT_DEFAULT_CHARS = 10_000;
 /** Default inline budget for command stderr (full output is saved to `.tool-output/`). */
 export const COMMAND_STDERR_DEFAULT_CHARS = 4_000;
-/** Share of the budget for the head (60% head / 40% tail, where logs put errors and summaries). */
-export const COMMAND_OUTPUT_HEAD_SHARE = 0.6;
+/** Share of the budget for the head (1/3 head / 2/3 tail, where stack traces and test failure summaries live). */
+export const COMMAND_OUTPUT_HEAD_SHARE = 0.33;
 /** An output this little over budget is shown whole: cutting it would save less than the notice costs. */
 export const COMMAND_OUTPUT_MARKER_ALLOWANCE_CHARS = 512;
 

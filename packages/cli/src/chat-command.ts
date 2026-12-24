@@ -607,15 +607,23 @@ async function runChatCommand(
   {
     const verifyTreeLaunch = parseVerifyTreeLaunchArgs(args);
     const cvLaunch = parseContractVerifierLaunchArgs(verifyTreeLaunch.strippedArgs);
-    if (verifyTreeLaunch.error !== undefined || cvLaunch.error !== undefined) {
-      process.stderr.write(verifyTreeLaunch.error ?? cvLaunch.error!);
+    const toolSurfaceLaunch = parseToolSurfaceLaunchArgs(cvLaunch.strippedArgs);
+    if (verifyTreeLaunch.error !== undefined || cvLaunch.error !== undefined || toolSurfaceLaunch.error !== undefined) {
+      process.stderr.write(verifyTreeLaunch.error ?? cvLaunch.error ?? toolSurfaceLaunch.error!);
       return 2;
     }
-    args = cvLaunch.strippedArgs; launchedContractVerifier = cvLaunch.setting;
-    if (verifyTreeLaunch.mode !== undefined || cvLaunch.setting !== undefined) {
+    args = toolSurfaceLaunch.strippedArgs; launchedContractVerifier = cvLaunch.setting;
+    if (verifyTreeLaunch.mode !== undefined || cvLaunch.setting !== undefined || toolSurfaceLaunch.mode !== undefined || toolSurfaceLaunch.apex === true) {
       io = { ...io, env: { ...(io.env ?? process.env),
         ...(verifyTreeLaunch.mode !== undefined ? { [CHAT_VERIFY_TREE_ENV]: verifyTreeLaunch.mode } : {}),
-        ...(cvLaunch.setting !== undefined ? { [CHAT_CONTRACT_VERIFIER_ENV]: cvLaunch.setting } : {}) } };
+        ...(cvLaunch.setting !== undefined ? { [CHAT_CONTRACT_VERIFIER_ENV]: cvLaunch.setting } : {}),
+        ...(toolSurfaceLaunch.apex === true ? {
+          OMEGA_CHAT_TOOL_SURFACE: toolSurfaceLaunch.mode ?? "apex",
+          OMEGA_APEX_FALSIFIER: "1",
+          OMEGA_APEX_PRUNER: "1",
+          OMEGA_APEX_STAGNATION_PIVOT: "1",
+          OMEGA_PREMATURE_STOP_GUARD: "1"
+        } : toolSurfaceLaunch.mode !== undefined ? { OMEGA_CHAT_TOOL_SURFACE: toolSurfaceLaunch.mode } : {}) } };
     }
     const unknownFlags = unknownChatTuiFlags(args, io.env ?? process.env);
     if (unknownFlags.includes("--provider")) {
@@ -3997,6 +4005,46 @@ import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGate
 import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";
 import { failedPipedTurnsLine, pipedTurnsFailTheCommand } from "./chat-command/piped-turn-status.js"; import { chatPromptCacheOptions } from "./chat/prompt-cache-options.js";
 import { countsAsReadOnlyTool } from "./chat/approval-tool-source.js";
+function parseToolSurfaceLaunchArgs(args: readonly string[]): {
+  readonly mode?: "core" | "lean" | "apex" | "full";
+  readonly apex?: boolean;
+  readonly strippedArgs: readonly string[];
+  readonly error?: string;
+} {
+  const stripped: string[] = [];
+  let mode: "core" | "lean" | "apex" | "full" | undefined;
+  let apex = false;
+  let error: string | undefined;
+  const valid = (v: string | undefined): v is "core" | "lean" | "apex" | "full" =>
+    v === "core" || v === "lean" || v === "apex" || v === "full";
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i]!;
+    if (token === "--apex") {
+      apex = true;
+      continue;
+    }
+    if (token === "--tool-surface") {
+      const next = args[i + 1]?.trim().toLowerCase();
+      if (valid(next)) {
+        mode = next;
+        i += 1;
+        continue;
+      }
+      error = `omega chat: --tool-surface takes core, lean, apex, or full; got ${JSON.stringify(args[i + 1] ?? "")}.\n`;
+      if (args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) i += 1;
+      continue;
+    }
+    if (token.startsWith("--tool-surface=")) {
+      const val = token.slice("--tool-surface=".length).trim().toLowerCase();
+      if (valid(val)) mode = val;
+      else error = `omega chat: --tool-surface takes core, lean, apex, or full; got ${JSON.stringify(val)}.\n`;
+      continue;
+    }
+    stripped.push(token);
+  }
+  return { ...(mode !== undefined ? { mode } : {}), ...(apex ? { apex: true } : {}), strippedArgs: stripped, ...(error !== undefined ? { error } : {}) };
+}
+
 import { contractCheckLaunchNotice, createContractCheckWatch } from "./chat/contract-check-notice.js"; import { CHAT_CONTRACT_VERIFIER_ENV, chatHeadlessContractVerifierOption, isChatContractVerifierExplicitlyOff, parseContractVerifierLaunchArgs, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
 import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
 import { withChatUserBrain, withChatUserMemory } from "./chat/chat-user-memory.js";

@@ -1356,14 +1356,23 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     // Reasoning with no answer and no tool call: the runtime asks again (thinking-only-reask.ts).
     const thinkingOnly = typeof content === "string" && content.trim().length === 0 && toolCalls.length === 0 && decline === undefined
       && this.options.thinkingOnlyReask !== false && chatCompletionsHasReasoning(message);
+    const reasoningCapture = this.replaysReasoning()
+      ? pickChatCompletionsReasoning({
+        ...(Array.isArray(message?.reasoning_details) ? { details: message.reasoning_details as JsonValue[] } : {}),
+        ...(typeof message?.reasoning === "string" ? { reasoning: message.reasoning } : {}),
+        ...(isObject(message) && typeof ownField(message, "reasoning_content") === "string" ? { reasoningContent: ownField(message, "reasoning_content") as string } : {})
+      })
+      : undefined;
+    const reasoningMetadata = toolCalls.length === 0
+      ? chatCompletionsReasoningMetadataPayload(reasoningCapture, this.reasoningOrigin())
+      : undefined;
+    const baseMetadata: JsonObject | undefined = thinkingOnly || reasoningMetadata !== undefined
+      ? { ...(thinkingOnly ? THINKING_ONLY_METADATA : {}), ...(reasoningMetadata ?? {}) }
+      : undefined;
     return {
       content,
       toolCalls: this.replaysReasoning()
-        ? withChatCompletionsReasoning(toolCalls, pickChatCompletionsReasoning({
-          ...(Array.isArray(message?.reasoning_details) ? { details: message.reasoning_details as JsonValue[] } : {}),
-          ...(typeof message?.reasoning === "string" ? { reasoning: message.reasoning } : {}),
-          ...(isObject(message) && typeof ownField(message, "reasoning_content") === "string" ? { reasoningContent: ownField(message, "reasoning_content") as string } : {})
-        }), this.reasoningOrigin())
+        ? withChatCompletionsReasoning(toolCalls, reasoningCapture, this.reasoningOrigin())
         : toolCalls,
       ...((reasoningText: string) => typedContentFields(
         reasoningText.length > 0 ? [{ text: reasoningText }] : [],
@@ -1377,7 +1386,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...(usage !== undefined ? { usage } : {}),
       ...(decline !== undefined ? { decline } : {}),
       ...(gatewayEvidence !== undefined ? { gatewayEvidence } : {}),
-      ...this.servedMetadata(raw.id, raw.model, raw.provider, thinkingOnly ? THINKING_ONLY_METADATA : undefined),
+      ...this.servedMetadata(raw.id, raw.model, raw.provider, baseMetadata),
       raw
     };
     } catch (error) {
@@ -1485,12 +1494,15 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...toolCall,
       name: toolNameReverse.get(toolCall.name) ?? toolCall.name
     }));
-    const toolCalls = this.replaysReasoning()
-      ? withChatCompletionsReasoning(namedToolCalls, pickChatCompletionsReasoning({
+    const streamReasoningCapture = this.replaysReasoning()
+      ? pickChatCompletionsReasoning({
         ...(state.sawReasoningDetails ? { details: state.reasoningDetails } : {}),
         reasoning: state.reasoningText,
         reasoningContent: state.reasoning
-      }), this.reasoningOrigin())
+      })
+      : undefined;
+    const toolCalls = this.replaysReasoning()
+      ? withChatCompletionsReasoning(namedToolCalls, streamReasoningCapture, this.reasoningOrigin())
       : namedToolCalls;
     for (const toolCall of toolCalls) {
       yield {
@@ -1505,6 +1517,13 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
 
     const usage = this.chatUsage(state.usage);
     const decline = state.decline();
+    const streamThinkingOnly = state.content.trim().length === 0 && toolCalls.length === 0 && decline === undefined && state.sawReasoning && this.options.thinkingOnlyReask !== false;
+    const streamReasoningMetadata = toolCalls.length === 0
+      ? chatCompletionsReasoningMetadataPayload(streamReasoningCapture, this.reasoningOrigin())
+      : undefined;
+    const streamBaseMetadata: JsonObject | undefined = streamThinkingOnly || streamReasoningMetadata !== undefined
+      ? { ...(streamThinkingOnly ? THINKING_ONLY_METADATA : {}), ...(streamReasoningMetadata ?? {}) }
+      : undefined;
     yield {
       kind: "model.stream.completed",
       response: {
@@ -1518,7 +1537,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         ...(usage !== undefined ? { usage } : {}),
         ...(decline !== undefined ? { decline } : {}),
         ...(gatewayEvidence !== undefined ? { gatewayEvidence } : {}),
-        ...this.servedMetadata(state.completionId, state.servedModel, state.servedProvider, state.content.trim().length === 0 && toolCalls.length === 0 && decline === undefined && state.sawReasoning && this.options.thinkingOnlyReask !== false ? THINKING_ONLY_METADATA : undefined),
+        ...this.servedMetadata(state.completionId, state.servedModel, state.servedProvider, streamBaseMetadata),
         raw: state.rawSummary()
       },
       metadata: {
@@ -8308,6 +8327,24 @@ function messageToChatCompletionsMessage(
       })
     };
   }
+  if (message.role === "assistant" && (replayReasoningContent || replayReasoningDetails)) {
+    const captured = chatCompletionsReasoningCaptureFromMetadata(message.metadata);
+    const echoed = captured !== undefined && (captured.origin === undefined || captured.origin === reasoningOrigin) ? captured : undefined;
+    if (echoed !== undefined) {
+      return {
+        role,
+        content: messageToChatCompletionsContent(
+          message,
+          nativeAudio,
+          nativeVideo,
+          imageDetailPolicy
+        ),
+        ...(echoed.reasoningContent !== undefined ? { reasoning_content: echoed.reasoningContent } : {}),
+        ...(echoed.reasoning !== undefined ? { reasoning: echoed.reasoning } : {}),
+        ...(echoed.details !== undefined ? { reasoning_details: echoed.details as JsonValue[] } : {})
+      };
+    }
+  }
   return {
     role,
     content: messageToChatCompletionsContent(
@@ -10332,7 +10369,7 @@ import type { AnthropicFilesTransport } from "./anthropic-files.js";
 // The tool history as text, in its own module so tool-choice-none-recovery.ts needs nothing from this file.
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { foldToolHistoryIntoText } from "./tool-history-text.js";
-import { chatCompletionsReasoningCaptureOf, normalizedRequestOrigin, pickChatCompletionsReasoning, withChatCompletionsReasoning, withDeepSeekReasoningField } from "./chat-completions-reasoning.js";
+import { chatCompletionsReasoningCaptureFromMetadata, chatCompletionsReasoningCaptureOf, chatCompletionsReasoningMetadataPayload, normalizedRequestOrigin, pickChatCompletionsReasoning, withChatCompletionsReasoning, withDeepSeekReasoningField } from "./chat-completions-reasoning.js";
 export { foldToolHistoryIntoText } from "./tool-history-text.js";
 
 // A tool call's arguments, in their own module so bedrock-converse-answer.ts (which this file reaches through

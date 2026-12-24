@@ -110,6 +110,13 @@ export interface BaselineBashToolOptions {
 
 const DEFAULT_OUTPUT_CHARS = 20_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
+const APEX_DEFAULT_TIMEOUT_MS = 300_000;
+
+function resolvedDefaultTimeoutMs(explicit: number | undefined): number {
+  if (explicit !== undefined) return explicit;
+  const surface = (process.env["OMEGA_CHAT_TOOL_SURFACE"] ?? process.env["OMEGA_TOOL_SURFACE"] ?? "").trim().toLowerCase();
+  return surface === "apex" ? APEX_DEFAULT_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+}
 
 function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}\n…[truncated ${text.length - max} chars]`;
@@ -216,7 +223,7 @@ function readEditBatch(input: JsonObject): FileEditRequest[] {
  * `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */
 export function createBaselineBashTools(options: BaselineBashToolOptions = {}): ToolDefinition[] {
   options = ownOptions(options, "createBaselineBashTools options"); const maxOut = options.maxOutputChars ?? DEFAULT_OUTPUT_CHARS; // P-POLL: own options only, failing closed
-  const timeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = resolvedDefaultTimeoutMs(options.defaultTimeoutMs);
   const findFilesTimeoutMs = options.findFilesTimeoutMs ?? timeoutMs;
   const baseCwd = options.cwd ?? ".";
   const configuredShell = options.shell; const shellName = describedShellName(configuredShell?.executable ?? process.env.OMEGA_SHELL);

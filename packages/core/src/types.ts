@@ -2570,6 +2570,7 @@ export type TraceEventKind =
   | "runtime.budget_warning"
   /** Transient tool-loop / error-recovery / pacing guidance injected for the next model turn. */
   | "runtime.tool_guidance"
+  | "runtime.apex_stagnation_pivot"
   /** Prefix-safe epistemic delta-debugging pivot advisory emitted on thrash or limit-cycle detection. */
   | "runtime.epistemic_pivot"
   /** Prefix-safe PID compute/wall-time budget pacing advisory emitted at a phase transition. */
@@ -2601,6 +2602,8 @@ export type TraceEventKind =
   | "model.completion_contract.continued"
   /** A bounded command-check reminder after mutation; `data` contains zero-based turn and continuation count. */
   | "model.verify_before_finish.continued"
+  | "model.malformed_tool_call.continued"
+  | "model.premature_stop.continued"
   /** One-shot pre-finish completion verification continuation on substantial multi-step action runs. */
   | "model.pre_finish_verify.continued"
   | "model.completion_audit"
