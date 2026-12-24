@@ -225,3 +225,45 @@ function isDeepSeekApi(baseUrl: string): boolean {
     return false;
   }
 }
+
+export function mergeServedReasoningMetadata(
+  base: JsonObject | undefined,
+  replaysReasoning: boolean,
+  toolCallsLength: number,
+  raw: {
+    readonly details?: JsonValue[];
+    readonly reasoning?: string;
+    readonly reasoningContent?: string;
+  },
+  origin: string
+): JsonObject | undefined {
+  if (!replaysReasoning || toolCallsLength > 0) return base;
+  const capture = pickChatCompletionsReasoning(raw);
+  const payload = chatCompletionsReasoningMetadataPayload(capture, origin);
+  if (payload === undefined) return base;
+  return base !== undefined ? { ...base, ...payload } : payload;
+}
+
+export function withAssistantReasoningFields<T extends JsonObject>(
+  payload: T,
+  message: { readonly role: string; readonly metadata?: JsonObject },
+  replayReasoningContent: boolean,
+  replayReasoningDetails: boolean,
+  reasoningOrigin: string | undefined
+): T {
+  if (message.role !== "assistant" || (!replayReasoningContent && !replayReasoningDetails)) {
+    return payload;
+  }
+  const captured = chatCompletionsReasoningCaptureFromMetadata(message.metadata);
+  const echoed =
+    captured !== undefined && (captured.origin === undefined || captured.origin === reasoningOrigin)
+      ? captured
+      : undefined;
+  if (echoed === undefined) return payload;
+  return {
+    ...payload,
+    ...(echoed.reasoningContent !== undefined ? { reasoning_content: echoed.reasoningContent } : {}),
+    ...(echoed.reasoning !== undefined ? { reasoning: echoed.reasoning } : {}),
+    ...(echoed.details !== undefined ? { reasoning_details: echoed.details as JsonValue[] } : {})
+  };
+}

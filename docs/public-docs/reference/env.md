@@ -4,7 +4,7 @@
 
 The package scan finds names that start with `OMEGA_`, `OTEL_`, `GOOGLE_`, `TELEGRAM_` or `ROS_`, or end in `_API_KEY`, plus the `AICORE_*`, `AWS_*`, `AZURE_*`, `DAYTONA_*`, `E2B_*`, `FI_*`, `HTTPS_*`, `HTTP_*`, `NO_*`, `OPENAI_*`, `WATSONX_*` names described here. It covers `packages/*/src/**/*.ts` except tests (`*.test.ts`), the terminal UI (`packages/cli/src/chat/tui/`), unpublished internal packages and the generated models.dev catalog snapshot (`packages/core/src/model-registry/models-dev-providers.ts`). See [models.dev providers](../integrations/models/models-dev.md) for each catalog provider's key and URL variables. The scan also covers the `OMEGA_HARBOR_*` route switches in `integrations/harbor/omega-entry.mjs`.
 
-The scan found 686 variables: 531 with a description here and 155 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
+The scan found 693 variables: 531 with a description here and 162 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
 
 **Read at** cites the lines that read the variable, at most 3, one per file first. A read is `process.env.X`, `env.X`, `env["X"]`, a destructured `process.env`, `hostVariable("X")` (which reads a host variable only when the environment holds it), or `env[ALIAS]` or `hostVariable(ALIAS)` where `ALIAS` is a constant set to `"X"` in the same file. Some variables are only ever **named**: a lookup table holds the name as a string (for example `apiKeyEnv: "OPENAI_API_KEY"`) and generic code reads `env[entry.apiKeyEnv]`. For those, the column says "named only" and cites where the name appears.
 
@@ -231,7 +231,7 @@ See [Automatic trace export policy](../production/observability.md#automatic-tra
 | `OMEGA_SHELL_CONFINEMENT` | OS-level confinement of shell commands that `omega chat`, `omega code-worker chat` and `repl`, and `omega web` run: `auto` (the default), `required` or `off`. On the code worker and `omega web`, `--confine-shell` wins over it. | `packages/cli/src/chat/sandbox-policy.ts:127`; named at `packages/cli/src/chat/sandbox-policy.ts:96` | `@omega/cli` |
 | `OMEGA_SKILL_SIGNING_KEY` | Shared HMAC key for signed skills. Core verifies skill signatures with it when it is set (`hmacSkillVerifierFromEnv`). `defineSkill` reads it by default for a skill that declares a signature, and blocks the skill when it is missing. The chat CLI prefers it over its machine-local key. | `packages/cli/src/chat/skills-signing.ts:77`, `packages/core/src/skill-signing.ts:183`; named at `packages/core/src/harness-os/sdk/define-skill.ts:34` | `@omega/cli`, `@omega/core` |
 | `OMEGA_CAPABILITY_PACK_PROVENANCE_KEY` | Signing key that `omega capability-packs` uses to verify a pack's `--provenance-attestation` when neither `--provenance-key` nor `--provenance-key-env` is passed. | `packages/cli/src/capability-packs-command.ts:911` | `@omega/cli` |
-| `OMEGA_SHELL` | The shell that runs an agent's command lines and `!` lines: `bash`, `zsh`, or a path to one, such as `/bin/zsh`. With zsh, a line that zsh and bash read differently is asked about first. In a container only the name is used. Default: `bash`, whatever your login shell (`SHELL`) is. | `packages/core/src/baseline-bash-tools.ts:222`, `packages/core/src/personal-tools.ts:469`, `packages/core/src/shell-resolution.ts:148` | `@omega/core` |
+| `OMEGA_SHELL` | The shell that runs an agent's command lines and `!` lines: `bash`, `zsh`, or a path to one, such as `/bin/zsh`. With zsh, a line that zsh and bash read differently is asked about first. In a container only the name is used. Default: `bash`, whatever your login shell (`SHELL`) is. | `packages/core/src/baseline-bash-tools.ts:229`, `packages/core/src/personal-tools.ts:469`, `packages/core/src/shell-resolution.ts:148` | `@omega/core` |
 | `OMEGA_SHELL_KERNEL_READABLE` | Secret protected paths (comma or space separated, such as `.ssh`) whose kernel read-deny `omega chat` lifts while keeping them unwritable. Entries that are not secret protected paths have no effect, and `/sandbox` lists them. | `packages/cli/src/chat/sandbox-policy.ts:135`; named at `packages/cli/src/chat/sandbox-policy.ts:107` | `@omega/cli` |
 | `OMEGA_DOCKER_BIN` | The docker executable `omega deploy --local-docker` runs (default `docker` on PATH); it uses the caller's `DOCKER_CONTEXT` or `DOCKER_HOST`. | `packages/agent-server/src/deploy/docker-runner.ts:41`, `packages/cli/src/deploy-command.ts:1946`, `packages/cli/src/deploy-walk-output.ts:71` | `@omega/agent-server`, `@omega/cli` |
 | `OMEGA_RUNTIME_IMAGE` | The runtime image the Dockerfile `omega deploy dockerfile` (and `--compose`) writes for a Node 22 Debian project is built `FROM` when `--runtime-image` is not given; `local` names `omega-serve-runtime:local`, the default. A `build.node` 24 or Wolfi project keeps its local runtime tag, and `omega deploy build` and `omega deploy --local-docker` do not read it. | `packages/agent-server/src/deploy/local-runtime.ts:81`; named at `packages/agent-server/src/deploy/local-runtime.ts:46` | `@omega/agent-server` |
@@ -460,7 +460,7 @@ Behaviour switches for `omega chat` and the other interactive CLI surfaces. Seve
 | `OMEGA_CHAT_COMPLETION_AUDIT` | `always` runs the full completion audit (the completion guard, the fresh-context critic and the skeptic's repair budget) on every interactive coding turn. Unset, a turn whose test went from failing to passing skips the guard and the critic; the skeptic still reviews its diff. | `packages/cli/src/chat/completion-audit-posture.ts:51`; named at `packages/cli/src/chat/completion-audit-posture.ts:12` | `@omega/cli` |
 | `OMEGA_CHAT_ORGANISM_AUTO` | `1`, `true`, `yes` or `on` lets complexity signals alone route a chat turn to the task-tree engine (`organism`). Unset, only an explicit request ("use the task tree", "use the society") or an operator `/workflow` route to the organism, society or elastic engine does. | `packages/cli/src/chat/organism-workflow-choice/auto-route.ts:11`; named at `packages/cli/src/chat/organism-workflow-choice/auto-route.ts:8` | `@omega/cli` |
 | `OMEGA_CHAT_SKEPTIC_EFFORT` | Reasoning effort of chat's skeptic call: `low` (the default), `medium`, `high`, `xhigh` or `max` (aliases such as `fast`, `balanced`, `deep` and `ultracode` also work), fitted to the levels the route's model takes, or `default` to send none. Any other value is refused (`packages/cli/src/chat/skeptic-posture.ts:59-70`, `packages/cli/src/chat/operator-effort.ts:11-34`). | `packages/cli/src/chat/skeptic-posture.ts:59`; named at `packages/cli/src/chat/skeptic-posture.ts:20` | `@omega/cli` |
-| `OMEGA_CHAT_TOOL_SURFACE` | `full` sends every chat tool schema on each model call. Unset (`core`), chat sends the coding and research tools plus what you enabled, and the model finds the rest with `tool_search`. | `packages/cli/src/chat/tool-surface.ts:180`, `packages/cli/src/chat/tool-surface.ts:208`; named at `packages/cli/src/chat/tool-surface.ts:18` | `@omega/cli` |
+| `OMEGA_CHAT_TOOL_SURFACE` | `full` sends every chat tool schema on each model call. Unset (`core`), chat sends the coding and research tools plus what you enabled, and the model finds the rest with `tool_search`. | `packages/cli/src/chat/tool-surface.ts:197`, `packages/core/src/baseline-bash-tools.ts:117`, `packages/core/src/omega-apex-organs.ts:325` (+2 more) | `@omega/cli`, `@omega/core` |
 | `OMEGA_CHAT_VERBOSITY` | `low`, `medium` or `high` overrides the output verbosity the Codex model catalog sets, for models that support it on the Codex backend. | `packages/cli/src/connect/codex-catalog.ts:75`; named at `packages/cli/src/connect/codex-catalog.ts:31` | `@omega/cli` |
 | `OMEGA_CHAT_VERIFY_RETRIES` | Regular repairs in interactive chat: integers `0`–`3`, default `1`. `0` checks once; a positive value permits up to two more attempts on refutation after regular repairs. | `packages/cli/src/chat/interactive-verification.ts:152`; named at `packages/cli/src/chat/interactive-verification.ts:34` | `@omega/cli` |
 | `OMEGA_ORCHESTRATION_SCRIPTS` | Enables experimental orchestration scripts with `1` or `true`; off by default. `0`, `false`, `off` and `no` (case and surrounding spaces ignored) take precedence over `--orchestration-scripts`. `--no-orchestration-scripts` also takes precedence. See [Turn it on and check it](../chat/orchestration-script-runs.md#turn-it-on-and-check-it) for launch commands and `/scripts list --json`. Read at `packages/cli/src/chat/orchestration-script-tool.ts:57-59` and `packages/cli/src/chat/orchestration-script-limits.ts:74-92`. | `packages/cli/src/chat/orchestration-script-tool.ts:58`; named at `packages/cli/src/chat/orchestration-script-limits.ts:76`, `packages/cli/src/chat/orchestration-script-tool.ts:46` | `@omega/cli` |
@@ -662,7 +662,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 
 ## Undocumented
 
-155 variables the scan found without a description.
+162 variables the scan found without a description.
 
 | Variable | Read at | Package |
 | --- | --- | --- |
@@ -685,6 +685,11 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_ACP_MODEL` | `packages/agent-server/src/acp-server.ts:1196` | `@omega/agent-server` |
 | `OMEGA_ALLOW_REMOTE_FAILOVER` | named only: `packages/cli/src/chat/durable-turn.ts:265` | `@omega/cli` |
 | `OMEGA_ANTHROPIC_NATIVE` | `packages/cli/src/chat/gateway-billed-cost.ts:526` | `@omega/cli` |
+| `OMEGA_APEX_FALSIFIER` | `packages/cli/src/chat/headless-contract-verifier.ts:22`; named at `packages/cli/src/chat/headless-contract-verifier.ts:17` | `@omega/cli` |
+| `OMEGA_APEX_FILE_STDIO` | `packages/core/src/sandbox.ts:6517` | `@omega/core` |
+| `OMEGA_APEX_PRUNER` | `packages/core/src/runtime.ts:4590` | `@omega/core` |
+| `OMEGA_APEX_STAGNATION_PIVOT` | `packages/core/src/runtime.ts:4590` | `@omega/core` |
+| `OMEGA_APEX_TAIL_WEIGHT` | `packages/core/src/omega-apex-organs.ts:337` | `@omega/core` |
 | `OMEGA_ATIF_PATH` | `packages/cli/src/chat/atif-trajectory.ts:133` | `@omega/cli` |
 | `OMEGA_AUTONOMOUS_CONVERGENCE_MS` | `packages/core/src/pid-budget-controller.ts:193` | `@omega/core` |
 | `OMEGA_AUTONOMOUS_CONVERGENCE_TURNS` | `packages/core/src/pid-budget-controller.ts:195` | `@omega/core` |
@@ -710,8 +715,8 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_CONSOLE_URL` | `packages/cli/src/fleet-command.ts:1357`, `packages/sdk/src/fleet.ts:741` | `@omega/cli`, `@omega/sdk` |
 | `OMEGA_CONTAINER_RUNTIME` | `packages/core/src/container-runtime.ts:40`; named at `packages/core/src/container-runtime.ts:18` | `@omega/core` |
 | `OMEGA_CONTEXT_WINDOW` | `packages/cli/src/chat/gateway-billed-cost.ts:597`, `packages/cli/src/chat/gateway-billed-cost.ts:598`; named at `packages/cli/src/chat-command.ts:793` | `@omega/cli` |
-| `OMEGA_CONTRACT_VERIFIER` | `packages/cli/src/chat/headless-contract-verifier.ts:36`, `packages/cli/src/chat/headless-contract-verifier.ts:60`; named at `packages/cli/src/chat/headless-contract-verifier.ts:16` | `@omega/cli` |
-| `OMEGA_CONTRACT_VERIFIER_EXEC` | `packages/cli/src/chat/headless-contract-verifier.ts:88` | `@omega/cli` |
+| `OMEGA_CONTRACT_VERIFIER` | `packages/cli/src/chat/headless-contract-verifier.ts:42`, `packages/cli/src/chat/headless-contract-verifier.ts:67`; named at `packages/cli/src/chat/headless-contract-verifier.ts:16` | `@omega/cli` |
+| `OMEGA_CONTRACT_VERIFIER_EXEC` | `packages/cli/src/chat/headless-contract-verifier.ts:95` | `@omega/cli` |
 | `OMEGA_CURRENT_COMMAND` | `packages/cli/src/receipt-command.ts:215`, `packages/cli/src/receipt-command.ts:218` | `@omega/cli` |
 | `OMEGA_CUSTOM_API_KEY` | named only: `packages/cli/src/auth/oauth.ts:130` | `@omega/cli` |
 | `OMEGA_DAEMON_URL` | named only: `packages/cli/src/chat-command/env-key-question.ts:43` | `@omega/cli` |
@@ -779,6 +784,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_PGVECTOR_BRIDGE` | `packages/memory/src/backends/memory-pgvector-client.ts:162` | `@omega/memory` |
 | `OMEGA_POE_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:87`, `packages/core/src/model-registry/builtin-providers.ts:83` | `@omega/cli`, `@omega/core` |
 | `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:616` | `@omega/core` |
+| `OMEGA_PREMATURE_STOP_GUARD` | `packages/core/src/runtime.ts:4590` | `@omega/core` |
 | `OMEGA_PROMPT_CACHE_KEY` | `packages/core/src/openai-responses-adapter.ts:204`; named at `packages/core/src/openai-responses-adapter.ts:37` | `@omega/core` |
 | `OMEGA_REASONING_EFFORT` | `packages/cli/src/chat/atif-trajectory.ts:148` | `@omega/cli` |
 | `OMEGA_RECEIPT_MCP_FILES` | named only: `packages/cli/src/receipt-command.ts:79` | `@omega/cli` |
@@ -804,6 +810,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_STATE_DIR` | `packages/cli/src/chat/state-directory.ts:77`; named at `packages/cli/src/chat/state-directory.ts:11` | `@omega/cli` |
 | `OMEGA_TELEMETRY_FLUSH_TOKEN` | `packages/cli/src/telemetry/detached-flush.ts:133`, `packages/cli/src/telemetry/detached-flush.ts:197`; named at `packages/cli/src/telemetry/detached-flush.ts:33` | `@omega/cli` |
 | `OMEGA_TERMINAL` | `packages/cli/src/chat/background-worktree-actions.ts:133` | `@omega/cli` |
+| `OMEGA_TOOL_SURFACE` | `packages/cli/src/chat/tool-surface.ts:197`, `packages/core/src/baseline-bash-tools.ts:117`, `packages/core/src/omega-apex-organs.ts:326` (+2 more) | `@omega/cli`, `@omega/core` |
 | `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:729`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:124` | `@omega/cli`, `@omega/core` |
 | `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:730` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:739` | `@omega/cli` |
