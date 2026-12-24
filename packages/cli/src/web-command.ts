@@ -483,7 +483,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         workspaceRoot,
         env: options.env ?? process.env
       }),
-      workspaceRoot, shellUnconfined: () => webShellUnconfined(workspaceRoot, options),
+      workspaceRoot, shellUnconfined: () => webShellUnconfined(workspaceRoot, options), noKernelSandbox: () => webShellWithoutKernel(workspaceRoot, options),
       env: options.env ?? process.env,
       // The same sandbox the tool call will run in answers first: refusals are final, and what its
       // shell-line guard cannot check in advance is denied (this surface cannot ask).
@@ -2042,8 +2042,14 @@ function webShellUnconfined(workspaceRoot: string, options: CreateWebChatServerO
   return mode !== "off" && chatShellUnconfined(webSandbox(workspaceRoot, mode));
 }
 
+/** Whether no kernel sandbox holds the shell here although nobody asked for that, by chat's own check. */
+function webShellWithoutKernel(workspaceRoot: string, options: CreateWebChatServerOptions): boolean {
+  const mode = webShellConfinement(options);
+  return mode !== "off" && !chatShellConfined(webSandbox(workspaceRoot, mode));
+}
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { chatShellUnconfined } from "./chat/shell-confinement-posture.js";
+import { chatShellConfined, chatShellUnconfined } from "./chat/shell-confinement-posture.js";
 import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name.js"; import { opensNameWith, personAllowedReads } from "./chat/allowed-reads.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
