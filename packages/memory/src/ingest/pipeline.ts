@@ -1038,7 +1038,7 @@ export async function ingestChunkedDocument(
     if (saved === undefined) continue; recordIds.push(saved.id); // undefined when the helper noted the ids itself: the atomicRecords opt-in, or the one-write batch
     // Masking is never silent: what the stored chunk holds masked (this ingest's screen or the store's).
     maskedChunks.push({ field: `chunk ${chunk.index}`, kinds: maskedMemoryKinds(saved) });
-  }
+  } assertIngestBatchWritten(recordIds); // a one-write batch has written by now, or this throws before the old chunks are erased (end of this file)
   await eraseReplacedChunks(options.store, replaced.filter((id) => !recordIds.includes(id)));
   const masked = mergeMemoryWriteMasked(maskedChunks, MEMORY_INGEST_KEEP_PERSONAL_DATA);
   return {
@@ -1538,4 +1538,18 @@ async function writeIngestBatch(batch: IngestBatch, recordIds: string[], maskedC
     maskedChunks.push({ field: batch.fields[index]!, kinds: maskedMemoryKinds(record) });
   }
   return undefined;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * After the chunk loop of `ingestChunkedDocument`, before the previous generation is erased. A batch writes when its last
+ * chunk is queued, so it needs one put per chunk: a chunk the loop skipped before its put would leave the batch unwritten,
+ * and the erase would then remove the old chunks with nothing stored in their place. Such an ingest throws here instead,
+ * with nothing written and the previous generation kept.
+ */
+function assertIngestBatchWritten(recordIds: readonly string[]): void {
+  const batch = ingestBatches.get(recordIds);
+  if (batch === undefined) return;
+  ingestBatches.delete(recordIds);
+  throw new TypeError(`A one-write batch was never written: ${batch.remaining} of its ${batch.records.length + batch.remaining} chunks were never queued.`);
 }
