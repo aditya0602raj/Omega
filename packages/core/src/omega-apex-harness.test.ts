@@ -7,7 +7,7 @@ import {
   BasalGangliaStagnationTracker,
   buildEpisodicInvariantLedger,
   isPrematureStopResponse,
-  StepwiseToolResultPruner
+  StepwiseToolResultPruner,
 } from "./context-budget.js";
 import { applyFileEdits } from "./file-edit-apply.js";
 import { defineTool, normalizeBuiltinToolArgs, ToolRegistry } from "./tools.js";
@@ -18,25 +18,29 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
     it("normalizes shell, file_read, file_write, and edit_file aliases including nested edits[]", () => {
       expect(normalizeBuiltinToolArgs("shell", { cmd: "echo hi", timeout_seconds: "45" })).toEqual({
         command: "echo hi",
-        timeoutMs: 45_000
+        timeoutMs: 45_000,
       });
-      expect(normalizeBuiltinToolArgs("file_read", { file_path: "a.ts", start_line: 10, max_lines: 50 })).toEqual({
+      expect(
+        normalizeBuiltinToolArgs("file_read", { file_path: "a.ts", start_line: 10, max_lines: 50 }),
+      ).toEqual({
         path: "a.ts",
         offset: 10,
-        limit: 50
+        limit: 50,
       });
-      expect(normalizeBuiltinToolArgs("file_write", { filename: "b.ts", contents: "hello" })).toEqual({
+      expect(
+        normalizeBuiltinToolArgs("file_write", { filename: "b.ts", contents: "hello" }),
+      ).toEqual({
         path: "b.ts",
-        content: "hello"
+        content: "hello",
       });
       expect(
         normalizeBuiltinToolArgs("edit_file", {
           file_path: "c.ts",
-          edits: [{ old_string: "foo", new_string: "bar" }]
-        })
+          edits: [{ old_string: "foo", new_string: "bar" }],
+        }),
       ).toEqual({
         path: "c.ts",
-        edits: [{ oldString: "foo", newString: "bar" }]
+        edits: [{ oldString: "foo", newString: "bar" }],
       });
     });
 
@@ -50,15 +54,15 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
             type: "object",
             properties: {
               path: { type: "string" },
-              offset: { type: "number" }
+              offset: { type: "number" },
             },
             required: ["path"],
-            additionalProperties: false
+            additionalProperties: false,
           },
           async execute(input) {
             return { receivedPath: input.path };
-          }
-        })
+          },
+        }),
       );
       const okRes = await registry.execute("file_read", { file_path: "README.md" }, {} as never);
       expect(okRes.ok).toBe(true);
@@ -74,7 +78,10 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
   describe("A3: 1/3 head + 2/3 tail command output truncation", () => {
     it("allocates ~33% head and ~67% tail so trailing stack traces survive", () => {
       expect(COMMAND_OUTPUT_HEAD_SHARE).toBe(0.33);
-      const lines = Array.from({ length: 400 }, (_, i) => `line-${String(i + 1).padStart(3, "0")}: ${"x".repeat(40)}`);
+      const lines = Array.from(
+        { length: 400 },
+        (_, i) => `line-${String(i + 1).padStart(3, "0")}: ${"x".repeat(40)}`,
+      );
       const view = viewCommandOutput(lines.join("\n"), 3_000);
       expect(view).toBeDefined();
       expect(view!.tail.length).toBeGreaterThan(view!.head.length * 1.5);
@@ -84,10 +91,17 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
 
   describe("A5: exhaustive multi-hunk edit diagnostics with tab-marked closestMatch", () => {
     it("reports all missing hunks with numbered lines, tab markers, and unchanged guarantee", () => {
-      const src = "function demo() {\n\tconst alpha = 1;\n\tconst beta = 2;\n\treturn alpha + beta;\n}\n";
+      const src =
+        "function demo() {\n\tconst alpha = 1;\n\tconst beta = 2;\n\treturn alpha + beta;\n}\n";
       const outcome = applyFileEdits(src, [
-        { oldString: "function demo() {\n\tconst alpha = 999;", newString: "function demo() {\n\tconst alpha = 2;" },
-        { oldString: "\tconst beta = 2;\n\treturn alpha * beta;", newString: "\tconst beta = 3;\n\treturn alpha + beta;" }
+        {
+          oldString: "function demo() {\n\tconst alpha = 999;",
+          newString: "function demo() {\n\tconst alpha = 2;",
+        },
+        {
+          oldString: "\tconst beta = 2;\n\treturn alpha * beta;",
+          newString: "\tconst beta = 3;\n\treturn alpha + beta;",
+        },
       ]);
       expect(outcome.ok).toBe(false);
       if (!outcome.ok) {
@@ -108,13 +122,15 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
           stepTokens: 5_000,
           minChars: 200,
           keepRecent: 1,
-          outputDir: dir
+          outputDir: dir,
         });
-        const longText = Array.from({ length: 40 }, (_, i) => `log-line-${i + 1}: payload`).join("\n");
+        const longText = Array.from({ length: 40 }, (_, i) => `log-line-${i + 1}: payload`).join(
+          "\n",
+        );
         const messages: Message[] = [
           { role: "user", content: "fix bug" },
           { role: "tool", name: "shell", toolCallId: "call-1", content: longText },
-          { role: "tool", name: "shell", toolCallId: "call-2", content: "recent-short" }
+          { role: "tool", name: "shell", toolCallId: "call-2", content: "recent-short" },
         ];
         const first = pruner.prune(messages);
         expect(first.stepped).toBe(true);
@@ -131,7 +147,10 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
         expect(second.stepped).toBe(false);
         expect(second.messages[1]!.content).toBe(prunedContent);
 
-        const ledger = buildEpisodicInvariantLedger({ goal: "Fix parser bug", modifiedFiles: ["src/parser.ts"] });
+        const ledger = buildEpisodicInvariantLedger({
+          goal: "Fix parser bug",
+          modifiedFiles: ["src/parser.ts"],
+        });
         expect(ledger).toContain("[Episodic Invariant Ledger");
         expect(ledger).toContain("src/parser.ts");
       } finally {
@@ -148,7 +167,7 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
         role: "tool",
         name: "shell",
         toolCallId: id,
-        content: JSON.stringify({ exitCode: 1, stderr: `AssertionError at line ${line}` })
+        content: JSON.stringify({ exitCode: 1, stderr: `AssertionError at line ${line}` }),
       });
 
       msgs.push(fail("c1", 10));
@@ -186,10 +205,14 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
     it("catches empty 0-token stops and plan-only zero-tool stops while allowing real answers", () => {
       expect(isPrematureStopResponse("", false)).toBe(true);
       expect(isPrematureStopResponse("   \n", true)).toBe(true);
-      expect(isPrematureStopResponse("Let me inspect the repository layout first.", false)).toBe(true);
+      expect(isPrematureStopResponse("Let me inspect the repository layout first.", false)).toBe(
+        true,
+      );
       expect(isPrematureStopResponse("Plan: 1. Read config 2. Edit handler", false)).toBe(true);
       expect(isPrematureStopResponse("Let me know if you need anything else.", true)).toBe(false);
-      expect(isPrematureStopResponse("Fixed the parser bug and verified all tests pass.", false)).toBe(false);
+      expect(
+        isPrematureStopResponse("Fixed the parser bug and verified all tests pass.", false),
+      ).toBe(false);
     });
   });
 });

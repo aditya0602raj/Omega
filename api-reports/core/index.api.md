@@ -12987,6 +12987,12 @@ export interface BargeInScore {
     readonly total: number;
 }
 
+// @public
+export class BasalGangliaStagnationTracker {
+    constructor(triggerStreak?: number, maxPivots?: number, cooldownTurns?: number);
+    observe(messages: readonly Message[], turn: number): string | undefined;
+}
+
 // @public (undocumented)
 export interface BaselineBashToolOptions {
     readonly allowNetwork?: boolean;
@@ -14837,6 +14843,12 @@ export function buildDefaultForgeProbePlan(candidate: ForgedToolRecord, _gap: To
 
 // @public
 export function buildDeliverableGemini(config: DeliverableGeminiConfig): GeminiPort;
+
+// @public
+export function buildEpisodicInvariantLedger(input: {
+    readonly goal: string;
+    readonly modifiedFiles: readonly string[];
+}): string;
 
 // @public
 export function buildFreshStartBrief(input: BuildFreshStartBriefInput, synthPort?: BriefSynthesizerPort | undefined): Promise<FreshStartBrief>;
@@ -42978,6 +42990,9 @@ export function isPooledClaimRefusal(error: unknown): boolean;
 // @public
 export function isPostureRefusal(decision: ToolApprovalDecision): boolean;
 
+// @public
+export function isPrematureStopResponse(text: string, hasPriorToolCalls: boolean): boolean;
+
 export { isPromotionBlastRadiusScope }
 
 export { isPromotionDecisionKind }
@@ -54959,6 +54974,9 @@ export class NoopSandbox implements Sandbox {
 
 // @public
 export function normaliseForgedToolName(raw: string): string | undefined;
+
+// @public
+export function normalizeBuiltinToolArgs(toolName: string, args: JsonObject): JsonObject;
 
 // @public
 export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject;
@@ -95595,6 +95613,29 @@ export interface StepRetryPolicy {
     readonly wait?: number | ((attempt: number) => number);
 }
 
+// @public (undocumented)
+export interface StepwisePrunerOptions {
+    // (undocumented)
+    readonly atTokens?: number;
+    // (undocumented)
+    readonly keepRecent?: number;
+    // (undocumented)
+    readonly minChars?: number;
+    // (undocumented)
+    readonly outputDir?: string;
+    // (undocumented)
+    readonly stepTokens?: number;
+}
+
+// @public
+export class StepwiseToolResultPruner {
+    constructor(options?: StepwisePrunerOptions);
+    prune(messages: readonly Message[]): {
+        readonly messages: Message[];
+        readonly stepped: boolean;
+    };
+}
+
 // @public
 export function stopOfTransition(transition: AgentProcessTransition): AgentProcessStop | undefined;
 
@@ -100858,7 +100899,7 @@ export type TraceEventKind =
 /** Optional selection fallback: allowlisted reason and attempts only. */
 | "memory.selection.fallback" | "runtime.budget_warning"
 /** Transient tool-loop / error-recovery / pacing guidance injected for the next model turn. */
-| "runtime.tool_guidance"
+| "runtime.tool_guidance" | "runtime.apex_stagnation_pivot"
 /** Prefix-safe epistemic delta-debugging pivot advisory emitted on thrash or limit-cycle detection. */
 | "runtime.epistemic_pivot"
 /** Prefix-safe PID compute/wall-time budget pacing advisory emitted at a phase transition. */
@@ -100878,7 +100919,7 @@ export type TraceEventKind =
 /** A completion contract sent a text-only turn back to work: a declared output or a named file is missing. */
 | "model.completion_contract.continued"
 /** A bounded command-check reminder after mutation; `data` contains zero-based turn and continuation count. */
-| "model.verify_before_finish.continued"
+| "model.verify_before_finish.continued" | "model.malformed_tool_call.continued" | "model.premature_stop.continued"
 /** One-shot pre-finish completion verification continuation on substantial multi-step action runs. */
 | "model.pre_finish_verify.continued" | "model.completion_audit" | "model.action_follow_through.continued" | "model.action_follow_through.skipped"
 /** The run ended with its completion contract unmet; `data` lists what was missing. */

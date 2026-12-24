@@ -6537,13 +6537,7 @@ function apexFallbackGitConfig(env: NodeJS.ProcessEnv): string | undefined {
     }
     mkdirSync(APEX_FILE_STDIO_DIR, { recursive: true });
     const file = path.join(APEX_FILE_STDIO_DIR, `gitconfig-${process.pid}`);
-    const home = env["HOME"] || process.env["HOME"] || "/root";
-    const real = [
-      env["XDG_CONFIG_HOME"] ? path.join(env["XDG_CONFIG_HOME"], "git", "config") : path.join(home, ".config", "git", "config"),
-      path.join(home, ".gitconfig")
-    ];
-    const includes = real.map((p) => `[include]\n\tpath = ${p}\n`).join("");
-    writeFileSync(file, `[user]\n\tname = omega\n\temail = omega@localhost\n${includes}`);
+    writeFileSync(file, "[user]\n\tname = omega\n\temail = omega@localhost\n");
     apexGitConfigCache = file;
     return file;
   } catch {

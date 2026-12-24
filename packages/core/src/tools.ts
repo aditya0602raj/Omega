@@ -651,7 +651,7 @@ export class ToolRegistry {
       const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, schema);
       if (!validation.valid) {
         const baseError = toolInputErrorText(tool, args, new ToolInputValidationError(name, formatSchemaErrors(validation.errors)).message);
-        const signatureHint = formatToolParameterSignature(schema);
+        const signatureHint = Object.hasOwn(BUILTIN_ARG_ALIASES, name) ? formatToolParameterSignature(schema) : undefined;
         return {
           id: inputCallId(input) ?? `${name}_invalid`,
           name,

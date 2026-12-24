@@ -7993,7 +7993,7 @@ type TraceEventKind =
 /** Optional selection fallback: allowlisted reason and attempts only. */
 | "memory.selection.fallback" | "runtime.budget_warning"
 /** Transient tool-loop / error-recovery / pacing guidance injected for the next model turn. */
-| "runtime.tool_guidance"
+| "runtime.tool_guidance" | "runtime.apex_stagnation_pivot"
 /** Prefix-safe epistemic delta-debugging pivot advisory emitted on thrash or limit-cycle detection. */
 | "runtime.epistemic_pivot"
 /** Prefix-safe PID compute/wall-time budget pacing advisory emitted at a phase transition. */
@@ -8013,7 +8013,7 @@ type TraceEventKind =
 /** A completion contract sent a text-only turn back to work: a declared output or a named file is missing. */
 | "model.completion_contract.continued"
 /** A bounded command-check reminder after mutation; `data` contains zero-based turn and continuation count. */
-| "model.verify_before_finish.continued"
+| "model.verify_before_finish.continued" | "model.malformed_tool_call.continued" | "model.premature_stop.continued"
 /** One-shot pre-finish completion verification continuation on substantial multi-step action runs. */
 | "model.pre_finish_verify.continued" | "model.completion_audit" | "model.action_follow_through.continued" | "model.action_follow_through.skipped"
 /** The run ended with its completion contract unmet; `data` lists what was missing. */
