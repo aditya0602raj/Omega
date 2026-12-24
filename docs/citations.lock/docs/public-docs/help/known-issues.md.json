@@ -277,7 +277,7 @@
       "packages/memory/src/stores/memory.ts:2952": [{ "text": "...(options.metadata !== undefined ? { metadata: options.metadata } : {})", "sha": "6bdcb60f8f71" }],
       "packages/memory/src/stores/memory.ts:3107": [{ "text": "const ordered = raw !== null && typeof raw === \"object\" && Object.hasOwn(raw, \"operationsInMutationOrder\")", "sha": "f37387b52914" }],
       "packages/memory/src/stores/memory.ts:3163": [{ "text": "private preservedEntries: Readonly<Record<MemoryFileDocumentList, readonly JsonValue[]>> = EMPTY_PRESERVED_ENTRIES;", "sha": "8b555230dabf" }],
-      "packages/memory/src/stores/memory.ts:3200-3220": [{ "text": "if (cache !== undefined) this.selectionCacheHandle = cache;", "sha": "f9bd372d6cb0" }],
+      "packages/memory/src/stores/memory.ts:3200-3220": [{ "text": "if (cache !== undefined) this.selectionCacheHandle = cache;", "sha": "bef644c7126b" }],
       "packages/memory/src/stores/memory.ts:329-338": [{ "text": "): Promise<MemoryRecord>;", "sha": "606f8e24163d" }],
       "packages/memory/src/stores/memory.ts:3404-3408": [{ "text": "* validated as `put` validates it, and ONE operation is logged with `memoryId` and the record's", "sha": "28c66e6fcf7b" }],
       "packages/memory/src/stores/memory.ts:3591": [{ "text": "return false;", "sha": "dabbdf16b820" }],

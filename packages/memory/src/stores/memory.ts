@@ -3211,42 +3211,42 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     given: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">,
     opts?: FileMemoryStoreWriteOptions
   ): Promise<MemoryRecord> {
-    const record = memoryCallerRecord(given, this.tenancy); opts = memoryActorOptions(opts, "put"); await this.load(); // multi-tenant: a record naming no orgId is refused before the file is read; S4c round 3: then the actor's ids
-    let saved = createMemoryRecord(record, this.options);
-    const shouldDeduplicate =
-      (opts !== undefined && ownField(opts, "deduplicate") === true)
-      || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true);
-    let deduplicated: MemoryRecord | undefined;
-    await this.flush(() => {
-      if (shouldDeduplicate) {
-        const existing = findNormalizedDuplicateRecord(this.records.values(), saved);
-        if (existing !== undefined) {
-          const joined = mergeDuplicateMemoryRecord(existing, saved), merged = joined !== existing && !dreamMayChange("update", existing, joined, this.records) ? existing : joined;
-          if (merged !== existing) {
-            this.records.set(merged.id, merged);
-            this.recordOperation("record.update", {
-              ...ownActorOption(opts),
-              memoryId: merged.id, loggedOrg: memoryLoggedOrg(merged),
-              before: memoryRecordToJson(existing),
-              after: memoryRecordToJson(merged)
-            });
-          }
-          deduplicated = merged;
-          return;
-        }
-      }
-      saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq);
-      if (!dreamMayChange("add", undefined, saved, this.records)) throw dreamSourceChanged(); this.records.set(saved.id, saved); const automatic = !this.automaticRecordLogText && isAutomaticMemoryRecord(saved);
-      this.recordOperation("record.put", {
-        ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
-        memoryId: saved.id, loggedOrg: memoryLoggedOrg(saved),
-        after: automatic ? automaticRecordLogImage(memoryRecordToJson(saved)) : memoryRecordToJson(saved)
-      }); if (automatic && this.automaticRecordLimit !== undefined) this.automaticWrite = saved; // the same write removes the oldest past the limit (automatic-records.ts)
-    }, opts);
-    const result = deduplicated ?? saved;
+    const [prepared] = await this.preparePuts([given], opts); // the steps before the write (preparePuts), then the one inside it (applyPut): a batch takes the same two (putFileMemoryRecords)
+    await this.flush(() => this.applyPut(prepared!), prepared!.opts);
     boundedIndexByStore.delete(this);
-    return result;
+    return prepared!.deduplicated ?? prepared!.saved;
   }
+  /** A put's step inside the write, for one record `preparePuts` made: merge it into a duplicate, or add it with its source-time envelope, ingest sequence and log entry. A batch runs it for each record in order, in one write. */
+  private applyPut(put: FileMemoryPreparedPut): void { const { opts, shouldDeduplicate } = put; let { saved } = put;
+    if (shouldDeduplicate) {
+      const existing = findNormalizedDuplicateRecord(this.records.values(), saved);
+      if (existing !== undefined) {
+        const joined = mergeDuplicateMemoryRecord(existing, saved), merged = joined !== existing && !dreamMayChange("update", existing, joined, this.records) ? existing : joined;
+        if (merged !== existing) {
+          this.records.set(merged.id, merged);
+          this.recordOperation("record.update", {
+            ...ownActorOption(opts),
+            memoryId: merged.id, loggedOrg: memoryLoggedOrg(merged),
+            before: memoryRecordToJson(existing),
+            after: memoryRecordToJson(merged)
+          });
+        }
+        put.deduplicated = merged;
+        return;
+      }
+    }
+    saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq); put.saved = saved;
+    if (!dreamMayChange("add", undefined, saved, this.records)) throw dreamSourceChanged(); this.records.set(saved.id, saved); const automatic = !this.automaticRecordLogText && isAutomaticMemoryRecord(saved);
+    this.recordOperation("record.put", {
+      ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
+      memoryId: saved.id, loggedOrg: memoryLoggedOrg(saved),
+      after: automatic ? automaticRecordLogImage(memoryRecordToJson(saved)) : memoryRecordToJson(saved)
+    }); if (automatic && this.automaticRecordLimit !== undefined) this.automaticWrite = saved; // the same write removes the oldest past the limit (automatic-records.ts)
+  }
+  /** A put's steps before the write, for each record: the tenant gate, the actor's ids, the store's write screen, a new id and times. A record that is refused throws here, before anything is written. */
+  private async preparePuts(given: readonly Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">[], opts: FileMemoryStoreWriteOptions | undefined): Promise<FileMemoryPreparedPut[]> {
+    const records = given.map((record) => memoryCallerRecord(record, this.tenancy)); opts = memoryActorOptions(opts, "put"); await this.load(); const minted = records.map((record) => createMemoryRecord(record, this.options)); // multi-tenant: a record naming no orgId is refused before the file is read; S4c round 3: then the actor's ids
+    const shouldDeduplicate = (opts !== undefined && ownField(opts, "deduplicate") === true) || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true); return minted.map((saved) => ({ saved, opts, shouldDeduplicate })); }
 
   async [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{ readonly skippedRecordIds: readonly string[] }> {
     checkDreamRollbackIds(patch);
@@ -18533,3 +18533,30 @@ async function releaseReapClaim(claim: string): Promise<void> {
 
 const removeEmptyDispatchLease = (lock: string, domain: string | undefined, held: string): Promise<boolean | undefined> =>
   removeEmptyLease(held, held === lock ? 10_000 : UNNAMED_REAP_CLAIM_MS, (claim) => takeMemoryDispatchLease(memoryDispatchOwner(domain), claim), (claim) => reapDeadMemoryDispatchOwner(lock, domain, claim), releaseReapClaim);
+
+// ---- several records in one write of the file (a document's chunks) ----
+// Declared last so the lines above keep their numbers (docs cite them).
+import { registerMemoryPutMany } from "./memory-put-many.js";
+
+/** A record `FileMemoryStore.preparePuts` made for a put: the record, the options as the write reads them, whether it may merge into a duplicate, and the record it merged into when it did. */
+interface FileMemoryPreparedPut { saved: MemoryRecord; readonly opts: FileMemoryStoreWriteOptions | undefined; readonly shouldDeduplicate: boolean; deduplicated?: MemoryRecord }
+
+/**
+ * `put` for several records in one write: each record takes exactly the steps of one `put` (`preparePuts` before the write,
+ * then `applyPut` inside it, in the given order, so a record finds a duplicate among the ones before it), and the document is
+ * merged, sealed and written once instead of once per record. Every record is screened before anything is written, so a record
+ * that is refused, or a write that fails, leaves the file as it was. Resolves to what `put` returns for each record, in order.
+ */
+async function putFileMemoryRecords(store: FileMemoryStore, given: readonly Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">[], opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord[]> {
+  if (given.length === 0) return [];
+  const prepared = await store["preparePuts"](given, opts);
+  await store["flush"](() => { for (const put of prepared) store["applyPut"](put); }, prepared[0]!.opts);
+  boundedIndexByStore.delete(store);
+  return prepared.map((put) => put.deduplicated ?? put.saved);
+}
+
+// Only the store's own `put` has the batch (memory-put-many.ts). Not on a store with an automatic-record limit: a write removes
+// the oldest automatic records past it around the one automatic record that write holds (automatic-records.ts), so such a store
+// keeps writing one record at a time. A document's chunks are never automatic records: their metadata holds the ingest fields.
+registerMemoryPutMany(FileMemoryStore.prototype.put, (store) => (store as FileMemoryStore)["automaticRecordLimit"] !== undefined ? undefined
+  : (records) => putFileMemoryRecords(store as FileMemoryStore, records));

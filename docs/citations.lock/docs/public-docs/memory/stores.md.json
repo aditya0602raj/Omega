@@ -65,7 +65,7 @@
       "packages/memory/src/stores/memory.ts:2996-3001": [{ "text": "readonly blockId?: string;", "sha": "7981d9b5e0d8" }],
       "packages/memory/src/stores/memory.ts:3169-3203": [{ "text": "constructor(private readonly filePath: string, private readonly options: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options); filePath = pinStoreFilePath(filePath); Object.defineProperty(this, \"filePath\", { value: filePath, writable: true, enumerable: true, configurable: true }); // the operator-configured root (it may be a symlink) is resolved once, here; every write below is named from this path and checked to lie in it", "sha": "9ef181fa1398" }],
       "packages/memory/src/stores/memory.ts:318-341": [{ "text": "* The four operations every memory store implements. Stores with blocks, links and an operation log", "sha": "bd1e47cf9df4" }],
-      "packages/memory/src/stores/memory.ts:3200-3220": [{ "text": "if (cache !== undefined) this.selectionCacheHandle = cache;", "sha": "f9bd372d6cb0" }],
+      "packages/memory/src/stores/memory.ts:3210-3249": [{ "text": "async put(", "sha": "7346dc6176b5" }],
       "packages/memory/src/stores/memory.ts:3550-3567": [{ "text": "async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {", "sha": "44b15ca62632" }],
       "packages/memory/src/stores/memory.ts:3569-3603": [{ "text": "* loss it produced the worst possible pairing, measured:", "sha": "2de2e1d916d8" }],
       "packages/memory/src/stores/memory.ts:3579-3596": [{ "text": "async isDurable(id: string): Promise<boolean> {", "sha": "121db1fbf87b" }],
