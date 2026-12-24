@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { StudioInfo } from "@omega/studio-protocol/client";
 import { ConnectionProvider } from "./ConnectionProvider.js";
 import { StudioConnection } from "./connection.js";
+import { loadKeyFacts } from "./key-facts-load.js";
 import { ReconnectView } from "./ReconnectView.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,6 +23,11 @@ const OK_INFO: StudioInfo = {
   limits: { maxBodyBytes: 1024 },
   caller: null,
 } as unknown as StudioInfo;
+
+// The gate loads these words on demand. Loaded before the first test, no test waits for them.
+beforeAll(async () => {
+  await loadKeyFacts();
+});
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
