@@ -190,7 +190,7 @@ run or its historical measurements.
 ```
 caller
   → put(record)                                  ``packages/memory/src/stores/memory.ts:2359-2374`` (in-memory) / packages/memory/src/stores/memory.ts:3056-3072 (file)
-  → createMemoryRecord                           ````````````packages/memory/src/stores/memory.ts:10194````````````      id + createdAt + updatedAt
+  → createMemoryRecord                           ````````````packages/memory/src/stores/memory.ts:10197````````````      id + createdAt + updatedAt
   → assertPersistableMemoryRecord                ```````````packages/memory/src/stores/memory.ts:10235```````````      the write/read symmetry gate
 ```
 
