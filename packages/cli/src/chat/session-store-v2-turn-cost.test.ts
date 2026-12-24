@@ -246,8 +246,7 @@ describe("masking an opened chat before its first save", () => {
     await persistTranscriptToRecord(open(), id, messages);
     return { id, messages };
   }
-  const withoutTime = (text: string) =>
-    text.replace(/"(?:updatedAt|chatSavedAt)": "[^"]*"/g, "");
+  const withoutTime = (text: string) => text.replace(/"(?:updatedAt|chatSavedAt)": "[^"]*"/g, "");
 
   it("leaves only the new strings to the first save, which writes the same bytes", async () => {
     const { id, messages } = await savedChat();

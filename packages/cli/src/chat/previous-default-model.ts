@@ -133,7 +133,8 @@ export function wrapEachDefault(
 ): ModelProvider {
   const found = pairs.get(provider);
   // The wrapper sends the same credential, so a chat that goes on with either model stops as well when it is removed.
-  const carried = (each: ModelProvider) => withProviderCredential(wrap(each), providerCredential(each));
+  const carried = (each: ModelProvider) =>
+    withProviderCredential(wrap(each), providerCredential(each));
   return found === undefined
     ? carried(provider)
     : pairDefaults(carried(found.primary), wrapEachDefault(found.previous, wrap), found.pair);
