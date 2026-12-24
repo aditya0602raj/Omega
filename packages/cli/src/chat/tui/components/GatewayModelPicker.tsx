@@ -32,10 +32,6 @@ function fmtPricing(pricing: GatewayCatalogModel["pricing"]): string {
   return `$${pricing.inputPerM.toFixed(2)}/$${pricing.outputPerM.toFixed(2)}/M`;
 }
 
-/**
- * Live searchable Gateway `/model` picker backed by `GET /v1/models` with provider badges,
- * context windows, and verified per-1M pricing tags.
- */
 function filterGatewayModels(models: readonly GatewayCatalogModel[], query: string): readonly GatewayCatalogModel[] {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return models;
@@ -49,6 +45,10 @@ function clampIndex(index: number, length: number): number {
   return length === 0 ? 0 : Math.min(index, length - 1);
 }
 
+/**
+ * Live searchable Gateway `/model` picker backed by `GET /v1/models` with provider badges,
+ * context windows, and verified per-1M pricing tags.
+ */
 export function GatewayModelPicker({
   theme,
   models,
