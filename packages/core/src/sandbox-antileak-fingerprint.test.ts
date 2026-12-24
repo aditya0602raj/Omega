@@ -228,7 +228,10 @@ const inGit = (body: string, ...args: string[]) => ({
 const enoent = (target: string) =>
   Object.assign(new Error(`ENOENT: no such file or directory, '${target}'`), { code: "ENOENT" });
 
-describe("the fingerprint of a protected .git", () => {
+// Links, `true`, `sh` and POSIX modes throughout; the Windows job runs its own list of files.
+const POSIX = process.platform !== "win32";
+
+describe.runIf(POSIX)("the fingerprint of a protected .git", () => {
   it("is the digest the serial walk made, with every file body hashed, links followed and exempt names left out", async () => {
     const root = await repository();
     const outside = await temporary("omega-antileak-outside-");
@@ -348,7 +351,7 @@ describe("the fingerprint of a protected .git", () => {
     try {
       resetCounts();
       io.hook = (call, target) => {
-        if (call === "readFile" && target.endsWith(`${path.sep}f399`)) throw denied;
+        if (call === "readFile" && target.endsWith(`${path.sep}f005`)) throw denied;
       };
       const error = await fingerprintOf(chatLike(root)).catch((caught: unknown) => caught);
       expect(error).toBe(denied);
@@ -365,11 +368,11 @@ describe("the fingerprint of a protected .git", () => {
 
   it("holds file bodies in flight to 16 MiB and reads a larger one alone, still hashing all of it", async () => {
     const root = await repository();
+    // One folder, so its files are read together and only the budget holds them back.
     for (let index = 0; index < 5; index += 1) {
-      const target = await put(root, `.git/lfs/objects/${index}/blob`, "");
-      await truncate(target, 4 * 1024 * 1024);
+      await truncate(await put(root, `.git/lfs/objects/ab/blob${index}`, ""), 4 * 1024 * 1024);
     }
-    await truncate(await put(root, ".git/modules/sub/objects/pack/big.pack", ""), 17 * 1024 * 1024);
+    await truncate(await put(root, ".git/lfs/objects/ab/big", ""), 17 * 1024 * 1024);
     resetCounts();
     io.counting = true;
     const concurrent = await fingerprintOf(chatLike(root));
@@ -379,24 +382,46 @@ describe("the fingerprint of a protected .git", () => {
     expect(concurrent).toBe(await serialGitFingerprint(root));
   });
 
-  it("fails on a folder with two links back to itself after a bounded number of calls, as the serial walk did", async () => {
-    const root = await repository();
-    await mkdir(path.join(root, ".git", "loop"));
-    await symlink(".", path.join(root, ".git", "loop", "a"));
-    await symlink(".", path.join(root, ".git", "loop", "b"));
-    const serial = await serialGitFingerprint(root).catch((caught: unknown) => caught);
-    resetCounts();
-    io.counting = true;
-    const concurrent = await fingerprintOf(chatLike(root)).catch((caught: unknown) => caught);
-    expect(["ELOOP", "ENAMETOOLONG"]).toContain((serial as NodeJS.ErrnoException).code);
-    expect((concurrent as NodeJS.ErrnoException).code).toBe((serial as NodeJS.ErrnoException).code);
-    // Two links per level double the folders each level; breadth first would need about 2^40 calls.
-    expect(io.started).toBeLessThan(20_000);
-    expect(io.active).toBe(0);
-  });
+  it.each([2, 200])(
+    "fails on a folder with %i links back to itself at the serial walk's ELOOP, after the same calls",
+    async (links) => {
+      const root = await repository();
+      const loop = path.join(root, ".git", "loop");
+      await mkdir(loop);
+      for (let index = 0; index < links; index += 1)
+        await symlink(".", path.join(loop, `l${String(index).padStart(3, "0")}`));
+      // Past the cap a regression fails at once, instead of opening a folder per link at every level.
+      const capped = Object.assign(new Error("too many calls"), { code: "ECAP" });
+      const walked = async (fingerprint: () => Promise<string>) => {
+        let calls = 0;
+        resetCounts();
+        io.hook = (_call, target) => {
+          if (io.started > 20_000) throw capped;
+          if (target.startsWith(loop)) calls += 1;
+        };
+        try {
+          return {
+            error: await fingerprint().then(
+              () => undefined,
+              (caught: unknown) => caught,
+            ),
+            calls,
+          };
+        } finally {
+          io.hook = undefined;
+        }
+      };
+      const serial = await walked(() => serialGitFingerprint(root));
+      const concurrent = await walked(() => fingerprintOf(chatLike(root)));
+      expect((serial.error as NodeJS.ErrnoException).code).toBe("ELOOP");
+      expect((concurrent.error as Error).message).toBe((serial.error as Error).message);
+      expect(concurrent.calls).toBe(serial.calls);
+      expect(io.active).toBe(0);
+    },
+  );
 });
 
-describe("a command under chat's protection of .git", () => {
+describe.runIf(POSIX)("a command under chat's protection of .git", () => {
   it("runs when it changes nothing", async () => {
     const root = await repository();
     const sandbox = chatLike(root);
@@ -453,7 +478,7 @@ describe("a command under chat's protection of .git", () => {
   });
 });
 
-describe("the callers outside chat", () => {
+describe.runIf(POSIX)("the callers outside chat", () => {
   it("puts back a plain SDK readOnlyPaths folder after a same-size change deep in it, and reports a forbidden one", async () => {
     const root = await temporary("omega-antileak-sdk-");
     const target = await put(root, "validator/checks/deep/run.sh", "exit 1\n");

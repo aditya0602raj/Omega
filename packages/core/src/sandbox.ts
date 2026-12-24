@@ -7523,9 +7523,9 @@ async function fingerprintAntiLeakProtectedPath(
       const entries = (await walk.run(0, () => readdir(resolved, { withFileTypes: true }))).sort((left, right) =>
         left.name.localeCompare(right.name)
       ).filter((entry) => !isAntiLeakPathExempt(path.join(resolved, entry.name), exemptPaths));
-      const children = await walk.all(entries.map((entry) =>
+      const children = await walk.each(entries, (entry) =>
         fingerprintAntiLeakProtectedPath(path.join(resolved, entry.name), metadataOnlyPaths, exemptPaths, walk)
-      ));
+      );
       for (const [index, entry] of entries.entries()) {
         hash.update(entry.name);
         hash.update(":");
@@ -8632,6 +8632,12 @@ function valueOfEnvFile({ matched, inWord }: { readonly matched: string; readonl
 /** File-system calls one content fingerprint keeps in flight, the bound of the metadata walk. */
 const ANTI_LEAK_CONTENT_FINGERPRINT_CONCURRENCY = 64;
 /**
+ * Entries of one directory, other than folders and links, fingerprinted at once. Folders and links go one at a time
+ * and in order, as in the serial walk: walked together, a folder with hundreds of links back to itself opened a
+ * folder per link at every level and ran out of memory before ELOOP.
+ */
+const ANTI_LEAK_CONTENT_FINGERPRINT_CHILDREN = 16;
+/**
  * File bodies, counted by their size when stat saw them, read and held at once. A larger file is read only when no
  * other body is in flight, so the bodies held at once never pass this or the largest file, whichever is more (the
  * walk that read one file at a time held the largest file).
@@ -8648,15 +8654,14 @@ interface AntiLeakContentWalkCall {
  * The file-system calls of one {@link fingerprintAntiLeakProtectedPath}. A protected `.git` is fingerprinted from
  * every file body outside `.git/objects`, before and after each command; awaited one at a time, the stat, readdir
  * and readFile round trips of a clone with many refs, logs and worktrees took most of a command's time. Here the
- * children of a directory start together and the calls run up to {@link ANTI_LEAK_CONTENT_FINGERPRINT_CONCURRENCY}
- * at once; the caller still folds every child in its sorted place, so the digest is byte for byte the serial walk's.
+ * files of each directory are fingerprinted up to {@link ANTI_LEAK_CONTENT_FINGERPRINT_CHILDREN} at a time, beside
+ * its folders and links, which are walked one at a time and in order as before. The calls run up to
+ * {@link ANTI_LEAK_CONTENT_FINGERPRINT_CONCURRENCY} at once, the newest first, so the folder walked deepest goes
+ * first. The caller still folds every child in its sorted place, so the digest is byte for byte the serial walk's, and
+ * a folder with links back to itself fails at the ELOOP the serial walk met, after the same calls.
  *
- * The newest call starts first. A directory's children then run before older work, so the walk goes deep first and a
- * directory with links back to itself fails at the first ELOOP after a bounded number of calls, as the serial walk
- * did; oldest-first would visit every level in full, a count that doubles per level with two such links.
- *
- * After the first error nothing new starts and waiting calls are stopped with it; {@link all} waits for every child,
- * so the walk rejects once, with that error, when nothing of it is running.
+ * After the first error nothing new starts and waiting calls are stopped with it; {@link each} waits for every child
+ * it started, so the walk rejects once, with that error, when nothing of it is running.
  */
 class AntiLeakContentWalk {
   private failure: { readonly error: unknown } | undefined;
@@ -8697,14 +8702,37 @@ class AntiLeakContentWalk {
     });
   }
 
-  /** Waits for every child, then throws the walk's first error or returns their fingerprints in order. */
-  async all(children: readonly Promise<string>[]): Promise<string[]> {
-    const settled = await Promise.allSettled(children);
+  /**
+   * Fingerprints a directory's entries and returns their fingerprints in entry order: folders and links one at a time
+   * and in order, the other entries up to {@link ANTI_LEAK_CONTENT_FINGERPRINT_CHILDREN} at a time beside them. No
+   * entry starts after the first error, and every started one has settled when this returns or throws that error.
+   */
+  async each<E extends { isDirectory(): boolean; isSymbolicLink(): boolean }>(
+    entries: readonly E[],
+    fingerprint: (entry: E) => Promise<string>
+  ): Promise<string[]> {
+    const fingerprints = new Array<string>(entries.length);
+    const folders = { indexes: [] as number[], next: 0 };
+    const others = { indexes: [] as number[], next: 0 };
+    for (const [index, entry] of entries.entries()) {
+      (entry.isDirectory() || entry.isSymbolicLink() ? folders : others).indexes.push(index);
+    }
+    const lane = async (queue: { readonly indexes: readonly number[]; next: number }): Promise<void> => {
+      while (queue.next < queue.indexes.length && this.failure === undefined) {
+        const index = queue.indexes[queue.next]!;
+        queue.next += 1;
+        try {
+          fingerprints[index] = await fingerprint(entries[index]!);
+        } catch (error) {
+          this.abort(error);
+        }
+      }
+    };
+    // Folders and links one at a time and in order, as the serial walk went; the other entries several at once beside them.
+    const width = Math.min(ANTI_LEAK_CONTENT_FINGERPRINT_CHILDREN, others.indexes.length);
+    await Promise.all([lane(folders), ...Array.from({ length: width }, () => lane(others))]);
     if (this.failure !== undefined) throw this.failure.error;
-    return settled.map((child) => {
-      if (child.status === "rejected") throw child.reason;
-      return child.value;
-    });
+    return fingerprints;
   }
 
   /** Records the first error and stops every waiting call with it; returns that first error, for the caller to throw. */
