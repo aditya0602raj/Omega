@@ -45,6 +45,39 @@ const RISKS: ReadonlyArray<readonly [string, "moderate" | "high" | "critical", s
   ["PowerShell.EXE -EncodedCommand AAAA", "high", "opaque_or_egress_shape"],
   ["powershell -Command 'Format-Volume -DriveLetter D'", "critical", "format_filesystem"],
   ["echo ok && del a.txt", "high", "file_delete"],
+  ["powershell Get-Date", "moderate", "opaque_or_egress_shape"],
+  ["powershell -Command .\\build.ps1", "moderate", "opaque_or_egress_shape"],
+  ['powershell "build.ps1; Get-Date"', "moderate", "opaque_or_egress_shape"],
+  ["powershell build.ps1 '>x;Get-Date'", "moderate", "opaque_or_egress_shape"],
+  ["powershell > out.txt Get-Date", "moderate", "opaque_or_egress_shape"],
+  ["powershell -enc AAAA -File build.ps1", "high", "opaque_or_egress_shape"],
+  ["powershell -File build.ps1 & powershell -enc AAAA", "high", "opaque_or_egress_shape"],
+  ["powershell -File build.ps1; del a.txt", "high", "file_delete"],
+  ["powershell -File -", "moderate", "opaque_or_egress_shape"],
+  ["pwsh < hello.txt", "moderate", "opaque_or_egress_shape"],
+  ["pwsh -Version | cat", "moderate", "opaque_or_egress_shape"],
+  ["cmd /c powershell -File build.ps1", "moderate", "opaque_or_egress_shape"],
+];
+
+// PowerShell gets no line of its own here: a script file with its arguments, its version, its help, or a bare start.
+const NO_LINE_FOR_POWERSHELL = [
+  "powershell -File build.ps1",
+  "pwsh -NoProfile -ExecutionPolicy Bypass -File build.ps1",
+  "powershell build.ps1",
+  "powershell .\\tools\\build.ps1 -Config Release",
+  "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe build.ps1",
+  '"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -File build.ps1',
+  'powershell -File "C:\\my tools\\build.ps1"',
+  "powershell -File rm.ps1",
+  "powershell -File deploy.ps1 -e prod",
+  "powershell build.ps1 > out.txt 2>&1",
+  "powershell -File build.ps1 | cat",
+  "npm test && powershell -File build.ps1",
+  'start "my t" powershell build.ps1',
+  "pwsh -Version",
+  "pwsh -Version 2>&1",
+  "powershell -Help",
+  "powershell",
 ];
 
 const NAMED_WITH_AN_ENDING: ReadonlyArray<readonly [string, string]> = [
@@ -101,6 +134,15 @@ describe("the risk of Windows commands", () => {
     expect(classifyHardenedCommandRisk({ command })).toEqual({ level: "low", factors: [] });
   });
 
+  it.each(NO_LINE_FOR_POWERSHELL)("%s is rated as any program on Windows", (command) => {
+    on("win32");
+    for (const risk of [
+      classifyOmegaCommandRisk(command),
+      classifyHardenedCommandRisk({ command }),
+    ])
+      expect(risk).toEqual({ level: "low", factors: [] });
+  });
+
   it("reads none of these names on Linux and macOS, where they are not programs", () => {
     for (const platform of ["linux", "darwin"] as const) {
       on(platform);
@@ -127,6 +169,9 @@ describe("the risk of Windows commands", () => {
     for (const word of [
       "cmd /c rd ",
       "powershell ",
+      "powershell -File a.ps1 ; ",
+      "powershell ; ",
+      "powershell a.ps1 > b ",
       "format /a ",
       "cmd rd ",
       'start "start" ',
