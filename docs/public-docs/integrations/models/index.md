@@ -609,7 +609,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6956-6966`, `packages/core/src/models.ts:7185-7223`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1086-1088`. What each provider accepts: `packages/core/src/models.ts:1140-1141`, `packages/core/src/models.ts:1179`, `packages/core/src/models.ts:2390`, `packages/core/src/models.ts:4414`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5264-5273`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10664-10687`, `packages/core/src/prompt-cache.ts:107-110`.
+The routes: `packages/core/src/models.ts:6956-6966`, `packages/core/src/models.ts:7185-7223`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1086-1088`. What each provider accepts: `packages/core/src/models.ts:1140-1141`, `packages/core/src/models.ts:1179`, `packages/core/src/models.ts:2390`, `packages/core/src/models.ts:4414`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5264-5273`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10665-10688`, `packages/core/src/prompt-cache.ts:107-110`.
 
 </details>
 

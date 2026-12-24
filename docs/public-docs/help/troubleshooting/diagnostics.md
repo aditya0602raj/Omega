@@ -188,7 +188,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/startup-fast-path.ts:570-620`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1065-1101`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7225-7226`).
+The listing is `packages/cli/src/startup-fast-path.ts:570-620`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1067-1103`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7225-7226`).
 
 </details>
 
@@ -210,7 +210,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:634-725`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:570-579`.
+`packages/cli/src/providers/providers-command.ts:634-725`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:586-595`.
 
 </details>
 
@@ -235,7 +235,7 @@ Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--jso
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1040-1057`, `packages/cli/src/connect/models-dev.ts:177`.
+`packages/cli/src/cli-main.ts:1054-1071`, `packages/cli/src/connect/models-dev.ts:177`.
 
 </details>
 
@@ -340,7 +340,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1570-1573`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2382-2384`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1589-1592`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2382-2384`).
 
 </details>
 

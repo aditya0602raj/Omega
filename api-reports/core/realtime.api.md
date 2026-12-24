@@ -3804,7 +3804,8 @@ interface OmegaRuntimeRunOptions {
         readonly workspaceRoot?: string;
         readonly graderPaths?: readonly string[];
         readonly allowShellProbes?: boolean;
-        readonly maxRepairCycles?: number;
+        readonly maxRepairCycles?: number; /** Check the last repair too, when it called tools. It is never sent back again. @default true */
+        readonly checkLastRepair?: boolean;
         readonly maxTurns?: number;
         readonly maxOutputTokens?: number;
         readonly timeoutMs?: number;
@@ -3903,6 +3904,11 @@ interface OmegaRuntimeRunOptions {
 // @public
 interface OmegaRuntimeRunOptions {
     readonly rawStringToolResults?: boolean;
+}
+
+// @public (undocumented)
+interface OmegaRuntimeRunOptions {
+    readonly turnContext?: string;
 }
 
 // @public

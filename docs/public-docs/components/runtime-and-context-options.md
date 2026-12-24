@@ -2619,6 +2619,7 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 | `inputAuthoredByOwner` | `boolean` | No | `false` | Marks this run's input as text the run owner typed. |
 | `beforeFirstModelDispatch` | `() => void` | No | — | Called synchronously right before the run's first model request goes to the provider: after middleware, trace sinks and stream callbacks for that request have settled, with no await between this call and the provider call. After it returns normally, later requests of the same `run` call skip it. A throw refuses that request: no provider call is made, `onModelFailure` is not called, and the run rejects with the thrown error; a repeated send of that request (a `wrapModelCall` repeat or a context refit) calls it again. A returned promise is refused with a `TypeError`. On a refused request sent with `generate()`, `onModelStreamEvent` sees the synthetic `model.stream.started` and then a synthetic `model.stream.failed`; on a refused streamed request it sees `model.stream.started` and no later event. Unset by default. |
 | `rawStringToolResults` | `boolean` | No | — | When `true`, a successful unedited tool result whose model-bound payload is already a `string` (after secret masking and untrusted-content screening) is placed verbatim in the tool message's `content` instead of passing through `JSON.stringify` (matching `omega_expand`). Off by default. |
+| `turnContext` | `string` | No | — | Text the model reads for this run only, such as a setting that changed since the last run. On a route that keeps turn hints with prompt caching on (`ModelProvider.keepsTurnHints`) it is shown behind the run's input and kept in the run's transcript, so the system prompt, and the vendor's cache of it, stay the same from run to run. On any other route it ends the system prompt. |
 
 <!-- /fields -->
 
@@ -2975,7 +2976,7 @@ The test asserts both tool choices, both tool lists and the `reasoning` field of
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime.ts:1459-1476`).
+The options (`packages/core/src/runtime.ts:1443-1489`).
 
 </details>
 

@@ -78,7 +78,7 @@
       "packages/core/src/runtime.ts:3214": [{ "text": "const runContextFields = runContextField(readRunContext(options)); const middlewareContext = (turn: number): RuntimeMiddlewareContext => ({ ...context, ...runContextFields, turn, state: middlewareState });", "sha": "a09e475f2a14" }],
       "packages/core/src/runtime.ts:5473": [{ "text": "...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),", "sha": "34e781be37b9" }],
       "packages/core/src/runtime.ts:5688-5693": [{ "text": "? pendingConfirmedActions(messages, auditIsMutating) : [];", "sha": "16e1a8f7aa7e" }],
-      "packages/core/src/runtime.ts:5728-5734": [{ "text": "(this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls);", "sha": "728f5cffded2" }],
+      "packages/core/src/runtime.ts:5728-5734": [{ "text": "(this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls); const contractVerifyMaySendBack = contractVerifyMayRun && contractRepairLeft;", "sha": "b3eeb576c7a3" }],
       "packages/core/src/runtime.ts:6013-6014": [{ "text": "// A repeat or replacement is refused, with nothing admitted, recorded or sent, while an earlier send of", "sha": "1d75df072703" }],
       "packages/core/src/runtime.ts:6140-6142": [{ "text": "const refitWire = await prepareRefitCall(retryMessages, refit?.trim !== undefined ? \"context_overflow\" : \"tool_result_media\");", "sha": "4a61b0644a2e" }],
       "packages/core/src/runtime.ts:7618-7633": [{ "text": "// reading a schema error about fields it did send.", "sha": "a441febd8e17" }],
@@ -93,7 +93,7 @@
       "packages/core/src/tools.ts:673-691": [{ "text": "*/", "sha": "653ee348ba81" }],
       "packages/core/src/tools.ts:837-866": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
       "packages/core/src/types.ts:1504-1511": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
-      "packages/memory/src/stores/memory.ts:12251-12266": [{ "text": "switch (record.scope) {", "sha": "0f8fbd89114e" }]
+      "packages/memory/src/stores/memory.ts:12254-12269": [{ "text": "switch (record.scope) {", "sha": "0f8fbd89114e" }]
     }
   }
 }
