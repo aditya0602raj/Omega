@@ -154,16 +154,17 @@ export interface TestInvocation {
   readonly namedPaths: readonly string[];
 }
 
+/** `(?<!\s)\s+` reads a run of blanks once; a bare `\s+` would start again at each blank of a long run. */
 function normalizeTestSegment(segment: string): string {
   return segment
-    .replace(/\s+\d*>&\d+/gu, "")
-    .replace(/\s+(?:\d*>>?|&>)\s*\/dev\/null\b/gu, "")
+    .replace(/(?<!\s)\s+\d*>&\d+/gu, "")
+    .replace(/(?<!\s)\s+(?:\d*>>?|&>)\s*\/dev\/null\b/gu, "")
     .replace(/^(?:npx|bunx|pnpx)\s+/u, "")
     .replace(/^(?:pnpm|yarn)\s+(?:exec\s+|dlx\s+)?(?=(?:vitest|jest|mocha|pytest|playwright)(?:\s|$))/u, "")
     .replace(/^(npm|pnpm|yarn|bun)\s+run\s+test(?=\s|$)/u, "$1 test")
     .replace(/^python\d*(?:\.\d+)?\s+-m\s+pytest(?=\s|$)/u, "pytest")
     .replace(/^python\d*(?:\.\d+)?(?=\s)/u, "python")
-    .replace(/\s+--\s*$/u, "")
+    .replace(/(?<!\s)\s+--\s*$/u, "")
     .replace(/\s+/gu, " ")
     .trim();
 }
@@ -219,7 +220,7 @@ function parseTestSegment(text: string, context: string, env: readonly string[])
  */
 export function isTestCommandPiece(raw: string): boolean {
   const { rest } = splitEnvPrefix(raw);
-  return parseTestSegment(normalizeTestSegment(rest.replace(/\s+\d*>>?\s*\S+/gu, "")), "", []) !== undefined;
+  return parseTestSegment(normalizeTestSegment(rest.replace(/(?<!\s)\s+\d*>>?\s*\S+/gu, "")), "", []) !== undefined;
 }
 
 function segmentNamedPaths(segment: TestSegment, workspaceRoot?: string): string[] {

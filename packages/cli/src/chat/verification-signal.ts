@@ -70,12 +70,24 @@ const CHECK_COMMAND = new RegExp(
 /** The last word of a {@link CHECK_COMMAND} match that runs tests, not a lint, type check or build. */
 const TEST_WORD =
   /^(?!(?:lint|check|type-?check|build)\b)(?:\S*(?:test|jest|mocha|rspec|phpunit)\S*|t|tox|nox)$/iu;
-/** `tox -e lint`, `nox -s mypy`: the environment is not a test run. */
-const LINT_ENVIRONMENT =
-  /(?:^|[\s/])(?:tox|nox)\s.*\b(?:lint|types?|typing|mypy|ruff|flake8|format|style|docs?)\b/iu;
+/** `tox -e lint`, `nox -s mypy`: the environment is not a test run. Its name is looked for after the first tox of a line. */
+const ENVIRONMENT_RUNNER = /(?:^|[\s/])(?:tox|nox)\s/iu;
+const ENVIRONMENT_RUNNER_ENDS_LINE = /(?:^|[\s/])(?:tox|nox)$/iu;
+const LINT_ENVIRONMENT = /\b(?:lint|types?|typing|mypy|ruff|flake8|format|style|docs?)\b/iu;
 /** A build tool told to print, plan or skip the check instead of running it: `make -n test`, `mvn -DskipTests`. */
-const PLANS_ONLY =
-  /(?:^|[\s/])(?:g?make\s(?:.*\s)?(?:-[a-z]*[nqt][a-z]*|--(?:just-print|recon|question|touch))|gradlew?\s(?:.*\s)?-m|mvnw?\s(?:.*\s)?-D(?:skipTests|maven\.test\.skip)(?:=true)?|tox\s(?:.*\s)?(?:-l|-a|--listenvs(?:-all)?|--notest|--showconfig|list|config|devenv)|nox\s(?:.*\s)?-l)(?=\s|$)/iu;
+const PLANS_ONLY: ReadonlyArray<{ readonly tool: RegExp; readonly option: RegExp }> = [
+  {
+    tool: /(?:^|\/)g?make$/iu,
+    option: /^(?:-[a-moprsu-z]*[nqt][a-z]*|--(?:just-print|recon|question|touch))$/iu,
+  },
+  { tool: /(?:^|\/)gradlew?$/iu, option: /^-m$/iu },
+  { tool: /(?:^|\/)mvnw?$/iu, option: /^-D(?:skipTests|maven\.test\.skip)(?:=true)?$/iu },
+  {
+    tool: /(?:^|\/)tox$/iu,
+    option: /^(?:-l|-a|--listenvs(?:-all)?|--notest|--showconfig|list|config|devenv)$/iu,
+  },
+  { tool: /(?:^|\/)nox$/iu, option: /^-l$/iu },
+];
 /** Commands that read, print, install or move things: a check tool in their arguments is not run by them. */
 const NOT_A_CHECK_HEAD =
   /^(?:cat|less|more|head|tail|wc|ls|tree|echo|printf|grep|egrep|fgrep|rg|ag|ack|find|fd|which|type|command|man|git|gh|cp|mv|rm|mkdir|touch|ln|chmod|sed|awk|cut|sort|uniq|diff|jq|tee|export|cd|pushd|test|\[|curl|wget|apt|apt-get|brew|pip\d*|pipx|python\d*\s+-m\s+pip|(?:npm|pnpm|yarn|bun)(?:\s+-\S+(?:\s+(?!-)\S+)?)*\s+(?:i|ci|install|add|remove|rm|uninstall|update|up|ls|list|view|info|why)|(?:uv|poetry)\s+(?:tool\s+)?(?:add|remove|sync|lock|pip|install))(?=\s|$)/iu;
@@ -87,12 +99,15 @@ const SHELL_WORD =
   /^(?:true|false|:|exit|set|unset|wait|sleep|pwd|date|env|source|\.|if|then|else|elif|fi|for|while|do|done|case|esac|\{|\}|\w+=\S*)(?=\s|$)/u;
 const NESTED_SHELL = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z|da)?sh$/u;
 
-/** A check's summary that counts a failure, whichever runner wrote it. */
+/**
+ * A check's summary that counts a failure, whichever runner wrote it. After a line's start only blanks of that line are
+ * read, not `\s*`: that also takes line breaks, so every empty line would read all the empty lines after it again.
+ */
 const REPORTS_FAILURE =
-  /(?<![\d.])[1-9]\d*\s+(?:failed|failing|failures?|errors?|problems?)\b|^\s*(?:#|\u2139)\s*fail\s+[1-9]|^\s*not ok\s+\d|^\s*(?:FAIL|FAILED)\b|\berror(?:\s+TS\d+|\[E\d+\]):/mu;
+  /(?<![\d.])[1-9]\d*\s+(?:failed|failing|failures?|errors?|problems?)\b|^[^\S\r\n\u2028\u2029]*(?:#|\u2139)\s*fail\s+[1-9]|^[^\S\r\n\u2028\u2029]*not ok\s+\d|^[^\S\r\n\u2028\u2029]*(?:FAIL|FAILED)\b|\berror(?:\s+TS\d+|\[E\d+\]):/mu;
 /** A test run's summary that counts at least one pass. */
 const REPORTS_TEST_PASS =
-  /(?<![\d.])[1-9]\d*\s+(?:passed|passing)\b|^\s*(?:#|\u2139)\s*pass\s+[1-9]|^\s*ok\s+\S|^\s*(?:OK|PASS)\b|^test result: ok\.\s+[1-9]/gmu;
+  /(?<![\d.])[1-9]\d*\s+(?:passed|passing)\b|^[^\S\r\n\u2028\u2029]*(?:#|\u2139)\s*pass\s+[1-9]|^[^\S\r\n\u2028\u2029]*ok\s+\S|^[^\S\r\n\u2028\u2029]*(?:OK|PASS)\b|^test result: ok\.\s+[1-9]/gmu;
 /** A linter's or type checker's clean line. */
 const REPORTS_CLEAN = /\bAll checks passed\b|\bSuccess: no issues found\b/gu;
 /** A test runner's own closing line that counts a failed test, strict enough to doubt an exit code of 0. */
@@ -103,6 +118,45 @@ const SUMMARY_TAIL_LINES = 40;
 const SUMMARY_TAIL_CHARS = 8_000;
 
 const MAX_COMMAND_CHARS = 80;
+
+/**
+ * How much of one simple command is searched for a check: a repeated word is tried against all the words after it. What
+ * says that the check did not run is read from the whole command.
+ */
+const MAX_SEARCHED_CHARS = 2_000;
+
+/** The start of a long command, up to the end of a word. */
+function searchedPart(text: string): string {
+  if (text.length <= MAX_SEARCHED_CHARS) return text;
+  return text.slice(0, Math.max(0, text.lastIndexOf(" ", MAX_SEARCHED_CHARS)));
+}
+
+/** A simple command as the check patterns read it: quoted text emptied, blanks single. */
+const checkText = (rest: string): string => shellSkeleton(rest).replace(/\s+/gu, " ");
+
+function namesCheck(rest: string): string | undefined {
+  return CHECK_COMMAND.exec(searchedPart(checkText(rest)))?.[0];
+}
+
+function plansOnly(rest: string): boolean {
+  const words = checkText(rest).split(" ");
+  return PLANS_ONLY.some(({ tool, option }) => {
+    const start = words.findIndex((word) => tool.test(word));
+    return start !== -1 && words.slice(start + 1).some((word) => option.test(word));
+  });
+}
+
+function runsLintEnvironment(rest: string): boolean {
+  let runnerEndedLine = false;
+  return rest.split(/[\n\r\u2028\u2029]/u).some((line) => {
+    const runner = runnerEndedLine ? "" : ENVIRONMENT_RUNNER.exec(line);
+    runnerEndedLine = ENVIRONMENT_RUNNER_ENDS_LINE.test(line);
+    if (runner === null) return false;
+    return LINT_ENVIRONMENT.test(
+      runner === "" ? line : line.slice(runner.index + runner[0].length),
+    );
+  });
+}
 
 /** The command line a shell tool ran, from its receipt; empty when the result carries none (a declined call). */
 function ranCommand(result: ToolResult): string {
@@ -131,7 +185,7 @@ function flattenPieces(command: string, depth = 0): ShellPiece[] {
 /** Is this one simple command a check that really runs, and is it a test run? */
 function checkPiece(text: string): { readonly isTest: boolean } | undefined {
   const { rest } = splitEnvPrefix(text);
-  if (PLANS_ONLY.test(shellSkeleton(rest).replace(/\s+/gu, " "))) return undefined;
+  if (plansOnly(rest)) return undefined;
   if (isTestCommandPiece(rest)) return { isTest: true };
   if (NOT_A_CHECK_HEAD.test(rest)) return undefined;
   const words = shellWords(rest);
@@ -146,15 +200,15 @@ function checkPiece(text: string): { readonly isTest: boolean } | undefined {
   )
     return undefined;
   if (/(?:^|[\s/])vitest\s+list\b/u.test(rest)) return undefined;
-  if (TEST_FOLDER_SCRIPT.test(rest)) return { isTest: true };
-  const check = CHECK_COMMAND.exec(shellSkeleton(rest))?.[0];
+  if (TEST_FOLDER_SCRIPT.test(searchedPart(rest))) return { isTest: true };
+  const check = namesCheck(rest);
   if (check === undefined) return undefined;
   const word =
     check
       .trim()
       .split(/[\s/]+/u)
       .at(-1) ?? "";
-  return { isTest: TEST_WORD.test(word) && !LINT_ENVIRONMENT.test(rest) };
+  return { isTest: TEST_WORD.test(word) && !runsLintEnvironment(rest) };
 }
 
 /** A command this reading does not know: it may have been a check under another name (`just ci`, `python run_checks.py`). */
@@ -165,7 +219,7 @@ function isUnknownPiece(text: string): boolean {
     checkPiece(rest) === undefined &&
     !NOT_A_CHECK_HEAD.test(rest) &&
     !SHELL_WORD.test(rest) &&
-    !CHECK_COMMAND.test(shellSkeleton(rest))
+    namesCheck(rest) === undefined
   );
 }
 

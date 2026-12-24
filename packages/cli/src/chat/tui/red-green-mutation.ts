@@ -81,8 +81,8 @@ export function shellCommandMutates(command: string): boolean {
   if (SHELL_MUTATION_COMMAND.test(skeleton) || SHELL_MUTATION_FLAG.test(skeleton) || FORMATTER_WRITE.test(skeleton)) return true;
   if (PACKAGE_MANAGER_WRITES.some(({ command: writer }) => writer.test(skeleton)) || shellCommandRewritesTests(command)) return true;
   const withoutSafeRedirects = skeleton
-    .replace(/\d*>&\d+|&>\s*\/dev\/null/gu, "")
-    .replace(/\d*>>?\s*\/dev\/(?:null|stdout|stderr)\b/gu, "");
+    .replace(/(?:(?<!\d)\d+)?>&\d+|&>\s*\/dev\/null/gu, "")
+    .replace(/(?:(?<!\d)\d+)?>>?\s*\/dev\/(?:null|stdout|stderr)\b/gu, "");
   return /(?<![<>=-])>{1,2}(?!=)/u.test(withoutSafeRedirects);
 }
 

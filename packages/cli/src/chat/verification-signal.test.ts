@@ -445,3 +445,86 @@ describe("which warnings everyone sees", () => {
     expect(receipt.findings.map((finding) => finding.notice)).toEqual([undefined, undefined]);
   });
 });
+
+describe("long texts are read in a moment", () => {
+  const LONG = 72_000;
+
+  /** The verdict and whether it came within a second; reading the text again for each of its characters takes far longer. */
+  async function timedVerdict(result: ToolResult): Promise<[string, boolean]> {
+    const started = performance.now();
+    const verdict = await verdictAfterEdit(result);
+    return [verdict, performance.now() - started < 1_000];
+  }
+
+  it.each([
+    ["line breaks", "\n"],
+    ["Windows line breaks", "\r\n"],
+    ["blanks", " "],
+  ])("counts passes in an output full of %s", async (_name, blank) => {
+    const gap = blank.repeat(LONG / blank.length);
+    expect(await timedVerdict(shell("npm test || true", 0, `start${gap}\nok 1 - adds up`))).toEqual(
+      ["pass", true],
+    );
+    expect(await timedVerdict(shell("npm test || true", 0, `start${gap}no summary`))).toEqual([
+      WARN,
+      true,
+    ]);
+  });
+
+  it("finds a failure after many line breaks", async () => {
+    const gap = "\n".repeat(LONG);
+    expect(
+      await timedVerdict(shell("npm test || true", 0, `start${gap}  not ok 1 - adds up`)),
+    ).toEqual([FAIL, true]);
+  });
+
+  it.each([
+    ["blanks", " "],
+    ["digits", "1"],
+    ["the same word", "tox "],
+    ["the same folder", "test/"],
+  ])("reads a command with a long run of %s", async (_name, part) => {
+    const command = `npm test -- ${part.repeat(LONG / part.length)}x`;
+    expect(await timedVerdict(shell(command))).toEqual(["pass", true]);
+    const alone = `${part.repeat(LONG / part.length)}x`;
+    expect(await timedVerdict(shell(`echo ${alone}`))).toEqual([WARN, true]);
+    expect((await timedVerdict(shell(alone)))[1]).toBe(true);
+  });
+
+  it("reads a here-document with many empty lines", async () => {
+    const command = `cat > notes.md <<EOF\n${"\n".repeat(LONG)}x\nEOF\nnpm test`;
+    expect(await timedVerdict(shell(command))).toEqual(["pass", true]);
+  });
+
+  it("sees at the end of a long command that no test ran", async () => {
+    const many = "src/cart.test.ts ".repeat(300);
+    for (const command of [
+      `pytest ${many} --collect-only`,
+      `make test ${many} -n`,
+      `mvn test ${many} -DskipTests`,
+      `tox ${many} --notest`,
+    ])
+      expect(await verdictAfterEdit(shell(command))).toBe(WARN);
+    const failed = shell("npm test", 1);
+    expect(await verdictAfterEdit(failed, shell(`tox ${many} -e lint`))).toBe(FAIL);
+  });
+
+  it("finds a check at the start and after the end of a long command", async () => {
+    const files = "src/cart.test.ts ".repeat(LONG / 17);
+    expect(await verdictAfterEdit(shell(`npx eslint ${files}`))).toBe("pass");
+    expect(await verdictAfterEdit(shell(`git add ${files} && npm run lint`))).toBe("pass");
+  });
+});
+
+describe("a summary on its own line", () => {
+  it.each(["\n", "\r\n", "\r", "\u2028", "\n\n\n", "\n \t\u00a0"])(
+    "counts each test once after %j",
+    async (lineEnd) => {
+      const output = ["start", "ok 1 - a", "ok 2 - b", "end"].join(lineEnd);
+      // Two checks need two passes.
+      const both = "node --test a.test.js || true; node --test b.test.js || true";
+      expect(await verdictAfterEdit(shell(both, 0, output))).toBe("pass");
+      expect(await verdictAfterEdit(shell(both, 0, output.replace("ok 2 - b", "")))).toBe(WARN);
+    },
+  );
+});

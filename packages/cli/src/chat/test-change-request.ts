@@ -339,7 +339,8 @@ function sentenceClauses(parts: readonly (readonly string[])[]): readonly (reado
 const toWords = (text: string): string[] =>
   text
     .split(/\s+/u)
-    .map((word) => word.replace(/^["'`@*[{<]+|["'`*\]}>]+$/gu, ""))
+    // The look-behind lets a long run of marks inside a word be read once, not again from each of its marks.
+    .map((word) => word.replace(/^["'`@*[{<]+/u, "").replace(/(?<!["'`*\]}>])["'`*\]}>]+$/u, ""))
     .filter((word) => word.length > 0)
     .map((word) => (isTestPath(word) ? word : word.toLowerCase()));
 

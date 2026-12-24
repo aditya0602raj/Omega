@@ -170,3 +170,23 @@ describe("what the request says about changing tests", () => {
     ]);
   });
 });
+
+describe("quotes and marks around a word", () => {
+  it("does not count them as part of the word", () => {
+    expectAll("forbidden", [
+      'do not edit the "tests"',
+      "do not edit the **tests**",
+      "do not edit the [`tests`]",
+      "do not `edit` the '*tests*\"",
+    ]);
+  });
+
+  it("reads a long run of them in a moment", () => {
+    const started = performance.now();
+    for (const mark of ["`", "*", '"', ">"])
+      expect(readTestChangeRequest(`do not edit the tests, x${mark.repeat(72_000)}y`)).toBe(
+        "forbidden",
+      );
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});
