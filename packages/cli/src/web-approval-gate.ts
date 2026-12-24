@@ -192,7 +192,7 @@ export function createWebApprovalHandler(
     if (unresolved !== undefined) {
       return {
         approved: false,
-        reason: `Denied: part of this command line can only be checked when the shell runs it (${unresolved.factor}); web is non-interactive, so it cannot ask.`
+        reason: `Denied: part of this command line can only be checked when the shell runs it (${unresolved.factor}); web is non-interactive, so it cannot ask. Run it in \`omega chat\`, which asks first.`
       };
     }
     // match chat's round-1 hardening — combine core + hardened classifiers,

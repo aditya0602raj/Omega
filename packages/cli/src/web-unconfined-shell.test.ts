@@ -249,6 +249,13 @@ describe("omega web where the shell has no mount namespace", () => {
     60_000,
   );
 
+  it("names the way out for a line that can only be checked when the shell runs it", async () => {
+    const result = await turn(ISOLATED, { line: '"$TOOL" a.txt' });
+    expect(result.ran).toBe(false);
+    expect(result.told).toContain("can only be checked when the shell runs it");
+    expect(result.told).toContain("Run it in `omega chat`, which asks first.");
+  }, 60_000);
+
   it.each(Object.entries(HOSTS_CHAT_DOES_NOT_ASK_ON))(
     "runs exactly what omega chat runs without a question: %s",
     async (_name, shell) => {
