@@ -437,7 +437,7 @@ describe.runIf(POSIX)("a command under chat's protection of .git", () => {
       const root = await repository();
       const before = await readFile(path.join(root, relative));
       const failure = await chatLike(root)
-        .run(inGit(`flip(g + ${JSON.stringify(relative.slice(4))})`))
+        .run(inGit("flip(g + '/' + process.argv[1])", relative.slice(5)))
         .catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(SandboxProtectedPathMutationError);
       expect((failure as SandboxProtectedPathMutationError).protectedPath).toBe(".git");
