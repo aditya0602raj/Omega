@@ -283,6 +283,32 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     }
   });
 
+  it("GatewayModelPicker picks from the query typed in the same input chunk as Enter, before any re-render", async () => {
+    const models = [
+      { id: "openai/gpt-5", provider: "openai" },
+      { id: "anthropic/claude-sonnet-4-5", provider: "anthropic" },
+      { id: "google/gemini-3-flash", provider: "google" }
+    ];
+    const picked: string[] = [];
+    const { stdin } = render(
+      <GatewayModelPicker theme={defaultTuiTheme} models={models} currentModel="openai/gpt-5" columns={110} onSelect={(m) => picked.push(m.id)} />
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    stdin.write("claude");
+    stdin.write("\r");
+    expect(picked).toEqual(["anthropic/claude-sonnet-4-5"]);
+
+    const moved: string[] = [];
+    const second = render(
+      <GatewayModelPicker theme={defaultTuiTheme} models={models} currentModel="openai/gpt-5" columns={110} onSelect={(m) => moved.push(m.id)} />
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    second.stdin.write("\u001B[B");
+    second.stdin.write("\u001B[B");
+    second.stdin.write("\r");
+    expect(moved).toEqual(["google/gemini-3-flash"]);
+  });
+
   it("renders searchable ToolsExplorerOverlay across 2,000+ tools", async () => {
     const { lastFrame, stdin } = render(
       <ToolsExplorerOverlay

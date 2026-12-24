@@ -1,5 +1,5 @@
 import { Box, Text, useInput } from "ink";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { AuthProviderId, PublicProviderSummary } from "../../../auth/keyring.js";
 import { resolveModelSubscriptionBacking } from "../../../auth/provider-backing.js";
 import type { GatewayCatalogModel } from "../../../gateway-client.js";
@@ -36,6 +36,19 @@ function fmtPricing(pricing: GatewayCatalogModel["pricing"]): string {
  * Live searchable Gateway `/model` picker backed by `GET /v1/models` with provider badges,
  * context windows, and verified per-1M pricing tags.
  */
+function filterGatewayModels(models: readonly GatewayCatalogModel[], query: string): readonly GatewayCatalogModel[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return models;
+  return models.filter((m) => {
+    const hay = `${m.id} ${m.provider} ${m.displayName ?? ""} ${m.description ?? ""} ${(m.capabilities ?? []).join(" ")}`.toLowerCase();
+    return terms.every((t) => hay.includes(t));
+  });
+}
+
+function clampIndex(index: number, length: number): number {
+  return length === 0 ? 0 : Math.min(index, length - 1);
+}
+
 export function GatewayModelPicker({
   theme,
   models,
@@ -52,47 +65,56 @@ export function GatewayModelPicker({
   const [query, setQuery] = useState(initialQuery);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const tokens = asDesignerThemeTokens(theme);
+  // `useInput` closes over the state of the last render whose effect has run, so keys arriving inside one
+  // commit window (typed text, then Enter) were judged against the previous query. The refs are what the
+  // keys read and write; the state above mirrors them for rendering.
+  const queryRef = useRef(query);
+  const selectedRef = useRef(selectedIdx);
+  const modelsRef = useRef(models);
+  modelsRef.current = models;
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return models;
-    const terms = q.split(/\s+/).filter(Boolean);
-    return models.filter((m) => {
-      const hay = `${m.id} ${m.provider} ${m.displayName ?? ""} ${m.description ?? ""} ${(m.capabilities ?? []).join(" ")}`.toLowerCase();
-      return terms.every((t) => hay.includes(t));
-    });
-  }, [models, query]);
+  const filtered = useMemo(() => filterGatewayModels(models, query), [models, query]);
 
-  const clampedIdx = filtered.length === 0 ? 0 : Math.min(selectedIdx, filtered.length - 1);
+  const clampedIdx = clampIndex(selectedIdx, filtered.length);
   const windowStart = Math.max(0, Math.min(clampedIdx - Math.floor(maxVisible / 2), Math.max(0, filtered.length - maxVisible)));
   const visible = filtered.slice(windowStart, windowStart + maxVisible);
+
+  const setQueryNow = (next: string): void => {
+    queryRef.current = next;
+    selectedRef.current = 0;
+    setQuery(next);
+    setSelectedIdx(0);
+  };
+  const setSelectedNow = (next: number): void => {
+    selectedRef.current = next;
+    setSelectedIdx(next);
+  };
 
   useInput((ch, key) => {
     if (key.escape || (key.ctrl && ch === "c")) {
       onCancel?.();
       return;
     }
+    const current = filterGatewayModels(modelsRef.current, queryRef.current);
     if (key.return) {
-      const chosen = filtered[clampedIdx];
+      const chosen = current[clampIndex(selectedRef.current, current.length)];
       if (chosen) onSelect(chosen);
       return;
     }
     if (key.upArrow) {
-      setSelectedIdx((i) => Math.max(0, i - 1));
+      setSelectedNow(Math.max(0, clampIndex(selectedRef.current, current.length) - 1));
       return;
     }
     if (key.downArrow) {
-      setSelectedIdx((i) => Math.min(Math.max(0, filtered.length - 1), i + 1));
+      setSelectedNow(Math.min(Math.max(0, current.length - 1), selectedRef.current + 1));
       return;
     }
     if (key.backspace || key.delete) {
-      setQuery((prev) => prev.slice(0, -1));
-      setSelectedIdx(0);
+      setQueryNow(queryRef.current.slice(0, -1));
       return;
     }
     if (!key.ctrl && !key.meta && ch.length > 0 && !/[\u0000-\u001f\u007f]/u.test(ch)) {
-      setQuery((prev) => prev + ch);
-      setSelectedIdx(0);
+      setQueryNow(queryRef.current + ch);
     }
   }, { isActive: true });
 
