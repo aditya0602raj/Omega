@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createToolSearchTool,
@@ -416,15 +418,22 @@ describe("live chat assembly regressions", () => {
     await controller.start(handlers);
     controller.setWorkflowMode?.("direct");
 
-    const samples = new Map<number, { rss: number; heapUsed: number }>();
+    // Retained memory after a full GC. RSS and un-collected heapUsed also count garbage and pages V8 or the
+    // allocator have not handed back, so they drift with GC timing and the runner, not with what is held.
+    setFlagsFromString("--expose-gc");
+    const collect = runInNewContext("gc") as () => void;
+    const retained = (): number => {
+      collect();
+      collect();
+      const mem = process.memoryUsage();
+      return mem.heapUsed + mem.external;
+    };
+    const samples = new Map<number, number>();
     for (let i = 1; i <= 200; i += 1) {
       const before = settledCount;
       controller.submit(`Turn ${i}: what is ${i} + 1?`);
       await vi.waitFor(() => expect(settledCount).toBeGreaterThan(before), { timeout: 10_000 });
-      if (i === 1 || i === 100 || i === 200) {
-        const mem = process.memoryUsage();
-        samples.set(i, { rss: mem.rss, heapUsed: mem.heapUsed });
-      }
+      if (i === 1 || i === 200) samples.set(i, retained());
     }
 
     expect(seen).toHaveLength(200);
@@ -440,11 +449,8 @@ describe("live chat assembly regressions", () => {
       expect(Math.ceil(wireSizeChars(seen[idx]!) / 4)).toBeLessThan(8_000);
     }
 
-    const sample1 = samples.get(1)!;
-    const sample200 = samples.get(200)!;
     const MAX_GROWTH_BYTES = 50 * 1024 * 1024;
-    expect(sample200.rss - sample1.rss).toBeLessThan(MAX_GROWTH_BYTES);
-    expect(sample200.heapUsed - sample1.heapUsed).toBeLessThan(MAX_GROWTH_BYTES);
+    expect(samples.get(200)! - samples.get(1)!).toBeLessThan(MAX_GROWTH_BYTES);
 
     const beforeCoding = settledCount;
     controller.submit("Fix the off-by-one bug in src/range.ts");
