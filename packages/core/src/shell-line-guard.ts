@@ -524,7 +524,11 @@ class ShellLineWalk implements ShellProgramHost {
   async line(text: string, positional: readonly string[] | undefined): Promise<void> {
     if (this.depth > MAX_DEPTH) { this.leave("unresolvable_shell_construct", "command lines nested too deeply", NESTED_TOO_DEEPLY); return; }
     const lexed = lexShellLine(text, this.plainSh);
-    if (lexed.anomalies.length > 0) this.unresolve("unresolvable_shell_construct", `the line cannot be read with certainty (${lexed.anomalies[0]})`);
+    if (lexed.unread) {
+      this.program(UNFOLLOWED_PROGRAMS, true);
+      this.stopped = undefined; // the rest of the line was not read, which counts for more than a part of it
+      this.leave("unresolvable_shell_construct", "the line cannot be read with certainty (nesting too deep)", NESTED_TOO_DEEPLY);
+    } else if (lexed.anomalies.length > 0) this.unresolve("unresolvable_shell_construct", `the line cannot be read with certainty (${lexed.anomalies[0]})`);
     if (lexed.bashQuotes && !this.readsBashQuotes) this.unresolve("unresolvable_shell_construct", "a code in a $'…' string, which not every sh reads as Bash does");
     const names = joinedLines(text);
     if (CODE_VARIABLE_MENTION.test(text) || CODE_VARIABLE_MENTION.test(names)) this.unresolve("unresolvable_shell_construct", "sets a variable bash or the loader runs as code");

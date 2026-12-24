@@ -60,6 +60,8 @@ export type ShellToken =
 export interface ShellLexResult {
   readonly tokens: readonly ShellToken[];
   readonly anomalies: readonly string[];
+  /** A part of the line is nested deeper than {@link MAX_NESTING}. It was not read, nor what stands after it: `tokens` do not hold every command. */
+  readonly unread: boolean;
   /** The line holds a `$'…'` string with a code (`\0`, `\x2e`, `\u…`, `\c…`), which is read here as Bash 5 reads it; others that know `$'…'` may not. */
   readonly bashQuotes: boolean;
   /**
@@ -76,7 +78,8 @@ export const EMPTY_QUOTES: ShellPart = Object.freeze({ kind: "text", text: "", q
 
 const MAX_NESTING = 16;
 const PLAIN_PARAM = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!\-])$/;
-const REDIRECT_AT = /^(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})?(<<<|<<-|<<|<>|<&|<|>>|>\||>&|>)/;
+const REDIRECT_AT = /(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})?(<<<|<<-|<<|<>|<&|<|>>|>\||>&|>)/y;
+const PARAM_AT = /[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!\-]/y;
 const WORD_BREAK = new Set([" ", "\t", "\n", ";", "&", "|", "(", ")", "<", ">"]);
 
 /**
@@ -105,13 +108,25 @@ export function lexShellLine(line: string, plainSh = false): ShellLexResult {
   const lexer = new Lexer(line, 0, [], {}, { plainSh });
   if (splitsASign(line)) lexer.anomalies.push(SPLIT);
   const tokens = lexer.list(false);
-  return { tokens, anomalies: lexer.anomalies, bashQuotes: lexer.seen.bashQuotes === true, spans: lexer.spans, innerSpans: lexer.innerSpans };
+  return { tokens, anomalies: lexer.anomalies, unread: lexer.seen.unread === true, bashQuotes: lexer.seen.bashQuotes === true, spans: lexer.spans, innerSpans: lexer.innerSpans };
 }
 
 const SPLIT = "a sign that goes on after a `\\` at the end of a line";
 /** How a `'` between the braces of a `${…}` is read: as Bash does, without its `$'…'`, or as text, as others do in a `"…"`. */
 type Quotes = "bash" | "plain" | "text";
 const TRIMS = /^(?:\w+|[@*#?$!-])(?:\[\w+\])?[#%]/;
+
+/** `pattern`, which is sticky, at `index` of `text`. */
+function matchAt(pattern: RegExp, text: string, index: number): RegExpExecArray | null {
+  pattern.lastIndex = index;
+  return pattern.exec(text);
+}
+
+/** The end word of a here-document as it is compared with a line: its quotes are taken out, a `$` in it stays. */
+function withoutQuotes(word: string): string {
+  return word.replace(/'([^']*)'|"((?:[^"\\]|\\[\s\S])*)"|\\([\s\S])/g, (_, single?: string, double?: string, escaped?: string) =>
+    single ?? double?.replace(/\\([$`"\\])/g, "$1") ?? escaped ?? "");
+}
 
 interface PendingHeredoc {
   readonly delimiter: string;
@@ -136,7 +151,7 @@ class Lexer {
     private readonly depth: number,
     readonly anomalies: string[],
     private readonly closes: { of?: Int32Array } = {},
-    readonly seen: { bashQuotes?: boolean; readonly plainSh?: boolean } = {},
+    readonly seen: { bashQuotes?: boolean; unread?: boolean; readonly plainSh?: boolean } = {},
     private readonly scans = false
   ) {}
 
@@ -181,7 +196,7 @@ class Lexer {
         tokens.push({ kind: "op", op: "&" });
         continue;
       }
-      const redirect = REDIRECT_AT.exec(src.slice(this.i, this.i + 40));
+      const redirect = matchAt(REDIRECT_AT, src, this.i);
       if (redirect !== null && !(ch === "{" && this.seen.plainSh === true) && !((redirect[1] === "<" || redirect[1] === ">") && src[this.i + redirect[0].length] === "(")) {
         this.i += redirect[0].length;
         tokens.push(this.redirect(redirect[1]!));
@@ -219,11 +234,14 @@ class Lexer {
       // The end word is not expanded: `<<E$x` ends at a line `E$x`, and only quotes in it keep the body as it is.
       const literal = target.parts.every((part) => part.kind === "text");
       const written = this.src.slice(start, this.i);
-      if (!literal && /["'\\]/.test(written)) this.anomalies.push("a here-document that ends at a word with quotes and `$`");
+      if (!literal && /["'\\]/.test(written)) {
+        this.anomalies.push("a here-document that ends at a word with quotes and `$`");
+        if (/[`({]|\$['"]/.test(written)) this.seen.unread = true; // where it ends is not known
+      }
       this.pending.push({
-        delimiter: literal ? target.parts.map((part) => (part.kind === "text" ? part.text : "")).join("") : written,
+        delimiter: literal ? target.parts.map((part) => (part.kind === "text" ? part.text : "")).join("") : withoutQuotes(written),
         stripTabs: op === "<<-",
-        quoted: literal && target.parts.some((part) => part.kind === "text" && part.quoted),
+        quoted: literal ? target.parts.some((part) => part.kind === "text" && part.quoted) : /["'\\]/.test(written),
         redirect: result
       });
       result.heredoc = [];
@@ -249,7 +267,10 @@ class Lexer {
         const lineText = doc.stripTabs ? raw.replace(/^\t+/, "") : raw;
         if (!doc.quoted) {
           const whole = joined === undefined ? undefined : joined + raw;
-          if (joined !== undefined && (lineText === doc.delimiter || [joined + lineText, whole].includes(doc.delimiter))) this.anomalies.push("a here-document whose end word stands in a line that goes on");
+          if (joined !== undefined && (lineText === doc.delimiter || [joined + lineText, whole].includes(doc.delimiter))) {
+            this.anomalies.push("a here-document whose end word stands in a line that goes on");
+            if (lineText !== doc.delimiter) this.seen.unread = true; // some shells end it here
+          }
           joined = /(?:^|[^\\])(?:\\\\)*\\$/.test(raw) ? `${joined ?? ""}${lineText.slice(0, -1)}`.slice(0, doc.delimiter.length + 1) : undefined;
         }
         if (lineText === doc.delimiter) { closed = true; break; }
@@ -366,7 +387,7 @@ class Lexer {
       if (/^[\s|]/.test(content)) this.anomalies.push("a `${ …; }`, whose commands Bash 5.3 runs");
       return { kind: "complex-param", text: content, nested: [...this.nestedIn(content), ...(quoted ? [] : this.processSubs(content))], quoted };
     }
-    const name = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!\-])/.exec(src.slice(this.i + 1, this.i + 256))?.[0];
+    const name = matchAt(PARAM_AT, src, this.i + 1)?.[0];
     if (name === undefined) return undefined;
     this.i += 1 + name.length;
     return { kind: "param", name, quoted };
@@ -391,7 +412,7 @@ class Lexer {
   }
 
   private nestedList(): ShellToken[] {
-    if (this.depth >= MAX_NESTING) { this.anomalies.push("nesting too deep"); this.i = this.src.length; return []; }
+    if (this.tooDeep()) { this.i = this.src.length; return []; }
     const lexer = new Lexer(this.src, this.depth + 1, this.anomalies, this.closes, this.seen, this.scans);
     lexer.i = this.i;
     const tokens = lexer.list(true);
@@ -418,11 +439,15 @@ class Lexer {
   }
 
   private sub(text: string): Lexer {
-    if (this.depth >= MAX_NESTING) {
-      this.anomalies.push("nesting too deep");
-      return new Lexer("", this.depth + 1, this.anomalies);
-    }
-    return new Lexer(text, this.depth + 1, this.anomalies, {}, this.seen);
+    return new Lexer(this.tooDeep() ? "" : text, this.depth + 1, this.anomalies, {}, this.seen);
+  }
+
+  /** Whether what comes next is nested deeper than is read: then the line counts as not read ({@link ShellLexResult.unread}). */
+  private tooDeep(): boolean {
+    if (this.depth < MAX_NESTING) return false;
+    this.anomalies.push("nesting too deep");
+    this.seen.unread = true;
+    return true;
   }
 
   private until(close: string, what: string): string {
@@ -466,7 +491,7 @@ class Lexer {
    * end, it is an anomaly.
    */
   private closeOf(close: "}" | "]" | ")", from: number, quoted: boolean): number {
-    if (this.depth >= MAX_NESTING) return -1;
+    if (this.tooDeep()) return -1;
     const find = (quotes: Quotes): number => {
       const scanner = new Lexer(this.src, this.depth + 1, [], this.closes, this.seen, true);
       scanner.i = from;
@@ -484,7 +509,7 @@ class Lexer {
   private endAt(close: "}" | "]" | ")", quoted: boolean, quotes: Quotes): number {
     const src = this.src;
     const open = close === "]" ? "[" : close === ")" ? "(" : undefined;
-    for (let inner = 0; this.i < src.length && this.anomalies.length === 0;) {
+    for (let inner = 0; this.i < src.length;) {
       const ch = src[this.i]!;
       if (ch === close && inner === 0) return this.i;
       if (ch === "\\") { this.i += 2; continue; }
