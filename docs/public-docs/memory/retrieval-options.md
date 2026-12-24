@@ -1847,7 +1847,7 @@ The declaration is `packages/memory/src/types.ts:827-836`; sidecar validation is
 
 <details><summary>Source</summary>
 
-The declaration is `packages/memory/src/types.ts:971-972`; the store checks the option before selector dispatch at `packages/memory/src/stores/memory.ts:1122` and `packages/memory/src/stores/memory.ts:1171`. Prompt bounding is `packages/memory/src/memory-selection.ts:513-535`, and the window, limits and prefix fallbacks are `packages/memory/src/memory-selection-window.ts:1-44`.
+The declaration is `packages/memory/src/types.ts:971-972`; the store checks the option before selector dispatch at `packages/memory/src/stores/memory.ts:1122` and `packages/memory/src/stores/memory.ts:1171`. Prompt bounding is `packages/memory/src/memory-selection.ts:513-535`, and the window, limits and prefix fallbacks are `packages/memory/src/memory-selection-window.ts:1-50`.
 
 </details>
 

@@ -47,7 +47,7 @@
       "packages/memory/src/memory-selection-model.ts:99-132": [{ "text": "/** Allowlisted categories and counts only: no prompt, label, record, route or provider error text. */", "sha": "a03a3e841dc9" }],
       "packages/memory/src/memory-selection-rerank.ts:332-350": [{ "text": "export function memorySelectionRerankFeatures(", "sha": "3fcf4aa54a16" }],
       "packages/memory/src/memory-selection-rerank.ts:445-476": [{ "text": "} catch (error) {", "sha": "02800f7bf10d" }],
-      "packages/memory/src/memory-selection-window.ts:1-44": [{ "text": "/** Internal, synchronous view only. No cache, source mutation or new provider call. */", "sha": "64e913435078" }],
+      "packages/memory/src/memory-selection-window.ts:1-50": [{ "text": "/** Internal, synchronous view only. No cache, source mutation or new provider call. */", "sha": "d3fd3b89e307" }],
       "packages/memory/src/memory-selection.ts:137": [{ "text": "export const DEFAULT_MEMORY_SELECTION_MAX_OUTPUT_TOKENS = 4096;", "sha": "aeb33240e559" }],
       "packages/memory/src/memory-selection.ts:146-199": [{ "text": "/** Unconfigured selection and standalone deadline calls wait 20 seconds, as agent recall does. */", "sha": "47fd3557b592" }],
       "packages/memory/src/memory-selection.ts:475-511": [{ "text": "/**", "sha": "874325d296fc" }],
