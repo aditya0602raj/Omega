@@ -52,6 +52,8 @@ const cli = (file: string) => `packages/cli/src/${file}`;
 export const WRITERS: Readonly<Record<string, Writer>> = {
   // Reads profiles.json for the name of the saved profile; chat/profiles.ts writes it.
   [cli("connect/store.ts")]: { writes: ["connect.json", "connect.lock", "profiles"], other: ["profiles.json"] },
+  // Names a store file by a path that can be typed into a shell, and writes nothing.
+  [cli("connect/store-path-hint.ts")]: { writes: [] },
   [cli("account/session-store.ts")]: { writes: ["account.json"] },
   [cli("providers/provider-store.ts")]: { writes: ["providers.json", "providers.lock"] },
   [cli("chat/custom-providers/path.ts")]: { writes: ["providers.json"] },
@@ -79,7 +81,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/key-stores.ts")]: { writes: [] },
   // Reads providers.json to list the added providers; providers/provider-store.ts writes it.
   [cli("connect/providers.ts")]: { writes: [], other: ["providers.json"] },
-  [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
+  // Reads the saved profile's connect.json; connect/store.ts writes it.
+  [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json", "connect.json"] },
   // Compares a config file's path with the home and the Omega home to name it by its variable, and writes nothing.
   [cli("chat/config-model-choice.ts")]: { writes: [] },
   [cli("mcp-command.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
@@ -169,6 +172,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     derived: ["decisions.json.lock", "decisions.json.corrupt-<time>"]
   },
   [cli("chat/directory-trust-command.ts")]: { writes: [] },
+  [cli("chat/scheduled-continuation.ts")]: { writes: ["scheduled-continuations.json"], derived: ["scheduled-continuations.json.lock"], via: cli("chat/directory-trust.ts") },
   [cli("connect/project-provider-boundary.ts")]: { writes: ["project-providers.json"], derived: ["project-providers.json.lock"], via: cli("chat/directory-trust.ts") },
   [cli("chat/approval-rules.ts")]: { writes: ["approval-rules.key"], other: ["approval-rules.json"] },
   [cli("chat/local-diagnostics.ts")]: { writes: ["local-diagnostics.key"], other: ["local-diagnostics.json"] },
